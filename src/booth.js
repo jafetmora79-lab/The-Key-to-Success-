@@ -328,7 +328,7 @@ function sidePanels(g, fixed) {
       art.push({ p: [x, y + 0.05, d + 0.012], s: [0.088, 0.022, 0.003], c: s > 0 ? 0xa83c3a : 0x2f8577 });
       hooks.push({ p: [x, y + 0.064, 0.045], r: [Math.PI / 2, 0, 0] });
     }
-    instanced(p, unitBox, plain, packs);
+    instanced(p, unitBox, plain, packs, false);
     instanced(p, unitBox, plain, art, false);
     instanced(p, new THREE.CylinderGeometry(0.0022, 0.0022, 0.09, 5), metal(0xb9bec2), hooks, false);
   }
