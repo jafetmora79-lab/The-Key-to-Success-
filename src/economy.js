@@ -35,10 +35,16 @@ export const itemById = (id) => CATALOG.find((i) => i.id === id);
 export const TIERS = { 1: 'Hand tools', 2: 'Workspace', 3: 'Machines', 4: 'Business', 5: 'Locked objects' };
 // What each purchase puts in your hand during filing
 export const FILES_FROM = { worn: ['worn'], tri: ['tri'], needle: ['needle'], flat: ['flat'], half: ['half'], premium: ['premium', 'coarse'], rotary: ['rotary'], assist: ['assist'] };
-export const FILE_ROLES = { worn: 'slow', tri: 'all-round', needle: 'finish smooth', flat: 'fast, rough', half: 'cuts both ways', premium: 'fast and smooth', coarse: 'fastest, rough', rotary: 'hold, no rubbing', assist: 'stops at depth' };
+// How each compares, for the belt: [group, comparison]
+export const FILE_ROLES = {
+  worn: ['general', 'Slow. It has seen better years.'], tri: ['general', 'Balanced material removal. Suitable for general shaping.'], half: ['general', 'Cuts on the way back too. About twice the metal for the same rubbing.'],
+  flat: ['fast', 'Fast removal, rough surface. Use it first.'], coarse: ['fast', 'The fastest hand file. Leaves deep scratches.'],
+  needle: ['fine', 'Slow and hard to overdo. Use it last, for a smooth finish.'], premium: ['fine', 'Quick and smooth, cuts both ways. The best file you can hold.'],
+  rotary: ['power', 'Hold it on the metal and it grinds by itself.'], assist: ['power', 'Powered, and it stops at the depth of the original.'],
+};
 // Starting a key again costs the blank and a little money
 export const scrapFee = (order) => Math.max(2, Math.min(10, Math.round(order.price * 0.1)));
-export const FILE_NAMES = { worn: 'Worn file', tri: 'Triangular', needle: 'Needle', flat: 'Flat', half: 'Half-round', premium: 'Fine-cut', coarse: 'Coarse', rotary: 'Rotary tool', assist: 'Assisted' };
+export const FILE_NAMES = { worn: 'Worn file', tri: 'Triangular file', needle: 'Needle file', flat: 'Flat file', half: 'Half-round file', premium: 'Fine-cut file', coarse: 'Coarse file', rotary: 'Rotary tool', assist: 'Assisted filing head' };
 
 export const PACK = { size: 24, price: 8 };
 export const LEVELS = [0, 5, 11, 20, 32, 46, 66, 90];
@@ -140,6 +146,7 @@ export function unpack(state, no) {
   return o;
 }
 export const filesOwned = (state) => state.tools.flatMap((t) => FILES_FROM[t] || []);
+export const stockNeed = (type) => `Standing ${type.level + 1}`;
 export const canStock = (state, type) => levelOf(state.rep) >= type.level;
 // Nobody gets stuck: if a shelf is empty and you can't pay, the supplier sends a few samples.
 export function rescue(state, family) {

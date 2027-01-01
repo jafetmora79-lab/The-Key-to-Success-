@@ -12,34 +12,39 @@
 <canvas id="view" aria-label="Your apartment workshop"></canvas>
 
 <div id="hud" hidden>
-  <div id="meters">
-    <div class="plate meter"><b>Cash</b><output id="money">$0</output></div>
-    <div class="plate meter" id="heat-plate"><b>Heat</b><span id="heat" role="img" aria-label="Heat 0 of 5"><i></i><i></i><i></i><i></i><i></i></span></div>
+  <div id="fin" class="panel">
+    <span class="tag">Cash</span><output id="money">$0</output><span id="delta" aria-hidden="true"></span>
+    <div id="lvl" hidden><b id="lvl-n">1</b><span id="lvl-name"></span><span class="bar" role="progressbar" aria-label="Experience"><i id="xp"></i></span></div>
   </div>
-  <div id="corner">
-    <div id="slip" class="plate" hidden><strong id="slip-no"></strong><span id="slip-pic" aria-hidden="true"></span><span id="slip-name"></span><span id="slip-info"></span><span id="slip-time"></span></div>
-    <div id="tabs"><button id="open-menu">Menu</button></div>
+  <div id="night" class="panel"><span id="night-n">Night 1</span><span id="night-t">22:00</span><span id="night-d" hidden></span></div>
+  <div id="stat" class="panel">
+    <div class="pair"><span class="tag">Heat</span><span id="heat" role="img" aria-label="Heat 0 of 5"><i></i><i></i><i></i><i></i><i></i></span></div>
+    <div class="pair"><span class="tag">Rep</span><output id="rep">0</output></div>
+    <button id="open-menu" class="btn icon" aria-label="Menu"></button>
   </div>
+  <div id="slip" class="panel" hidden><span id="slip-pic" aria-hidden="true"></span><div><strong id="slip-no"></strong><span id="slip-name"></span><span id="slip-info"></span><span id="slip-time"></span><span class="bar" id="slip-bar" hidden><i></i></span></div></div>
+  <div id="goal" class="panel" hidden></div>
   <div id="readout" hidden></div>
-  <div id="chips" role="radiogroup" aria-label="File in hand"></div>
-  <div id="lens" hidden><div id="lens-glass" aria-hidden="true"></div><button id="lens-toggle" aria-pressed="true">Magnifier</button></div>
+  <div id="lens" hidden><div id="lens-glass" aria-hidden="true"></div><button id="lens-toggle" class="btn icon" aria-pressed="true" aria-label="Magnifier"></button></div>
+  <nav id="quick" aria-label="Shortcuts"></nav>
   <div id="bottom">
     <p id="toast" role="status"></p>
     <div id="task" aria-live="polite"><h2 id="task-title"></h2><p id="task-text"></p></div>
-    <div id="actions"></div>
+    <div id="tray"><div id="belt" role="radiogroup" aria-label="Tool in hand"></div><div id="actions"></div></div>
   </div>
+  <div id="tip" role="tooltip" hidden></div>
 </div>
 
 <section id="title" class="overlay">
   <div>
     <h1>The Key<br>to Success</h1>
     <p id="title-sub">A rented room. A worn file. An unread message.</p>
-    <button id="start" class="primary" disabled>Loading</button>
+    <button id="start" class="btn primary" disabled>Loading</button>
   </div>
 </section>
 
 <section id="result" class="overlay" hidden>
-  <div class="ticket" role="dialog" aria-modal="true" aria-labelledby="r-title">
+  <div class="panel ticket" role="dialog" aria-modal="true" aria-labelledby="r-title">
     <h2 id="r-title"></h2>
     <p id="r-match"></p>
     <svg id="r-plot" viewBox="0 0 400 140" role="img" aria-label="Your cut compared with the original"></svg>
@@ -48,7 +53,7 @@
     <dl id="r-parts"></dl>
     <dl id="r-pay"></dl>
     <p id="r-news"></p>
-    <div class="row"><button id="again" class="primary">Back to work</button></div>
+    <div class="row"><button id="again" class="btn primary">Back to work</button></div>
   </div>
 </section>
 
@@ -57,7 +62,7 @@
 </section>
 
 <section id="menu" class="overlay" hidden>
-  <div class="ticket wide" role="dialog" aria-modal="true" aria-labelledby="m-title">
+  <div class="panel ticket wide" role="dialog" aria-modal="true" aria-labelledby="m-title">
     <h2 id="m-title">Menu</h2>
     <label><input type="checkbox" id="m-sound"> Sound</label>
     <label class="pick">Volume <input type="range" min="0" max="1" step="0.05" id="v-all"></label>
@@ -70,9 +75,9 @@
     <label><input type="checkbox" id="m-lens"> Magnifier while filing</label>
     <label><input type="checkbox" id="m-left"> Left-handed: tools come in from the left</label>
     <p id="m-stats"></p>
-    <div class="row"><button id="m-close" class="primary">Back to the room</button></div>
+    <div class="row"><button id="m-close" class="btn primary">Back to the room</button></div>
     <button id="m-reset" class="link">Start over from nothing</button>
-    <div id="m-confirm" hidden><p>This erases your money, tools, blanks and reputation. It can’t be undone.</p><div class="row"><button id="m-keep" class="primary">Keep going</button><button id="m-erase" class="danger">Erase everything</button></div></div>
+    <div id="m-confirm" hidden><p>This erases your money, tools, blanks and reputation. It can’t be undone.</p><div class="row"><button id="m-keep" class="btn primary">Keep going</button><button id="m-erase" class="btn danger">Erase everything</button></div></div>
   </div>
 </section>
 

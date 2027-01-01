@@ -2,6 +2,7 @@
 import { KEY_TYPES, typeById } from './keytypes.js';
 import { CATALOG, filesOwned, itemById } from './economy.js';
 import { storyById } from './story.js';
+import { clockOf, stamp } from './jobs.js';
 
 export const SAVE_KEY = 'key-to-success';
 export const VERSION = 2;
@@ -16,7 +17,7 @@ export function freshState() {
     lastFamily: null, seen: {}, 
     // v2: the life of the apartment
     t: 0, heat: 0, cool: 0, no: 0, mailNo: 0, parcel: 0, boxes: 0, mail: [], jobs: [], later: [], orders: [], rel: {}, flags: {}, used: [], finished: [], recent: [], booted: false,
-    settings: { muted: false, quick: false, solid: false, noLens: false, left: false, quality: 'retro', vol: { ...VOL } },
+    settings: { muted: false, quick: false, solid: false, noLens: false, left: false, full: false, quality: 'retro', vol: { ...VOL } },
   };
 }
 
@@ -49,14 +50,14 @@ export function readState(text) {
   s.rel = map(raw.rel, Number.isFinite); s.flags = map(raw.flags, Boolean);
   s.jobs = objs(raw.jobs, (j) => Number.isInteger(j.no) && s.families.includes(j.family) && typeof j.status === 'string' && Array.isArray(j.depths) && Number.isFinite(j.price) && (!j.ref || storyById(j.ref)))
     .map((j) => ({ ...j, copies: Math.max(1, j.copies | 0), made: Array.isArray(j.made) ? j.made.slice(0, j.copies) : [] }));
-  s.mail = objs(raw.mail, (m) => typeof m.subject === 'string' && typeof m.body === 'string' && typeof m.from === 'string');
+  s.mail = objs(raw.mail, (m) => typeof m.subject === 'string' && typeof m.body === 'string' && typeof m.from === 'string').map((m) => (typeof m.at === 'number' ? { ...m, night: clockOf(m.at).night, at: stamp({ t: m.at }) } : m));
   s.orders = objs(raw.orders, (o) => Number.isInteger(o.no) && ((o.kind === 'tool' && itemById(o.id) && !s.tools.includes(o.id)) || (['family', 'blanks'].includes(o.kind) && typeById(o.id)))).map((o) => ({ ...o, size: num(o.size, 24, 96) }));
   s.later = objs(raw.later, (x) => Number.isFinite(x.at) && typeof x.do === 'string');
   // Nothing may be lost between two saves: whatever was on its way is sent again
   for (const o of s.orders) if (!o.here && !s.later.some((x) => x.do === 'parcel' && x.no === o.no)) s.later.push({ at: s.t + 3, do: 'parcel', no: o.no });
   for (const j of s.jobs) if (j.status === 'coming' && !s.later.some((x) => x.do === 'arrive' && x.no === j.no)) s.later.push({ at: s.t + 3, do: 'arrive', no: j.no });
   const vol = Object.fromEntries(Object.entries(VOL).map(([k, d]) => [k, num(raw.settings?.vol?.[k], d, 1)]));
-  s.settings = { vol, muted: !!raw.settings?.muted, quick: !!raw.settings?.quick, solid: !!raw.settings?.solid, noLens: !!raw.settings?.noLens, left: !!raw.settings?.left, quality: ['retro', 'balanced', 'sharp'].includes(raw.settings?.quality) ? raw.settings.quality : 'retro' };
+  s.settings = { vol, muted: !!raw.settings?.muted, quick: !!raw.settings?.quick, solid: !!raw.settings?.solid, noLens: !!raw.settings?.noLens, left: !!raw.settings?.left, full: !!raw.settings?.full, quality: ['retro', 'balanced', 'sharp'].includes(raw.settings?.quality) ? raw.settings.quality : 'retro' };
   return s;
 }
 

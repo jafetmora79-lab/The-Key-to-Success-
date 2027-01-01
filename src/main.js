@@ -20,6 +20,11 @@ import * as jobs from './jobs.js';
 import * as saves from './save.js';
 import { initAudio, setMuted, setVolumes, ambience, sfx } from './audio.js';
 import { ui } from './ui.js';
+import { icon } from './icons.js';
+import { shot, setRenderer } from './shots.js';
+import { makeFile, makeChisel } from './tools.js';
+import { MODELS, makeRotary, makeAssistHead } from './machines.js';
+import { makeVise } from './vise.js';
 import { OS } from './os.js';
 import { makeTable } from './table.js';
 import { senderOf } from './clients.js';
@@ -49,6 +54,7 @@ renderer.toneMappingExposure = 1.3;
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x07090d);
 scene.environment = environment(renderer);
+setRenderer(renderer, scene.environment);
 scene.environmentIntensity = 0.62;
 const camera = new THREE.PerspectiveCamera(45, 1, 0.03, 30);
 scene.add(camera);
@@ -98,9 +104,20 @@ function applyState() {
   for (const b of room.boards) b.setStock(state.families.includes(b.type.id) ? state.stock[b.type.id] || 0 : null);
   for (const [id, o] of Object.entries(room.extras)) o.visible = eco.owns(state, id);
   room.door.setHatch(eco.owns(state, 'hatch'));
-  ui.setMoney(state.money);
-  ui.setHeat(state.heat);
+  applyMoney();
   paintTube();
+}
+// ---------- pictures of real things, for the belt and the computer ----------
+const FILE_PIC = { w: 72, h: 42, yaw: 0.95, pitch: 0.95, roll: 0.25, pad: 0.86 }, WIDE = { worn: 1.5, tri: 2, half: 2.9, flat: 4.2, coarse: 3, needle: 0.8, premium: 2.2 };
+const stubby = (id) => () => { const g = new THREE.Group(), o = makeFile(id); o.scale.set(WIDE[id], id === 'needle' ? 1 : 1.9, 0.72); g.add(o); return g; }; // shortened, so the working end reads at belt size
+const filePic = (id) => shot(`file-${id}`, id === 'rotary' ? makeRotary : id === 'assist' ? makeAssistHead : stubby(id), FILE_PIC);
+function itemPic(id) {
+  if (eco.FILES_FROM[id]) return filePic(eco.FILES_FROM[id][0]);
+  const at = { w: 92, h: 54, yaw: 0.5, pitch: 0.4 };
+  if (id === 'vise2') return shot(id, () => makeVise({ precision: true }).group, at);
+  if (MODELS[id]) return shot(id, () => MODELS[id]().group, at);
+  if (room.extras[id]) return shot(id, () => { const o = room.extras[id].clone(); o.visible = true; return o; }, { ...at, yaw: ['cabinet', 'picks', 'stand', 'heavy'].includes(id) ? 2 : id === 'express' ? 3.5 : 0.4 });
+  return icon('door', 44);
 }
 // What the monitor shows while you are across the room
 function paintTube() {
@@ -119,7 +136,7 @@ function applySettings() {
   const s = state.settings;
   see.enabled = !s.solid; rig.hand = s.left ? -1 : 1;
   document.body.classList.toggle('left', s.left);
-  $('lens-toggle').setAttribute('aria-pressed', !s.noLens);
+  $('lens-toggle').setAttribute('aria-pressed', !s.noLens); $('lens-toggle').dataset.tip = s.noLens ? 'Magnifier is off' : 'Magnifier is on';
 }
 
 // ---------- cameras ----------
@@ -132,7 +149,7 @@ const precise = (x0, x1, y0, y1, pad) => ({ ...view(atWork(x0, y0, 0), atWork(x1
 const STATIONS = {
   title: view(V(-0.95, 0.95, -1.2), V(1.1, 1.9, -1.2), 0.16, 0.14, 40, 2.4),
   home: view(V(-0.6, 0.9, -1.45), V(0.88, 1.58, -1.45), 0, 0.22, 46, 1.9),
-  crt: view(V(0, 0, 0), V(0, 0, 0), CRT.yaw, 0, 30, 0.7, 1.04),
+  crt: view(V(0, 0, 0), V(0, 0, 0), CRT.yaw, 0, 30, 0.7, 0.95),
   door: view(V(DOOR_X - 0.62, 0.5, 1.7), V(DOOR_X + 0.62, 2.0, 1.7), Math.PI, 0.06, 46, 1.5),
   floor: view(V(DOOR_X - 0.3, -0.42, 1.2), V(DOOR_X + 1.45, 1.15, 1.6), Math.PI - 0.12, 0.34, 46, 1.6),
   slot: view(V(DOOR_X - 0.24, 0.72, 1.6), V(DOOR_X + 0.24, 1.08, 1.6), Math.PI + 0.1, 0.5, 38, 0.6),
@@ -259,8 +276,9 @@ canvas.addEventListener('contextmenu', (e) => {
 // live: news (mail, a knock) ends the wait with 'news', so the caller can offer something else
 function ask(objects, buttons = [], second = null, live = false) {
   return new Promise((resolve) => {
-    const done = (o) => { picking = secondary = game.news = null; game.ready = false; canvas.style.cursor = ''; ui.actions(); resolve(o); };
+    const done = (o) => { picking = secondary = game.news = game.answer = null; game.ready = false; canvas.style.cursor = ''; ui.actions(); resolve(o); };
     picking = { objects, done };
+    game.answer = done;
     if (live) game.news = () => done('news');
     secondary = second && ((e) => { const r = second(e); if (r) done(r); });
     ui.actions(buttons.map((b) => ({ ...b, onClick: () => done(b.id) })));
@@ -303,7 +321,8 @@ function openMenu() {
   $('menu').hidden = false;
   $('m-close').focus({ preventScroll: true });
 }
-$('open-menu').onclick = openMenu;
+$('open-menu').innerHTML = icon('menu'); $('open-menu').dataset.tip = 'Settings'; $('open-menu').onclick = openMenu;
+$('lens-toggle').innerHTML = icon('zoom');
 $('m-close').onclick = () => { $('menu').hidden = true; };
 $('m-sound').onchange = (e) => { state.settings.muted = !e.target.checked; setMuted(state.settings.muted); persist(); };
 $('m-quick').onchange = (e) => { state.settings.quick = e.target.checked; persist(); };
@@ -462,30 +481,31 @@ function news(e) {
   applyMoney(); persist();
   game.news?.();
 }
-const applyMoney = () => { ui.setMoney(state.money); ui.setHeat(state.heat); };
+function applyMoney() { ui.setMoney(state.money, !game.living); ui.setHeat(state.heat); ui.setRep(state.rep); ui.setNight(jobs.clockOf(state.t).night, jobs.stamp(state), state.orders.filter((o) => !o.here).length); }
 
 const os = new OS({
   accept(no) { const ok = jobs.accept(state, no); if (ok) { sfx.click(); applyMoney(); persist(); if (jobs.active(state).length >= jobs.slots(state) || !jobs.offers(state).length) setTimeout(() => game.leave?.(), 650); } else sfx.wrong(); return ok; },
   decline(no) { jobs.decline(state, no); sfx.key(); persist(); },
   answer(id, i) { const ok = jobs.answer(state, id, i); if (ok) { sfx.key(); applyMoney(); persist(); } else sfx.wrong(); return ok; },
   order(kind, id) { const o = eco.order(state, kind, id); if (o) { jobs.ship(state, o); sfx.buy(); applyMoney(); persist(); } else sfx.wrong(); return o; },
-  read() { paintTube(); persist(); }, settings: openMenu, leave: () => game.leave?.(),
+  full() { state.settings.full = !state.settings.full; persist(); os.place(); },
+  read() { paintTube(); persist(); }, pic: itemPic, settings: openMenu, leave: () => game.leave?.(),
   rect() { // the glass, as it lies on the screen; the whole screen where that would be too small to read
-    if (innerWidth < 760 || innerHeight < 520) return { x: 0, y: 0, w: innerWidth, h: innerHeight };
+    if (innerWidth < 760 || innerHeight < 520 || state.settings.full) return { x: 0, y: 0, w: innerWidth, h: innerHeight };
     const c = room.crt.center, at = (sx, sy) => V(c.x + Math.cos(CRT.yaw) * sx * CRT.w / 2, c.y + sy * CRT.h / 2, c.z - Math.sin(CRT.yaw) * sx * CRT.w / 2).project(camera), a = at(-1, 1), b = at(1, -1);
     const x = (a.x + 1) * innerWidth / 2, y = (1 - a.y) * innerHeight / 2; return { x, y, w: (b.x + 1) * innerWidth / 2 - x, h: (1 - b.y) * innerHeight / 2 - y };
   },
 });
 document.addEventListener('contextmenu', (e) => { if (os.open && e.target.closest('#os')) { e.preventDefault(); game.leave?.(); } });
 
-async function useComputer() {
+async function useComputer(app) {
   game.step = 'crt-go';
   sfx.click();
   await goTo('crt', 0.7);
   rig.update(0);
   document.body.classList.add('at-crt');
   game.step = 'crt'; game.ready = true;
-  await new Promise((done) => { game.leave = done; os.show(state); });
+  await new Promise((done) => { game.leave = done; os.show(state, app); });
   game.leave = null; game.ready = false;
   os.hide(); document.body.classList.remove('at-crt');
   sfx.click(); paintTube(); persist();
@@ -518,6 +538,7 @@ function prompt() {
   return ['Quiet', jobs.offers(state).length ? 'There are offers in the inbox.' : 'Rain. Something will come.'];
 }
 
+const QUICK = [{ id: 'crt', label: 'Computer', icon: 'computer' }, { id: 'inventory', label: 'Inventory', icon: 'bag' }, { id: 'workshop', label: 'Workshop equipment', icon: 'wrench' }];
 async function home() {
   goTo('home', 0.9);
   for (;;) {
@@ -525,15 +546,19 @@ async function home() {
     say(...prompt());
     const bench = withStatus('bench'), visit = withStatus('visiting')[0], left = withStatus('left')[0], onTable = withStatus('table')[0], door = visit || left || withStatus('slot').length || state.orders.some((o) => o.here);
     mood.quiet = !!visit;
-    const b = [{ id: 'crt', label: 'Computer', kind: door || onTable || bench.length ? 'secondary' : 'primary' }];
-    bench.forEach((j, i) => b.push({ id: j.no, label: `Job ${String(j.no).padStart(3, '0')}`, kind: door || i ? 'secondary' : 'primary' }));
-    if (onTable) b.push({ id: 'table', label: 'Side table', kind: 'primary' });
-    b.push({ id: 'door', label: 'Door', kind: door ? 'primary' : 'secondary' });
-    const o = await ask([room.crt.hit, ...bench.map((j) => envs.get(j.no))], b, null, true);
+    const b = [];
+    if (door) b.push({ id: 'door', label: visit ? 'Answer the door' : 'Go to the door', icon: 'door' });
+    if (onTable) b.push({ id: 'table', label: 'Side table', kind: door ? 'secondary' : 'primary' });
+    bench.forEach((j, i) => b.push({ id: j.no, label: `Start job ${String(j.no).padStart(3, '0')}`, kind: door || onTable || i ? 'secondary' : 'primary' }));
+    if (!b.length) b.push({ id: 'door', label: 'Door', kind: 'secondary', icon: 'door' });
+    ui.quick(QUICK.map((q) => ({ ...q, badge: q.id === 'crt' ? state.mail.filter((m) => !m.read && !m.gone).length : 0 })), (id) => game.answer?.(id)); document.body.classList.add('quick-on');
+    const o = await ask([room.crt.hit, room.door.hit, ...bench.map((j) => envs.get(j.no))], b, null, true);
+    ui.quick(); document.body.classList.remove('quick-on');
     if (o === 'news') continue;
     if (o === 'crt' || o === room.crt.hit) { await useComputer(); goTo('home', 0.6); continue; }
+    if (o === 'inventory' || o === 'workshop') { await useComputer(o); goTo('home', 0.6); continue; }
     if (o === 'table') { await table.work(onTable); goTo('home', 0.9); continue; }
-    if (o === 'door') { const job = await atDoor(); if (job) await doJob(job); layOut(); goTo('home', 0.9); continue; }
+    if (o === 'door' || o === room.door.hit) { const job = await atDoor(); if (job) await doJob(job); layOut(); goTo('home', 0.9); continue; }
     const job = bench.find((j) => j.no === o || envs.get(j.no) === o);
     if (job) { await doJob(job); layOut(); goTo('home', 0.9); }
   }
@@ -835,8 +860,8 @@ async function clampIn(original, blank) {
 }
 
 // Spoiled it? Bin the blank and take another, for a small fee
-const startAgain = (done) => ({ label: `Start again (-$${eco.scrapFee(game.order)})`, kind: 'secondary', onClick: async () => {
-  const yes = await ui.note('Start this key again?', `The blank goes in the scrap tin and $${eco.scrapFee(game.order)} goes with it. You get a fresh one, ready to mark.`, [{ id: 'no', label: 'Keep going', kind: 'secondary' }, { id: 'yes', label: 'Start again' }]) === 'yes';
+const startAgain = (done) => ({ label: `Start again (-$${eco.scrapFee(game.order)})`, kind: 'danger', more: true, onClick: async () => {
+  const yes = await ui.note('Start this key again?', `The blank goes in the scrap tin and $${eco.scrapFee(game.order)} goes with it. You get a fresh one, ready to mark.`, [{ id: 'no', label: 'Keep going', kind: 'secondary' }, { id: 'yes', label: 'Start again', kind: 'danger' }], false) === 'yes';
   if (yes) done('restart');
 } });
 function scrap() { state.money = Math.max(0, state.money - eco.scrapFee(game.order)); sfx.clunk(); shavings.clear(); applyMoney(); persist(); }
@@ -852,7 +877,7 @@ async function mark(original, piece) {
   const out = await hands(() => new Marking({ space: work, rig, tools: gear.tools, cuts: original.type.cuts, depth }, piece, (ok) => { if (!ok) ui.toast('There’s already a mark there.'); count(); redraw(); }),
     (done, ctrl, again) => { redraw = again; return [
       startAgain(done),
-      { label: 'Undo mark', kind: 'secondary', disabled: !piece.marks.length, onClick: () => { piece.undoMark(); sfx.click(); count(); again(); } },
+      { label: 'Undo mark', kind: 'secondary', icon: 'undo', only: true, disabled: !piece.marks.length, onClick: () => { piece.undoMark(); sfx.click(); count(); again(); } },
       { label: 'Start filing', disabled: !piece.marks.length, onClick: () => done('ok') },
     ]; });
   ui.readout('');
@@ -867,14 +892,14 @@ async function file(original, piece) {
   game.step = 'file';
   teach('File the notches', 'Aim at a mark, hold, and rub up and down. Let go to compare with the key above. Metal never grows back!', 'Hold and rub. Let go to compare.');
   goTo('work', 0.6);
-  const own = eco.filesOwned(state);
+  const own = Object.keys(eco.FILE_ROLES).filter((id) => eco.filesOwned(state).includes(id));
   const caliper = eco.owns(state, 'caliper');
   let away = false, redraw = () => {};
   const stepBack = () => { away = !away; goTo(away ? 'around' : 'work', 0.45); redraw(); };
   const out = await hands(() => {
     const f = new Filing({ space: work, rig, tools: gear.tools, shavings, steady: gear.precision, magnify: eco.owns(state, 'maglamp') }, piece, original.profile, state.equipped);
     secondary = () => (f.close < 1 ? f.look() : stepBack());
-    ui.chips(own.map((id) => ({ id, name: eco.FILE_NAMES[id], role: eco.FILE_ROLES[id] })), f.kind, (id) => { f.setTool(id); state.equipped = id; sfx.click(); persist(); });
+    ui.belt(own.map((id) => ({ id, name: eco.FILE_NAMES[id], group: eco.FILE_ROLES[id][0], text: eco.FILE_ROLES[id][1], pic: filePic(id) })), f.kind, (id) => { f.setTool(id); state.equipped = id; sfx.click(); persist(); });
     if (caliper) f.tick = () => { const mm = (p) => ((BLADE.height - p.heightAt(f.x)) * 3).toFixed(1); ui.readout(`Depth here: original ${mm(original.profile)} mm, yours ${mm(piece.profile)} mm`); };
     // Each time you lift the file: how that notch is coming along
     f.lifted = (x) => {
@@ -886,12 +911,12 @@ async function file(original, piece) {
     return f;
   }, (done, f, again) => { redraw = again; return [
     startAgain(done),
-    { label: 'Marks', kind: 'secondary', onClick: () => { piece.filed = (piece.filed || 0) + f.removed; f.removed = 0; done('marks'); } },
-    { label: away ? 'Lean in' : 'Step back', kind: 'secondary', onClick: stepBack },
-    ...(away ? [] : [{ label: 'Look closer', kind: 'secondary', onClick: () => f.look() }]),
+    { label: 'Add or move marks', kind: 'secondary', more: true, onClick: () => { piece.filed = (piece.filed || 0) + f.removed; f.removed = 0; done('marks'); } },
+    { label: away ? 'Lean in' : 'Step back', kind: 'secondary', icon: 'eye', only: !away, onClick: stepBack },
+    ...(away ? [] : [{ label: 'Look closer', kind: 'secondary', icon: 'zoom', only: true, onClick: () => f.look() }]),
     { label: 'Finished', onClick: () => ((piece.filed = (piece.filed || 0) + f.removed, f.removed = 0, piece.filed > 0.2) ? done('ok') : ui.toast('You haven’t filed anything yet.')) },
   ]; });
-  ui.chips(); ui.readout('');
+  ui.belt(); ui.readout('');
   return out;
 }
 
@@ -947,7 +972,7 @@ async function lookOver(original, blank) {
   teach('Check your work', 'The original is on top, with the red dot. Drag to turn them. Happy with the copy?', 'Original on top. Happy with it?');
   return hands(() => new Inspecting(pivot, { yaw: 0, pitch: 0 }), (done) => [
     startAgain(done),
-    { label: 'Back to the vise', kind: 'secondary', onClick: () => done('again') },
+    { label: 'Back to the vise', kind: 'secondary', icon: 'undo', onClick: () => done('again') },
     { label: 'It’s ready', onClick: () => done('ok') },
   ]);
 }
@@ -1066,6 +1091,7 @@ function frame(now) {
   unease(dt);
   ambience(dt, { near: rig.station === STATIONS.crt ? 1 : 0.2, quiet: mood.quiet, siren: mood.siren });
   room.door.time = state.t;
+  if (game.living && Math.floor(now / 1000) !== game.sec) { game.sec = Math.floor(now / 1000); applyMoney(); }
   room.update(dt, mood);
   table.update(dt, now / 1000);
   shavings.update(dt);

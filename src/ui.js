@@ -1,88 +1,142 @@
-// DOM overlay: task card, buttons, result ticket.
-import { KEY_TYPES, FINISHES } from './keytypes.js';
+// The HUD and the overlays: one set of parts (buttons, panels, belt, notices, dialogs) used everywhere.
+import { FINISHES, typeById } from './keytypes.js';
 import { headOutline } from './keys.js';
+import { icon } from './icons.js';
 const $ = (id) => document.getElementById(id);
 
+// { label, kind: primary|secondary|danger, icon, only (icon without text), more (kept in the drawer), need (why it can't be used), fresh, disabled, tip, onClick }
+export function button(b) {
+  const e = document.createElement('button'); e.type = 'button';
+  e.className = `btn ${b.kind || 'primary'}${b.only ? ' icon' : ''}${b.need ? ' locked' : ''}${b.fresh ? ' fresh' : ''}`;
+  if (b.need || b.icon) e.insertAdjacentHTML('beforeend', icon(b.need ? 'lock' : b.icon, 24));
+  const t = document.createElement('span'); t.textContent = b.label; if (b.only) t.className = 'sr'; e.append(t);
+  if (b.need) { const n = document.createElement('small'); n.textContent = b.need; e.append(n); }
+  e.disabled = !!b.disabled || !!b.need;
+  if (b.tip || b.only) e.dataset.tip = b.tip || b.label;
+  e.onclick = b.onClick;
+  return e;
+}
+let drawer = null;
+const shut = () => { drawer?.remove(); drawer = null; };
+addEventListener('pointerdown', (e) => { if (drawer && !e.target.closest('#more, .more-btn')) shut(); }, true);
+
+let counting = 0;
 export const ui = {
   money: 0,
   task(title, text) {
     $('hud').hidden = false;
-    $('task-title').textContent = title;
-    $('task-text').textContent = text;
+    $('task-title').textContent = title; $('task-text').textContent = text; $('task').classList.toggle('bare', !text);
   },
-  // buttons: [{label, kind, disabled, onClick}] -> element list
   actions(buttons = []) {
-    $('actions').replaceChildren(...buttons.map((b) => {
-      const el = document.createElement('button');
-      el.textContent = b.label;
-      el.className = b.kind || 'primary';
-      el.disabled = !!b.disabled;
-      el.onclick = b.onClick;
-      return el;
-    }));
-    return [...$('actions').children];
+    shut();
+    const main = buttons.filter((b) => !b.more), rest = buttons.filter((b) => b.more), list = main.map(button);
+    if (rest.length) {
+      const m = button({ label: 'More', icon: 'more', only: true, kind: 'secondary', onClick: () => {
+        if (drawer) return shut();
+        drawer = document.createElement('div'); drawer.id = 'more'; drawer.className = 'panel';
+        drawer.append(...rest.map((b) => button({ ...b, only: false, onClick: () => { shut(); b.onClick(); } })));
+        $('tray').append(drawer); drawer.firstElementChild.focus({ preventScroll: true });
+      } });
+      m.classList.add('more-btn'); list.unshift(m);
+    }
+    $('actions').replaceChildren(...list);
   },
-  toast(text) {
+  toast(text, kind = '') {
     const t = $('toast');
-    t.textContent = text;
-    t.classList.add('show');
+    t.textContent = text; t.className = `show ${kind}`;
     clearTimeout(this.toastTimer);
-    this.toastTimer = setTimeout(() => t.classList.remove('show'), 2600);
+    this.toastTimer = setTimeout(() => t.classList.remove('show'), 1700 + text.length * 32);
   },
-  setMoney(v) { this.money = v; $('money').textContent = `$${Math.round(v)}`; },
+  // Money rolls to its new value, with the difference beside it for a moment
+  setMoney(v, quiet = false) {
+    const from = this.money, d = v - from; this.money = v;
+    if (quiet || !d) { if (quiet) counting++; if (quiet || !counting) $('money').textContent = dollars(v); return; }
+    const me = ++counting, t0 = performance.now(), n = $('delta');
+    n.textContent = `${d > 0 ? '+' : '−'}${dollars(Math.abs(d))}`; n.className = d > 0 ? 'up' : 'down'; void n.offsetWidth; n.classList.add('show');
+    const step = (t) => { if (me !== counting) return; const k = Math.min(1, (t - t0) / 600); $('money').textContent = dollars(Math.round(from + d * k)); if (k < 1) requestAnimationFrame(step); };
+    requestAnimationFrame(step);
+    clearTimeout(this.deltaTimer); this.deltaTimer = setTimeout(() => n.classList.remove('show'), 2200);
+  },
   setHeat(n) { const h = $('heat'); [...h.children].forEach((e, i) => e.classList.toggle('on', i < n)); h.setAttribute('aria-label', `Heat ${n} of 5`); },
-  // A page held up to read. buttons: [{ id, label, kind }] -> the one chosen
-  note(title, text, buttons = [{ id: 'ok', label: 'Put it down' }]) {
-    $('n-title').textContent = title; $('n-text').textContent = text; $('note').hidden = false;
-    return new Promise((done) => { $('n-row').replaceChildren(...buttons.map((b) => { const e = document.createElement('button'); e.textContent = b.label; e.className = b.kind || 'primary'; e.onclick = () => { $('note').hidden = true; done(b.id); }; return e; })); $('n-row').lastElementChild.focus({ preventScroll: true }); });
+  setRep(n) { $('rep').textContent = n; },
+  setLevel(n, name, k) { $('lvl').hidden = false; $('lvl-n').textContent = n; $('lvl-name').textContent = name; $('xp').style.width = `${Math.round(k * 100)}%`; },
+  setNight(n, time, parcels) {
+    if ($('night-t').textContent !== time) $('night-t').textContent = time;
+    if (this.nightNo !== n) { this.nightNo = n; $('night-n').textContent = `Night ${n}`; }
+    if (this.parcels !== parcels) { this.parcels = parcels; $('night-d').hidden = !parcels; $('night-d').innerHTML = `${icon('truck')}<span>${parcels > 1 ? parcels : ''}</span>`; $('night-d').title = 'Delivery on its way'; }
   },
+  // Shortcuts, bottom right: [{ id, label, icon, badge }]
+  quick(list, pick) {
+    $('quick').replaceChildren(...(list || []).map((q) => { const b = button({ ...q, only: true, kind: 'secondary', onClick: () => pick(q.id) }); if (q.badge) { const n = document.createElement('i'); n.className = 'badge'; n.textContent = q.badge; b.append(n); } b.dataset.id = q.id; return b; }));
+  },
+  // What you are working towards: [[label, text, 0..1 or null]]
+  goal(rows) {
+    const g = $('goal'); g.hidden = !rows?.length; if (g.hidden) return;
+    g.replaceChildren(...rows.map(([label, text, k]) => { const r = document.createElement('div'); r.innerHTML = '<span class="tag"></span><span></span>'; r.firstChild.textContent = label; r.lastChild.textContent = text; if (k !== null && k !== undefined) r.insertAdjacentHTML('beforeend', `<span class="bar"><i style="width:${Math.round(Math.min(1, k) * 100)}%"></i></span>`); return r; }));
+  },
+  // A page held up to read. buttons: [{ id, label, kind }] -> the one chosen
+  note(title, text, buttons = [{ id: 'ok', label: 'Put it down' }], plain = true) {
+    $('n-title').textContent = title; $('n-text').textContent = text; $('note').hidden = false; $('note').classList.toggle('dialog', !plain);
+    return new Promise((done) => { $('n-row').replaceChildren(...buttons.map((b) => button({ ...b, onClick: () => { $('note').hidden = true; done(b.id); } }))); $('n-row').lastElementChild.focus({ preventScroll: true }); });
+  },
+  confirm(title, text, yes, { no = 'Cancel', danger = false } = {}) { return this.note(title, text, [{ id: 'no', label: no, kind: 'secondary' }, { id: 'yes', label: yes, kind: danger ? 'danger' : 'primary' }], false).then((r) => r === 'yes'); },
   slip(order) {
-    $('slip').hidden = !order;
+    $('slip').hidden = !order; document.body.classList.toggle('has-slip', !!order);
     if (!order) return;
     $('slip').classList.toggle('rush', !!order.rush);
-    $('slip-no').textContent = `JOB ${String(order.no || 1).padStart(3, '0')}`;
-    const type = KEY_TYPES.find((t) => t.id === order.family);
+    $('slip-no').textContent = `Job ${String(order.no || 1).padStart(3, '0')}`;
+    const type = order.family && typeById(order.family);
     $('slip-pic').innerHTML = type ? keyIcon(type, `#${FINISHES[type.finish].color.toString(16)}`) : '';
     $('slip-name').textContent = order.name;
-    const bits = [];
-    if (order.copies > 1) bits.push(`Copy ${Math.min(order.copies, (order.now || 0) + 1)} of ${order.copies}`);
+    const bits = [`$${order.price * (order.copies || 1)}`];
+    if (order.copies > 1) bits.push(`copy ${Math.min(order.copies, (order.now || 0) + 1)} of ${order.copies}`);
     if (order.needs?.match) bits.push(`${order.needs.match}% match or better`);
-    if (order.needs?.finish) bits.push('Smooth finish');
-    bits.push(`$${order.price}${order.copies > 1 ? ' each' : ''}`);
+    if (order.needs?.finish) bits.push('smooth finish');
     $('slip-info').textContent = bits.join(', ');
     $('slip-time').textContent = '';
+    $('slip-bar').hidden = !(order.copies > 1); $('slip-bar').firstElementChild.style.width = `${Math.round(((order.now || 0) / (order.copies || 1)) * 100)}%`;
   },
   clock(order, seconds) {
-    const left = Math.ceil(order.rush - seconds), t = left > 0 ? `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}` : 'Running late';
+    const left = Math.ceil(order.rush - seconds), t = left > 0 ? `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')} for the bonus` : 'Past the bonus time';
     if ($('slip-time').textContent !== t) $('slip-time').textContent = t;
   },
-  // files: [{id, name}] to switch between
-  chips(files = [], current, pick) {
-    $('chips').replaceChildren(...(files.length > 1 ? files : []).map((f) => {
-      const el = document.createElement('button');
-      el.textContent = f.name;
-      if (f.role) { const r = document.createElement('small'); r.textContent = f.role; el.append(r); }
-      el.setAttribute('role', 'radio');
-      el.setAttribute('aria-checked', f.id === current);
-      el.onclick = () => { pick(f.id); this.chips(files, f.id, pick); };
-      return el;
+  // The equipment belt. tools: [{ id, name, text, pic, group }]
+  belt(tools = [], current, pick) {
+    const el = $('belt'); document.body.classList.toggle('has-belt', tools.length > 0);
+    clearTimeout(this.beltTimer); let group = null;
+    el.replaceChildren(...tools.flatMap((t, i) => {
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'slot'; b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', t.id === current); b.setAttribute('aria-label', `${t.name}. ${t.text}`); b.dataset.tool = t.id;
+      const img = document.createElement('img'); img.src = t.pic; img.alt = ''; b.append(img);
+      const k = document.createElement('kbd'); k.textContent = i + 1; b.append(k);
+      b.onclick = () => { pick(t.id); el.querySelectorAll('.slot').forEach((s) => s.setAttribute('aria-checked', s === b)); this.about(t, b); };
+      b.onpointerenter = (e) => { if (e.pointerType === 'mouse') this.about(t, b, true); }; b.onpointerleave = (e) => { if (e.pointerType === 'mouse') this.about(null); };
+      const cut = group !== null && t.group !== group; group = t.group;
+      if (!cut) return [b]; const s = document.createElement('span'); s.className = 'split'; return [s, b];
     }));
-    $('chips').querySelector('[aria-checked="true"]')?.scrollIntoView({ inline: 'center', block: 'nearest' });
+    const on = el.querySelector('[aria-checked="true"]'); on?.scrollIntoView({ inline: 'center', block: 'nearest' });
+  },
+  about(t, slot, stay) { // the card above a belt slot
+    clearTimeout(this.beltTimer); const c = $('tip');
+    if (!t) { c.hidden = true; return; }
+    c.replaceChildren(Object.assign(document.createElement('b'), { textContent: t.name }), Object.assign(document.createElement('span'), { textContent: t.text }));
+    c.hidden = false; placeTip(c, slot); if (!stay) this.beltTimer = setTimeout(() => (c.hidden = true), 2600);
   },
   readout(text) { $('readout').hidden = !text; if (text && $('readout').textContent !== text) $('readout').textContent = text; },
 
   result({ target, copy, score, pay, order, news }) {
-    $('r-title').textContent = pay.title;
+    $('r-title').textContent = pay.title; $('result').dataset.grade = pay.grade;
     $('r-match').textContent = `${pay.points} points of 100${order.copies > 1 ? `, average of ${order.copies} copies` : ''}`;
-    $('r-plot').innerHTML = plot(target, copy);
-    $('r-tip').textContent = pay.graded[pay.worst].parts[0].of === 0 ? 'The blank was the wrong shape. Compare the head, the hole and the groove.' : advice(score);
+    $('r-plot').style.display = $('r-legend').style.display = target ? '' : 'none';
+    if (target) $('r-plot').innerHTML = plot(target, copy);
+    $('r-tip').textContent = !target ? (pay.tip_text || '') : pay.graded[pay.worst].parts[0].of === 0 ? 'The blank was the wrong shape. Compare the head, the hole and the groove.' : advice(score);
     const cells = (list) => list.flatMap(([tag, text, cls]) => { const el = document.createElement(tag); el.textContent = text; if (cls) el.className = cls; return el; });
     $('r-parts').replaceChildren(...cells(pay.graded[pay.worst].parts.flatMap((p) => [['dt', p.label], ['dd', p.note], ['dd', p.of ? `${p.got}/${p.of}` : '', 'n']])));
-    const rows = [[order.copies > 1 ? `${order.copies} keys` : 'Key cut', `$${pay.price}`]];
+    const rows = [[order.copies > 1 ? `${order.copies} keys` : target ? 'Key cut' : 'Work', `$${pay.price}`]];
     if (pay.tip) rows.push(['Tip', `$${pay.tip}`]);
     if (pay.rush) rows.push(['Rush bonus', `$${pay.rush}`]);
     for (const n of pay.notes) rows.push([n, '']);
     rows.push(['Reputation', pay.rep > 0 ? `+${pay.rep}` : pay.rep < 0 ? `−${-pay.rep}` : 'no change']);
+    if (pay.xp) rows.push(['Workshop XP', `+${pay.xp}`]);
     $('r-pay').replaceChildren(...cells([...rows.flatMap(([k, v]) => [['dt', k], ['dd', v]]), ['dt', 'Total', 'total'], ['dd', `$${pay.total}`, 'total']]));
     $('r-news').textContent = news || '';
     $('result').hidden = false;
@@ -90,8 +144,15 @@ export const ui = {
     $('again').focus({ preventScroll: true });
     return new Promise((done) => ($('again').onclick = () => { $('result').hidden = true; done(); }));
   },
-
 };
+export const dollars = (v) => `${v < 0 ? '−' : ''}$${Math.abs(Math.round(v)).toLocaleString('en-US')}`;
+
+// One tooltip for everything that carries data-tip
+const placeTip = (c, el) => { const r = el.getBoundingClientRect(), w = c.offsetWidth, h = c.offsetHeight, above = r.top > h + 20; c.style.left = `${Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2))}px`; c.style.top = `${above ? r.top - h - 10 : r.bottom + 10}px`; };
+addEventListener('pointerover', (e) => { if (e.pointerType !== 'mouse') return; const el = e.target.closest?.('[data-tip]'), c = $('tip'); if (!el) { if (!e.target.closest?.('.slot')) c.hidden = true; return; } c.textContent = el.dataset.tip; c.hidden = false; placeTip(c, el); });
+addEventListener('pointerdown', () => { $('tip').hidden = true; }, true);
+// Number keys choose a tool
+addEventListener('keydown', (e) => { if (/^[1-9]$/.test(e.key) && !e.target.closest?.('input,select')) $('belt').querySelectorAll('.slot')[e.key - 1]?.click(); });
 
 // Flat silhouette, for the order plate and the computer
 const icons = new Map();

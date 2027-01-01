@@ -9,7 +9,7 @@ import { randomDepths } from './profile.js';
 const pick = (a, r) => a[Math.floor(r() * a.length)];
 export const NIGHT = 2400; // seconds of play from ten in the evening to six in the morning
 export function clockOf(t) { const m = 22 * 60 + Math.floor(((t % NIGHT) / NIGHT) * 480); return { night: Math.floor(t / NIGHT) + 1, h: Math.floor(m / 60) % 24, m: m % 60 }; }
-export const stamp = (t) => { const c = clockOf(t); return `${String(c.h).padStart(2, '0')}:${String(c.m).padStart(2, '0')}`; };
+export const stamp = (s) => { const c = clockOf(s.t); return `${String(c.h).padStart(2, '0')}:${String(c.m).padStart(2, '0')}`; };
 
 export const slots = (s) => 1 + owns(s, 'slots2') + owns(s, 'slots3');
 export const active = (s) => s.jobs.filter((j) => !['offered', 'done', 'declined'].includes(j.status));
@@ -18,7 +18,7 @@ export const jobOf = (s, no) => s.jobs.find((j) => j.no === no);
 const offerTarget = (s) => 2 + owns(s, 'computer2') + owns(s, 'network');
 
 export function mail(s, m) {
-  const out = { id: (s.mailNo = (s.mailNo || 0) + 1), at: s.t, read: false, ...m };
+  const out = { id: (s.mailNo = (s.mailNo || 0) + 1), night: clockOf(s.t).night, at: stamp(s), read: false, ...m };
   s.mail.unshift(out);
   // Old, read, finished business falls off the end
   while (s.mail.length > 60) { const i = s.mail.findLastIndex((x) => x.read && !(x.job && ['offered', 'on'].includes(jobOf(s, x.job)?.status))); if (i < 0) break; s.mail.splice(i, 1); }

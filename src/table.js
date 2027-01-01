@@ -9,7 +9,7 @@ import { cutProfile, BLADE } from './profile.js';
 import { Key } from './keys.js';
 import { KEY } from './dims.js';
 import { owns } from './economy.js';
-import { BOXES } from './os.js';
+import { BOXES } from './apps.js';
 import * as jobs from './jobs.js';
 import { ui } from './ui.js';
 import { sfx } from './audio.js';
@@ -102,10 +102,10 @@ export function makeTable(c) {
       goTo(around(0.1, 0.36, FRONT, b), 0.9);
       while (!o.opened) {
         say(job.name, lock === 'key' ? `It takes a key that no longer exists. ${e.box.clue}` : `${e.box.preserve ? 'They asked for it undamaged.' : 'They didn’t ask you to be gentle.'} Tap the plate to start.`);
-        const a = await ask([b.hit], [{ id: 'back', label: 'Leave it', kind: 'secondary' }, { id: 'refuse', label: 'Return it unopened', kind: 'secondary' }, { id: 'force', label: 'Force it', kind: 'secondary' }, { id: 'go', label: lock === 'key' ? 'Cut a key' : 'Work on it' }]);
+        const a = await ask([b.hit], [{ id: 'back', label: 'Leave it', kind: 'secondary' }, { id: 'refuse', label: 'Return it unopened', kind: 'secondary', more: true }, { id: 'force', label: 'Force it', kind: 'danger', more: true }, { id: 'go', label: lock === 'key' ? 'Cut a key' : 'Work on it' }]);
         if (a === 'back') { ui.slip(null); return; }
-        if (a === 'refuse') { if (await ui.note('Return it unopened?', 'You won’t be paid. Nobody will hold it against you, exactly.', [{ id: 'no', label: 'Keep it here', kind: 'secondary' }, { id: 'yes', label: 'Send it back' }]) === 'yes') { await away(job, b); jobs.giveBack(state, job.no); persist(); ui.slip(null); return; } continue; }
-        if (a === 'force') { if (e.box.preserve && await ui.note('Force it?', `They asked for no damage. Breaking the plate halves the pay ($${job.price} becomes $${Math.round(job.price / 2)}) and they’ll remember it.`, [{ id: 'no', label: 'Put the hammer down', kind: 'secondary' }, { id: 'yes', label: 'Force it' }]) !== 'yes') continue; await force(job, b); continue; }
+        if (a === 'refuse') { if (await ui.note('Return it unopened?', 'You won’t be paid. Nobody will hold it against you, exactly.', [{ id: 'no', label: 'Keep it here', kind: 'secondary' }, { id: 'yes', label: 'Send it back' }], false) === 'yes') { await away(job, b); jobs.giveBack(state, job.no); persist(); ui.slip(null); return; } continue; }
+        if (a === 'force') { if (e.box.preserve && await ui.note('Force it?', `They asked for no damage. Breaking the plate halves the pay ($${job.price} becomes $${Math.round(job.price / 2)}) and they’ll remember it.`, [{ id: 'no', label: 'Put the hammer down', kind: 'secondary' }, { id: 'yes', label: 'Force it' }], false) !== 'yes') continue; await force(job, b); continue; }
         if (lock === 'key') await tryKey(job, b); else await puzzle(job, b, lock);
         if (!o.opened) goTo(around(0.1, 0.36, FRONT, b), 0.5);
       }
@@ -188,7 +188,7 @@ export function makeTable(c) {
       if (a === 'back') { ui.slip(null); return; }
       if (a === 'close') {
         const took = o.took.length, text = [took ? `You are keeping: ${o.took.join(', ')}. They will count.` : items.length ? 'Everything they sent is still inside.' : 'There is nothing to put back.', o.read ? 'The seal is broken.' : items.some((m) => m.userData.it.inside) ? 'The seal is whole.' : '', o.broke ? 'The lock plate is broken.' : ''].filter(Boolean).join('\n');
-        if (await ui.note('Return it?', text, [{ id: 'no', label: 'Not yet', kind: 'secondary' }, { id: 'yes', label: 'Return it' }]) !== 'yes') continue;
+        if (await ui.note('Return it?', text, [{ id: 'no', label: 'Not yet', kind: 'secondary' }, { id: 'yes', label: 'Return it' }], false) !== 'yes') continue;
         return finish(job, b);
       }
       await lookAt(job, b, here.find((m) => m.userData.hit === a));
@@ -205,8 +205,8 @@ export function makeTable(c) {
       say(it.name, text);
       document.body.classList.add('reading-item');
       const r = await hands(() => new Inspecting(pivot, { yaw: 0, pitch: 0 }), (done) => [
-        ...(it.value ? [{ label: `Keep it (+$${it.value}, heat +1)`, kind: 'secondary', onClick: () => done('take') }] : []),
-        ...(it.inside && !o.read ? [{ label: 'Break the seal (heat +1)', kind: 'secondary', onClick: () => done('read') }] : []),
+        ...(it.value ? [{ label: `Keep it (+$${it.value}, heat +1)`, kind: 'danger', onClick: () => done('take') }] : []),
+        ...(it.inside && !o.read ? [{ label: 'Break the seal (heat +1)', kind: 'danger', onClick: () => done('read') }] : []),
         { label: 'Put it back', onClick: () => done('back') }]);
       document.body.classList.remove('reading-item');
       if (r === 'read') { o.read = true; sfx.tear(); persist(); continue; }
