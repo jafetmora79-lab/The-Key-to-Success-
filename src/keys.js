@@ -184,7 +184,13 @@ const bladeCache = new Map();
 function bladeMaterial(finish) {
   if (!bladeCache.has(finish)) {
     const f = FINISHES[finish];
-    bladeCache.set(finish, new THREE.MeshStandardMaterial({ vertexColors: true, metalness: f.metal, roughness: f.rough }));
+    const m = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: f.metal, roughness: f.rough });
+    // Freshly cut metal has its own sheen: `cut` is 0 on old metal, else 0.5 (polished) to 1 (torn)
+    m.onBeforeCompile = (s) => {
+      s.vertexShader = `attribute float cut; varying float vCut;\n${s.vertexShader}`.replace('#include <begin_vertex>', '#include <begin_vertex>\nvCut = cut;');
+      s.fragmentShader = `varying float vCut;\n${s.fragmentShader}`.replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nif (vCut > 0.1) roughnessFactor = mix(0.16, 0.5, vCut * 2.0 - 1.0);');
+    };
+    bladeCache.set(finish, m);
   }
   return bladeCache.get(finish);
 }
@@ -225,6 +231,7 @@ export class BladeMesh extends THREE.Mesh {
     this.pos = new THREE.BufferAttribute(new Float32Array(verts * 3), 3);
     this.nor = new THREE.BufferAttribute(new Float32Array(verts * 3), 3);
     this.col = new THREE.BufferAttribute(new Float32Array(verts * 3), 3);
+    this.cut = new THREE.BufferAttribute(new Float32Array(verts), 1);
     const index = [];
     for (let q = 0; q < verts; q += 4) {
       // Strips facing +z or up, and the end caps, need the opposite winding to face outwards.
@@ -237,6 +244,7 @@ export class BladeMesh extends THREE.Mesh {
     this.geometry.setAttribute('position', this.pos);
     this.geometry.setAttribute('normal', this.nor);
     this.geometry.setAttribute('color', this.col);
+    this.geometry.setAttribute('cut', this.cut);
     this.raw = new THREE.Color(FINISHES[finish].color);
     this.fresh = new THREE.Color(FINISHES[finish].cut);
     // Uneven file scratches on cut metal
@@ -248,7 +256,7 @@ export class BladeMesh extends THREE.Mesh {
 
   refresh() {
     const { profile: p, pos, nor, col, raw, fresh } = this;
-    const P = pos.array, M = nor.array, C = col.array;
+    const P = pos.array, M = nor.array, C = col.array, F = this.cut.array;
     const N = p.n - 1;
     let v = 0;
     const yOf = (kind, off, i) => {
@@ -269,12 +277,13 @@ export class BladeMesh extends THREE.Mesh {
         const isCut = s.cut && p.base[i] - p.h[i] > 0.01;
         const c = isCut ? fresh : raw;
         // Torn metal looks streaky, polished metal even and bright
-        const k = (s.dark || 1) * (isCut ? 1.12 - p.rough[i] * (0.15 + this.grain[i] * 0.75) : 1);
+        const k = (s.dark || 1) * (isCut ? (s.n === 'edge' ? 1.25 : 1.0) - p.rough[i] * (0.08 + this.grain[i] * 0.5) : 1), sheen = isCut ? 0.5 + p.rough[i] * 0.5 : 0;
         for (let e = 0; e < 2; e++) {
           for (let side = 0; side < 2; side++) {
             const spec = side ? s.b : s.a;
             P[v] = p.xAt(i + e); P[v + 1] = yOf(spec[0], spec[1], i + e); P[v + 2] = spec[2];
             M[v] = nx; M[v + 1] = ny; M[v + 2] = nz;
+            F[v / 3] = sheen;
             C[v] = c.r * k; C[v + 1] = c.g * k; C[v + 2] = c.b * k;
             v += 3;
           }
@@ -290,7 +299,7 @@ export class BladeMesh extends THREE.Mesh {
         v += 3;
       }
     }
-    pos.needsUpdate = nor.needsUpdate = col.needsUpdate = true;
+    pos.needsUpdate = nor.needsUpdate = col.needsUpdate = this.cut.needsUpdate = true;
   }
 }
 

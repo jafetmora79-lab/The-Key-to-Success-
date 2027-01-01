@@ -3,6 +3,7 @@
 import * as THREE from '../vendor/three.module.js';
 import { slab, box, cyl, rod, add, mat, metal, smoothMetal, bake, unseen, sign } from './build.js';
 import { KEY, MM } from './dims.js';
+import { seeThrough } from './see.js';
 
 const bright = () => smoothMetal(0xd0d4d7, 0.22), steel = () => metal(0xaeb4b8, 0.36), black = () => mat(0x24262a, { roughness: 0.5 });
 const paint = (c) => mat(c, { metalness: 0.2, roughness: 0.5, flatShading: false, cast: 0.6 });
@@ -100,19 +101,21 @@ function deburr() {
 }
 
 // Rotary tool. Its working point is the burr at the origin, body towards +z, like a file.
+// Pencil grinder: a small barrel burr on a long thin collet, so the body stays well back from the work
 export function makeRotary() {
-  const g = new THREE.Group(), grey = mat(0x54606a, { roughness: 0.5, flatShading: false });
-  const up = new THREE.Group(); up.rotation.x = -0.16; g.add(up); // held nose-down so the body clears the vise
-  const burr = live(up, 0, 1.6, 0);
-  const b = add(burr, new THREE.SphereGeometry(1.75, 12, 9), metal(0x9aa0a5, 0.35)); b.scale.z = 1.9;
-  rod(burr, 0.9, 0.9, 22, 8, bright(), 0, 0, 13);
-  rod(up, 4.6, 3, 12, 14, bright(), 0, 1.6, 28); rod(up, 9, 5, 14, 18, black(), 0, 1.6, 40);
-  rod(up, 13, 9, 20, 20, grey, 0, 1.6, 57); rod(up, 14.5, 13, 62, 20, grey, 0, 1.6, 98); rod(up, 11, 14.5, 12, 20, black(), 0, 1.6, 135);
-  box(up, 8, 3, 14, mat(0xd9a93c), 0, 15.5, 90);
-  for (let i = 0; i < 4; i++) rod(up, 14.9, 14.9, 2, 20, black(), 0, 1.6, 108 + i * 5);
+  const g = new THREE.Group(), grey = mat(0x3d4a54, { roughness: 0.42, flatShading: false });
+  const up = new THREE.Group(); up.rotation.x = -0.14; g.add(up); // held nose-down so the body clears the vise
+  const Y = 1.9, burr = live(up, 0, Y, 0), cutter = metal(0xb4bac0, 0.3);
+  add(burr, new THREE.SphereGeometry(1.9, 14, 10), cutter).scale.z = 1.5;
+  for (let i = 0; i < 9; i++) { const r = box(burr, 0.28, 0.5, 4, cutter, Math.cos(i * 0.698) * 1.72, Math.sin(i * 0.698) * 1.72, 0); r.rotation.z = i * 0.698 + Math.PI / 2; }
+  rod(burr, 0.8, 0.8, 30, 10, bright(), 0, 0, 17);
+  rod(up, 3.4, 1.7, 9, 16, bright(), 0, Y, 35); rod(up, 4, 4, 5, 6, steel(), 0, Y, 42);
+  rod(up, 7.5, 4.4, 20, 20, black(), 0, Y, 54.5); rod(up, 8.6, 7.5, 52, 20, grey, 0, Y, 90); rod(up, 7, 8.6, 9, 20, black(), 0, Y, 120);
+  rod(up, 8.1, 8.1, 1.6, 20, smoothMetal(0xd9b366), 0, Y, 66); box(up, 5, 2, 10, mat(0xd9a93c), 0, Y + 8.4, 84);
+  for (let i = 0; i < 5; i++) rod(up, 8.5, 8.5, 1.3, 20, black(), 0, Y, 98 + i * 3.4);
   bake(g);
   g.userData.front = 3; g.userData.spin = burr;
-  return g;
+  return seeThrough(g);
 }
 function rotaryStand() {
   const g = new THREE.Group(), m = paint(0x54606a);
@@ -158,16 +161,18 @@ function assist() {
   return { group: g };
 }
 export function makeAssistHead() {
-  const g = new THREE.Group(), body = mat(0x3a5a78, { roughness: 0.45, flatShading: false });
+  const g = new THREE.Group(), body = mat(0x2f5162, { roughness: 0.42, flatShading: false });
   const slide = live(g);
-  const f = 0.7, geo = new THREE.ExtrudeGeometry(new THREE.Shape([[-f, 0], [f, 0], [3.4, 5.2], [-3.4, 5.2]].map((p) => new THREE.Vector2(...p))), { depth: 74, bevelEnabled: false });
-  add(slide, geo, metal(0xaab1b8, 0.4), 0, 0, -37); rod(slide, 3, 3, 24, 10, bright(), 0, 4, 46);
-  rod(g, 15, 9, 20, 20, black(), 0, 6, 72); rod(g, 15.5, 15.5, 54, 20, body, 0, 6, 109); rod(g, 11, 15.5, 16, 20, body, 0, 6, 144); rod(g, 4, 6, 14, 10, black(), 0, 6, 158);
-  box(g, 9, 4, 20, mat(0xd9a93c), 0, 22, 96);
-  rod(g, 0.9, 0.4, 92, 8, smoothMetal(0xd9b366), 9, 3, 22); // depth feeler
+  const f = 0.35, h = (2 - f) * 1.732, geo = new THREE.ExtrudeGeometry(new THREE.Shape([[-f, 0], [f, 0], [2, h], [1.6, h + 0.4], [-1.6, h + 0.4], [-2, h]].map((p) => new THREE.Vector2(...p))), { depth: 64, bevelEnabled: false });
+  add(slide, geo, metal(0xb2b9c0, 0.36), 0, 0, -14); rod(slide, 1.7, 1.5, 22, 12, bright(), 0, 1.9, 60);
+  const Y = 2.4;
+  rod(g, 7, 3.6, 14, 20, black(), 0, Y, 75); rod(g, 9.2, 9.2, 54, 20, body, 0, Y, 109); rod(g, 8, 7, 1.6, 20, smoothMetal(0xd9b366), 0, Y, 82.5);
+  rod(g, 6.5, 9.2, 12, 20, body, 0, Y, 142); rod(g, 2.6, 4.4, 12, 12, black(), 0, Y, 154);
+  box(g, 5, 2, 14, mat(0xd9a93c), 0, Y + 9.2, 98);
+  rod(g, 0.5, 0.25, 76, 8, smoothMetal(0xd9b366), 5.2, 3.4, 37); box(g, 5, 1.6, 3, smoothMetal(0xd9b366), 3, 3.4, 74); // depth feeler
   bake(g);
-  g.userData.front = 37; g.userData.slide = slide;
-  return g;
+  Object.assign(g.userData, { front: 14, slide, rock: 0.133, shift: 0.34 });
+  return seeThrough(g);
 }
 
 // ---------- the key duplicator ----------

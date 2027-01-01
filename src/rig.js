@@ -56,7 +56,8 @@ export function fitDistance(min, max, yaw, pitch, fov, aspect, pad = 1.08) {
 export class Rig {
   constructor(camera) {
     this.camera = camera;
-    this.now = { target: new THREE.Vector3(), yaw: 0, pitch: 0, dist: 1, fov: 40 };
+    this.now = { target: new THREE.Vector3(), yaw: 0, pitch: 0, dist: 1, fov: 40, skew: 0, lift: 0, still: 0 };
+    this.hand = 1; // -1 mirrors the working view for left-handers
     this.station = null;
     this.zoom = { x: 0, y: 0, k: 1 }; // lean in: eased by whichever step is active
     this.shake = 0;
@@ -66,7 +67,7 @@ export class Rig {
   solve(s) {
     return {
       target: new THREE.Vector3().addVectors(s.min, s.max).multiplyScalar(0.5),
-      yaw: s.yaw, pitch: s.pitch, fov: s.fov,
+      yaw: s.yaw, pitch: s.pitch, fov: s.fov, skew: (s.skew || 0) * this.hand, lift: s.lift || 0, still: s.still ? 1 : 0,
       dist: fitDistance(s.min, s.max, s.yaw, s.pitch, s.fov, this.camera.aspect, s.pad),
     };
   }
@@ -82,7 +83,7 @@ export class Rig {
       // Move the eye, not the orbit, so turning round feels like turning your head.
       const eye = this.#eye(a).lerp(this.#eye(b), k);
       const yaw = mix(a.yaw, b.yaw), pitch = mix(a.pitch, b.pitch), dist = mix(a.dist, b.dist);
-      this.#set({ yaw, pitch, dist, fov: mix(a.fov, b.fov), target: eye.sub(this.#offset(yaw, pitch, dist)) });
+      this.#set({ yaw, pitch, dist, fov: mix(a.fov, b.fov), skew: mix(a.skew, b.skew), lift: mix(a.lift, b.lift), still: b.still, target: eye.sub(this.#offset(yaw, pitch, dist)) });
       this.zoom.x = z0.x * (1 - k); this.zoom.y = z0.y * (1 - k); this.zoom.k = mix(z0.k, 1);
     });
   }
@@ -90,7 +91,9 @@ export class Rig {
     return new THREE.Vector3(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)).multiplyScalar(dist);
   }
   #eye(s) { return s.target.clone().add(this.#offset(s.yaw, s.pitch, s.dist)); }
-  #set(s) { this.now = { target: s.target.clone(), yaw: s.yaw, pitch: s.pitch, dist: s.dist, fov: s.fov }; }
+  #set(s) { this.now = { target: s.target.clone(), yaw: s.yaw, pitch: s.pitch, dist: s.dist, fov: s.fov, skew: s.skew, lift: s.lift, still: s.still }; }
+  // Metres of scene from top to bottom of the screen, at the distance of the target
+  viewHeight() { return 2 * Math.tan((this.now.fov * Math.PI) / 360) * this.now.dist * this.zoom.k; }
   resize() { if (this.station) this.#set(this.solve(this.station)); }
 
   update(dt) {
@@ -99,14 +102,18 @@ export class Rig {
     const t = s.target.clone();
     t.x += this.zoom.x; t.y += this.zoom.y;
     const eye = t.clone().add(this.#offset(s.yaw, s.pitch, s.dist * this.zoom.k));
-    if (!this.calm) {
+    // Shift lens: step sideways and up without turning, and slide the picture back by the same amount
+    const side = s.dist * this.zoom.k * s.skew;
+    eye.x -= Math.cos(s.yaw) * side; eye.z += Math.sin(s.yaw) * side;
+    eye.y += s.dist * this.zoom.k * s.lift;
+    if (!this.calm && !s.still) {
       const sway = s.dist * Math.tan((s.fov * Math.PI) / 360) * 0.004;
       eye.x += Math.sin(this.time * 0.7) * sway;
       eye.y += Math.sin(this.time * 0.9) * sway;
     }
     this.camera.position.copy(eye);
     this.camera.rotation.set(-s.pitch, s.yaw, 0, 'YXZ');
-    if (this.shake > 0.0001) {
+    if (this.shake > 0.0001 && !s.still) {
       const k = this.calm ? 0 : this.shake * (s.fov / 40);
       this.camera.rotation.z += (Math.random() - 0.5) * k;
       this.camera.rotation.x += (Math.random() - 0.5) * k;
@@ -115,6 +122,10 @@ export class Rig {
     this.camera.fov = s.fov;
     // Close work needs a close near plane; far views need the depth precision back.
     this.camera.near = Math.min(0.05, Math.max(0.006, s.dist * this.zoom.k * 0.08));
+    if (Math.abs(s.skew) + s.lift > 1e-4) {
+      const w = 1000 * this.camera.aspect, tan = Math.tan((s.fov * Math.PI) / 360);
+      this.camera.setViewOffset(w, 1000, (s.skew * 500) / tan, (s.lift * 500) / tan, w, 1000);
+    } else if (this.camera.view?.enabled) this.camera.clearViewOffset();
     this.camera.updateProjectionMatrix();
     this.camera.updateMatrixWorld();
   }

@@ -5,7 +5,9 @@ import { Key } from './keys.js';
 import { typeById } from './keytypes.js';
 import { BLADE, cutProfile, randomDepths, scoreKey } from './profile.js';
 import { KEY, MM, BENCH } from './dims.js';
-import { ORIGINAL, WORK_PITCH, WORK_Y } from './vise.js';
+import { ORIGINAL, WORK_Y, SKEW, LIFT } from './vise.js';
+import { see } from './see.js';
+import { inLens, drawLens } from './lens.js';
 import { environment } from './light.js';
 import { Rig, stepTweens, tween, flyTo, wait, easeOut } from './rig.js';
 import { Shavings } from './shavings.js';
@@ -41,13 +43,13 @@ renderer.toneMappingExposure = 1.1;
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x8a6a48);
 scene.environment = environment(renderer);
-scene.environmentIntensity = 0.6;
+scene.environmentIntensity = 0.8;
 const camera = new THREE.PerspectiveCamera(45, 1, 0.03, 30);
 scene.add(camera);
 const rig = new Rig(camera);
 
-scene.add(new THREE.HemisphereLight(0xffeed6, 0x8a6244, 1.25));
-const sun = new THREE.DirectionalLight(0xffe2ba, 2.3);
+scene.add(new THREE.HemisphereLight(0xfff6ea, 0x8d7660, 0.95));
+const sun = new THREE.DirectionalLight(0xffe9cb, 2.7);
 sun.castShadow = true;
 sun.shadow.mapSize.set(1536, 1536);
 scene.add(sun, sun.target);
@@ -84,18 +86,27 @@ function dust(id, groundY) {
 
 function applyState() {
   gear.sync(state);
+  inLens(gear.vise.group);
   for (const b of booth.boards) b.setStock(state.families.includes(b.type.id) ? state.stock[b.type.id] || 0 : null);
   lamp.intensity = eco.owns(state, 'maglamp') ? 0.5 : 0.2;
   ui.setMoney(state.money);
   $('open-catalog').classList.toggle('glow', eco.CATALOG.some((i) => !eco.owns(state, i.id) && i.price <= state.money) && !state.seen.catalog);
 }
 const persist = () => saves.save(state);
+function applySettings() {
+  const s = state.settings;
+  see.enabled = !s.solid; rig.hand = s.left ? -1 : 1;
+  document.body.classList.toggle('left', s.left);
+  $('lens-toggle').setAttribute('aria-pressed', !s.noLens);
+}
 
 // ---------- cameras ----------
 const view = (min, max, yaw, pitch, fov, light, pad) => ({ min, max, yaw, pitch, fov, light, pad });
 const atWork = (x, y, z) => V(x, y, z).multiplyScalar(KEY).add(work.position);
 const atBench = (x, y, z) => V(x, y, z).add(V(VISE_POS.x, TOP, VISE_POS.z));
 const FRONTAL = [-1.3, 1.5, 2.9]; // at the wall, light comes from behind you so the shelf throws no long shadow
+const TASK = [-1.5, 2.8, 1.5]; // the lamp end: shadows of hand and tool fall away from the notch
+const precise = (x0, x1, y0, y1, pad) => ({ ...view(atWork(x0, y0, 0), atWork(x1, y1, 0), 0, 0, 14, 0.13, pad), skew: SKEW, lift: LIFT, still: true });
 const STATIONS = {
   title: view(V(-1.25, 0.6, 0.9), V(1.25, 2.3, 0.9), 0.16, 0.06, 42, 2.6),
   counter: view(V(-0.36, 1.05, 1.5), V(0.36, 1.85, 1.5), Math.PI, 0.08, 40, 1.1),
@@ -103,8 +114,12 @@ const STATIONS = {
   wall: { ...view(V(-1.3, 1.22, -1.75), V(1.3, 2.13, -1.75), 0, 0, 44, 1.5), from: FRONTAL },
   bench: view(atBench(-0.16, 0, -0.03), atBench(0.27, 0.15, 0.14), -0.3, 0.5, 30, 0.45),
   vise: view(atBench(-0.06, 0.01, 0), atBench(0.1, 0.12, 0.13), -0.42, 0.36, 26, 0.3, 1.12),
-  work: view(atWork(-3, -2.3, 0), atWork(11.5, 10.6, 0), 0, WORK_PITCH, 14, 0.24),
-  sweep: view(atWork(-6, -2, 0), atWork(19, 11, 0), 0, 0.6, 20, 0.24),
+  // Precision: the blade fills two thirds of the width, the original right above it
+  work: { ...precise(-2.6, 11.8, -0.75, 8.35, 1), from: TASK },
+  mark: { ...precise(-4.5, 15.5, -5.2, 8.6, 1), from: TASK },
+  sweep: { ...precise(-6, 19, -6, 9, 1), from: TASK },
+  // Workbench: step back from the same place to see the vise and the files around it
+  around: view(atBench(-0.15, 0, -0.03), atBench(0.2, 0.15, 0.13), -0.22, 0.56, 26, 0.35),
 };
 function stationOf(b) {
   const pad = 0.025;
@@ -124,6 +139,7 @@ async function goTo(station, seconds = 0.8) {
   const s = typeof station === 'string' ? STATIONS[station] : station;
   const c = V(0, 0, 0).addVectors(s.min, s.max).multiplyScalar(0.5);
   if (!seconds) lightOn(c, s.light, s.from); else setTimeout(() => lightOn(c, s.light, s.from), seconds * 500);
+  document.body.classList.toggle('precise', !!s.still);
   customer && (customer.visible = Math.abs(s.yaw) > 2);
   await rig.go(s, seconds);
 }
@@ -192,6 +208,11 @@ function release(e, cancelled) {
   const o = picking && hitTest(ev, picking.objects);
   if (o) picking.done(o);
 }
+canvas.addEventListener('wheel', (e) => {
+  if (!handler?.wheel) return;
+  e.preventDefault();
+  handler.wheel({ nx: (e.clientX / innerWidth) * 2 - 1, ny: 1 - (e.clientY / innerHeight) * 2, delta: e.deltaY * (e.deltaMode ? 20 : 1) });
+}, { passive: false });
 canvas.addEventListener('pointerup', (e) => release(e, false));
 canvas.addEventListener('pointercancel', (e) => release(e, true));
 canvas.addEventListener('contextmenu', (e) => {
@@ -256,6 +277,7 @@ const allowShopping = (on) => { $('open-catalog').hidden = !on; };
 
 function openMenu() {
   $('m-sound').checked = !state.settings.muted; $('m-quick').checked = state.settings.quick;
+  $('m-see').checked = !state.settings.solid; $('m-lens').checked = !state.settings.noLens; $('m-left').checked = state.settings.left;
   $('m-stats').textContent = `Orders done: ${state.done}. Perfect matches: ${state.perfect}. Earned so far: $${state.earned}.`;
   $('m-confirm').hidden = true; $('m-reset').hidden = false;
   $('menu').hidden = false;
@@ -265,6 +287,9 @@ $('open-menu').onclick = openMenu;
 $('m-close').onclick = () => { $('menu').hidden = true; };
 $('m-sound').onchange = (e) => { state.settings.muted = !e.target.checked; setMuted(state.settings.muted); persist(); };
 $('m-quick').onchange = (e) => { state.settings.quick = e.target.checked; persist(); };
+const setting = (id, key, invert) => { $(id).onchange = (e) => { state.settings[key] = e.target.checked !== invert; applySettings(); persist(); if (key === 'left' && rig.station) goTo(rig.station, 0.4); }; };
+setting('m-see', 'solid', true); setting('m-lens', 'noLens', true); setting('m-left', 'left', false);
+$('lens-toggle').onclick = () => { state.settings.noLens = !state.settings.noLens; sfx.click(); applySettings(); persist(); };
 $('m-reset').onclick = () => { $('m-confirm').hidden = false; $('m-reset').hidden = true; $('m-keep').focus(); };
 $('m-keep').onclick = () => { $('m-confirm').hidden = true; $('m-reset').hidden = false; };
 $('m-erase').onclick = () => { saves.reset(); location.reload(); };
@@ -440,10 +465,11 @@ async function pickBlank(order, original) {
 }
 
 const toTray = (key, seconds = 0.8) => flyTo(key, world, { p: booth.blankSpot.p, r: booth.blankSpot.r, s: KEY, arc: 0.03, seconds });
-const toHolder = (original, seconds = 0.9) => flyTo(original, work, { p: ORIGINAL.clone(), arc: 0.03, seconds });
+const toHolder = (original, seconds = 0.9) => flyTo(original, work, { p: V(ORIGINAL.x * rig.hand, ORIGINAL.y, ORIGINAL.z), arc: 0.03, seconds });
 
 async function workOn(order, original, blank) {
   const piece = (game.work = new Workpiece(blank));
+  inLens(blank);
   const has = (id) => eco.owns(state, id);
   const right = blank.type === original.type;
   game.step = 'place';
@@ -514,7 +540,7 @@ async function clampIn(original, blank) {
 async function mark(original, piece) {
   game.step = 'mark';
   teach(4, 'Mark the notches', 'Look at the key above. Tap the blank right below each notch to chisel a line.', 'Chisel a line below each notch.');
-  goTo('work', 0.7);
+  goTo('mark', 0.6);
   const jig = eco.owns(state, 'jig');
   let redraw = () => {};
   await hands(() => new Marking({ space: work, rig, tools: gear.tools, cuts: original.type.cuts, jig }, piece, (ok) => { if (!ok) ui.toast('There’s already a mark there.'); redraw(); }),
@@ -534,17 +560,20 @@ async function file(original, piece) {
   goTo('work', 0.6);
   const own = eco.filesOwned(state);
   const caliper = eco.owns(state, 'caliper');
+  let away = false, redraw = () => {};
+  const stepBack = () => { away = !away; goTo(away ? 'around' : 'work', 0.45); redraw(); };
   const out = await hands(() => {
     const f = new Filing({ space: work, rig, tools: gear.tools, shavings, steady: gear.precision, magnify: eco.owns(state, 'maglamp') }, piece, original.profile, state.equipped);
-    secondary = (e) => { f.look(e); };
+    secondary = () => (f.close < 1 ? f.look() : stepBack());
     ui.chips(own.map((id) => ({ id, name: eco.FILE_NAMES[id] })), f.kind, (id) => { f.setTool(id); state.equipped = id; sfx.click(); persist(); });
     if (caliper) f.tick = () => { const mm = (p) => ((BLADE.height - p.heightAt(f.x)) * 3).toFixed(1); ui.readout(`Depth here: original ${mm(original.profile)} mm, yours ${mm(piece.profile)} mm`); };
     return f;
-  }, (done, f) => [
+  }, (done, f, again) => { redraw = again; return [
     { label: 'Marks', kind: 'secondary', onClick: () => { piece.filed = (piece.filed || 0) + f.removed; f.removed = 0; done('marks'); } },
-    { label: 'Look closer', kind: 'secondary', onClick: () => f.look() },
+    { label: away ? 'Lean in' : 'Step back', kind: 'secondary', onClick: stepBack },
+    ...(away ? [] : [{ label: 'Look closer', kind: 'secondary', onClick: () => f.look() }]),
     { label: 'Finished', onClick: () => ((piece.filed = (piece.filed || 0) + f.removed, f.removed = 0, piece.filed > 0.2) ? done('ok') : ui.toast('You haven’t filed anything yet.')) },
-  ]);
+  ]; });
   ui.chips(); ui.readout('');
   return out;
 }
@@ -717,6 +746,30 @@ async function deliver(order, original, copies) {
   gone.dispose();
 }
 
+// Development only: straight to a hands-on step, with the first `done` notches already cut.
+async function jump({ type: id = 'larch', stage = 'file', tool, done = 1, marks = true } = {}) {
+  const type = typeById(id), depths = [1.2, 0.7, 1.45, 0.7, 0.95, 0.7].slice(0, type.cuts.length);
+  const target = cutProfile(type, depths), original = new Key(type, target, { original: true }), blank = new Key(type);
+  const order = { name: 'House key', copies: 1, price: 12, now: 0 };
+  $('title').hidden = true;
+  Object.assign(game, { type, target, original, order });
+  state.seen = Object.fromEntries(['Mark the notches', 'File the notches', 'Brush it off'].map((k) => [k, 3]));
+  if (tool) state.equipped = tool;
+  ui.setMoney(state.money); ui.slip(order); allowShopping(false);
+  for (const k of [original, blank]) { k.scale.setScalar(KEY); scene.add(k); }
+  const grab = new THREE.Object3D(); blank.add(grab); blank.userData.grab = grab;
+  const piece = (game.work = new Workpiece(blank));
+  await Promise.all([toHolder(original, 0.01), flyTo(blank, work, { p: V(0, 0, 0), seconds: 0.01 })]);
+  gear.vise.set(1, 0.45);
+  type.cuts.slice(0, done).forEach((x, i) => { for (let y = BLADE.height; y > BLADE.height - depths[i]; y -= 0.02) blank.profile.press(x, y); blank.profile.press(x, BLADE.height - depths[i]); });
+  if (marks) type.cuts.forEach((x) => piece.addMark(x));
+  blank.blade.refresh(); piece.refresh(); inLens(blank);
+  if (stage === 'mark') return mark(original, piece);
+  if (stage === 'file') return file(original, piece);
+  if (stage === 'check') { await toTray(blank, 0.01); return lookOver(original, blank); }
+  return goTo(stage, 0);
+}
+
 // ---------- loop ----------
 function resize() {
   renderer.setPixelRatio(pixelRatio);
@@ -749,6 +802,7 @@ function frame(now) {
   shavings.update(dt);
   for (const s of Object.values(sparks)) s.update(dt);
   rig.update(dt);
+  see.update(dt, renderer, rig);
   if (arrowAt) {
     arrow.position.copy(arrowAt.pos());
     arrow.position.y += Math.abs(Math.sin(now / 260)) * arrowAt.size * 1.2;
@@ -760,18 +814,26 @@ function frame(now) {
     ui.placeBubble((headPos.x + 1) * innerWidth / 2, (1 - headPos.y) * innerHeight / 2);
   }
   renderer.render(scene, camera);
+  const f = game.active, close = f instanceof Filing && rig.now.lift > 0.69, lens = close && !state.settings.noLens;
+  if ($('lens').hidden === close) $('lens').hidden = !close;
+  $('lens').classList.toggle('on', lens);
+  if (lens) drawLens(renderer, scene, rig, work.localToWorld(lensAt.copy(f.eye)), $('lens-glass'), (f.magnify ? 2.4 : 1.6) * (innerWidth < 700 ? 1.5 : 1));
 }
+const lensAt = V(0, 0, 0);
 
 ui.onSpeak = () => sfx.blip(1.25);
 setMuted(state.settings.muted);
 applyState();
+applySettings();
+for (const l of scene.children) if (l.isLight) inLens(l);
+inLens(shavings.mesh);
 resize();
 goTo('title', 0);
 requestAnimationFrame(frame);
 if (DEV) {
   Object.assign(window, {
     game, gameView: { renderer, camera, rig, scene, gear, booth, goTo, STATIONS, work, machineView },
-    dev: { get state() { return state; }, grant(s = {}) { Object.assign(state, s); for (const f of state.families) state.stock[f] ??= 24; applyState(); persist(); } },
+    dev: { jump, get state() { return state; }, grant(s = {}) { Object.assign(state, s); for (const f of state.families) state.stock[f] ??= 24; applyState(); persist(); } },
   });
 }
 $('start').disabled = false;

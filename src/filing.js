@@ -7,9 +7,11 @@ import { mat } from './build.js';
 import { fileSound, sfx, motor } from './audio.js';
 import { tween, easeOut, ease, damp, flyTo } from './rig.js';
 import { TURNS } from './vise.js';
+import { see } from './see.js';
 
 const STROKE = 12;       // how far the file slides each way before you must come back (36 mm)
 const REACH = 62;        // key units of stroke per screen height dragged
+const GLIDE = 0.55;      // how much of that you see the file travel
 const SNAP = 0.25;       // the file settles into a chisel mark this close
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const ray = new THREE.Raycaster();
@@ -181,7 +183,7 @@ export class Marking {
     Object.assign(this, { rig, space, work, onChange, cuts: jig ? cuts : null });
     this.chisel = new Held(space, tools.chisel);
     this.hammer = new Held(space, tools.hammer);
-    this.q = new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.2, 0.75, 0, 'YXZ'));
+    this.q = new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.31, -0.2 * rig.hand, 0, 'YXZ'));
     this.out = V(0, 0, 1).applyQuaternion(this.q);
     this.x = this.want = work.x1 / 2;
     this.gap = 1.2; this.swing = 1; this.busy = false;
@@ -213,9 +215,10 @@ export class Marking {
   }
   update(dt) {
     if (!this.busy) this.x = damp(this.x, this.want, 30, dt);
-    const tip = V(this.x, 2.55, BLADE.thickness / 2).addScaledVector(this.out, this.gap * 0.7);
+    const tip = V(this.x, 2.1, BLADE.thickness / 2).addScaledVector(this.out, this.gap * 0.9);
+    see.at(this.space.localToWorld(V(this.x, 2.1, BLADE.thickness / 2)), 2 * KEY, 2.2 * KEY, this.gap < 1 ? 1 : 0.55);
     this.chisel.pose(tip, this.q, dt);
-    const cap = tip.clone().addScaledVector(this.out, 120 * MM_IN_KEY + this.swing * 9);
+    const cap = tip.clone().addScaledVector(this.out, 69 * MM_IN_KEY + this.swing * 5);
     this.hammer.pose(cap, this.q, dt);
   }
   dispose() { this.chisel.release(); this.hammer.release(); }
@@ -231,7 +234,8 @@ export class Filing {
     this.y = BLADE.height + 2; this.back = 24;
     this.speed = 0; this.push = true; this.travel = 0;
     this.chips = 0; this.removed = 0; this.bite = 0; this.time = 0;
-    this.close = false;
+    this.rock = 0; this.lean = 0;
+    this.close = 1; // magnification: 1 is the whole blade, smaller is closer
     this.fresh = new THREE.Color(work.key.blade.fresh);
     this.q = new THREE.Quaternion();
     this.setTool(kind);
@@ -248,11 +252,15 @@ export class Filing {
   }
   #aim(e) { const p = onBlade(this.rig, this.space, e); if (p) this.want = this.work.clampX(p.x); }
 
-  // Lean in to look (right-click or the button); again to sit back
-  look(e) {
-    this.close = !this.close;
-    if (e) { const p = onBlade(this.rig, this.space, e); if (p) this.focus = this.work.clampX(p.x); } else this.focus = this.x;
+  // Lean in to look, by button or mouse wheel. Nothing else ever moves this camera.
+  look(e, k) {
+    const near = this.magnify ? 0.4 : 0.55;
+    this.close = k === undefined ? (this.close < 1 ? 1 : near) : Math.max(near, Math.min(1, this.close * k));
+    if (this.pressed) return;
+    const p = e && onBlade(this.rig, this.space, e);
+    this.focus = p ? this.work.clampX(p.x) : this.x;
   }
+  wheel(e) { this.look(e, Math.exp(Math.max(-60, Math.min(60, e.delta)) * 0.004)); }
   down(e) {
     if (!this.held.ready) return;
     if (e.touch) { this.#aim(e); this.x = this.want; }
@@ -268,13 +276,16 @@ export class Filing {
   up() { if (this.pressed && this.spec.power) motor('hand', false); this.pressed = false; }
   move(e) {
     if (!this.pressed) { this.#aim(e); return; }
-    const upp = 15 / innerHeight;
+    const upp = this.rig.viewHeight() / KEY / innerHeight;
+    // Rub along the file as you see it, or straight up and down: both are strokes. Only what is left over steers.
+    const dx = e.dx * this.rig.hand, along = Math.sign(e.dy) * Math.min(Math.abs(e.dy) * 1.25, Math.max(0, dx * Math.sign(e.dy)));
+    const across = (dx - along) * this.rig.hand, rub = Math.sign(e.dy) * Math.hypot(e.dy, along * 0.6);
     // A sideways drag steers; otherwise hold the line, because real rubbing wanders.
-    const sideways = Math.abs(e.dx) > Math.abs(e.dy) * 1.3;
-    this.steer = sideways ? this.steer * 0.9 + e.dx * upp : 0;
+    const sideways = Math.abs(across) > Math.abs(e.dy) * 1.3;
+    this.steer = sideways ? this.steer * 0.9 + across * upp : 0;
     if (Math.abs(this.steer) > 0.35) this.held.line = false;
-    if (!this.held.line) this.want = this.work.clampX(this.want + e.dx * upp * (this.spec.power ? 0.7 : sideways ? 0.5 : this.steady ? 0.015 : 0.05));
-    if (!this.spec.power) this.#rub((-e.dy * REACH) / innerHeight, sideways);
+    if (!this.held.line) this.want = this.work.clampX(this.want + across * upp * (this.spec.power ? 0.9 : sideways ? 0.75 : this.steady ? 0.015 : 0.05));
+    if (!this.spec.power) this.#rub((-rub * REACH) / innerHeight, sideways);
   }
 
   // dz > 0 pushes the file away from you.
@@ -305,7 +316,7 @@ export class Filing {
     this.removed += removed;
     this.bite = Math.min(1, this.bite + removed * 7);
     this.dirty = true;
-    this.chips += removed * 30;
+    this.chips += removed * 55;
     const y = p.restY(this.x, tool) + 0.1;
     while (this.chips > 1) {
       this.chips--;
@@ -320,7 +331,6 @@ export class Filing {
     this.time += dt;
     if (tool.power && this.pressed) {
       this.push = Math.cos(this.time * 46) > 0;
-      if (tool.guided) this.stroke = Math.sin(this.time * 46) * 1.6;
       this.travel = 110 * dt;
       this.#cut(tool.push * tool.power * dt, 3, false);
     }
@@ -334,27 +344,30 @@ export class Filing {
 
     const rest = p.restY(this.x, tool);
     const depth = Math.max(0, Math.min(1, (BLADE.height - rest) / 1.6));
-    fileSound(this.pressed ? this.speed : 0, this.push, depth, tool.pitch, this.bite);
+    fileSound(this.pressed ? this.speed : 0, this.push, depth, tool.pitch, this.bite, tool.rough);
 
     // Lifted: the file draws back towards you so both blades are in clear view.
-    this.back = damp(this.back, this.pressed ? 0 : this.front + 3.2, this.pressed ? 24 : 9, dt);
-    const lift = Math.max(rest, BLADE.height - 0.3) + 0.45;
+    const u = this.held.obj.userData, drive = tool.guided && this.pressed ? Math.sin(this.time * 46) : 0;
+    this.back = damp(this.back, this.pressed ? 0 : this.front + 1.6, this.pressed ? 24 : 9, dt);
+    const lift = Math.max(rest, BLADE.height - 0.3) + 0.4;
     this.y = damp(this.y, this.pressed ? rest : lift, this.pressed ? 34 : 12, dt);
     if (this.back < this.front) this.y = Math.max(this.y, rest); // never sink into the metal
-    const buzz = this.pressed ? this.speed * (0.01 + this.bite * 0.03) : 0;
-    const yaw = tool.power ? 0.3 : 0.16, z = this.back - this.stroke;
-    this.q.setFromEuler(new THREE.Euler(0, yaw, (Math.random() - 0.5) * buzz * 1.2, 'YXZ'));
-    this.held.pose(V(this.x + Math.sin(yaw) * z, this.y + Math.random() * buzz, Math.cos(yaw) * z), this.q, dt);
-    const u = this.held.obj.userData;
+    // The file stays square to the blade, exactly as it cuts. A three-square file is rocked from flank to flank.
+    const on = this.pressed && this.held.ready;
+    if (on) this.rock += v * dt * 0.16;
+    this.lean = damp(this.lean, on && u.rock && depth > 0.03 ? Math.sin(this.rock) : 0, 16, dt);
+    const buzz = on ? this.speed * (0.004 + this.bite * 0.022) : 0, z = this.back - this.stroke * GLIDE;
+    this.q.setFromEuler(new THREE.Euler(0, 0, this.lean * (u.rock || 0) + (Math.random() - 0.5) * buzz * 0.6, 'YXZ'));
+    this.held.pose(V(this.x - this.lean * (u.shift || 0) * MM_IN_KEY, this.y + Math.random() * buzz, z), this.q, dt);
     if (u.spin) u.spin.rotation.z += dt * (this.pressed ? 60 : 4);
+    if (u.slide) u.slide.position.z = drive * 2.6;
+    see.at(this.space.localToWorld(V(this.x, Math.min(rest + 0.7, BLADE.height), 0)), 2.3 * KEY, 2.3 * KEY, on ? 1 : 0);
 
-    // Lean in while working, sit back to compare
-    const r = this.rig.zoom, look = this.close, k = look ? (this.magnify ? 0.4 : 0.6) : this.pressed ? 0.86 : 1;
-    const fx = look ? (this.pressed ? this.x : this.focus ?? this.x) : this.x, w = look ? 1 - k * 0.55 : this.pressed ? 0.28 : 0;
-    r.k = damp(r.k, k, 5, dt);
-    r.x = damp(r.x, w * (fx - 4) * KEY, 5, dt);
-    r.y = damp(r.y, look ? -2.2 * KEY : 0, 5, dt); // closer up, settle on your own cut
-    this.rig.shake = Math.max(this.rig.shake, this.pressed ? this.speed * (0.0008 + this.bite * 0.003) : 0);
+    // The camera holds still while you work. Only looking closer moves it, and never mid-stroke.
+    const r = this.rig.zoom, w = (1 - this.close) * 1.1;
+    r.k = damp(r.k, this.close, 7, dt);
+    if (!this.pressed) { r.x = damp(r.x, w * ((this.focus ?? this.x) - 4.5) * KEY, 7, dt); r.y = damp(r.y, -w * 1.9 * KEY, 7, dt); }
+    (this.eye ??= V(0, 0, 0)).set(this.x, Math.min(rest + 0.42, 2.7), BLADE.thickness / 2); // what the magnifier looks at
   }
   dispose() { this.up(); fileSound(0, true, 0); this.held.release(); }
 }
@@ -366,7 +379,7 @@ export class Brushing {
     this.brush = new Held(space, tools.brush);
     this.x = this.want = 12; this.vx = 0; this.down_ = false; this.stroked = 0;
     this.start = Math.max(1, shavings.left());
-    this.q = new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.5, 0.35, 0, 'YXZ'));
+    this.q = new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.35, 0.25 * rig.hand, 0, 'YXZ'));
   }
   #aim(e) { const p = onBlade(this.rig, this.space, e); if (p) this.want = Math.max(-3, Math.min(21, p.x)); }
   down(e) { this.#aim(e); this.down_ = true; }
@@ -379,6 +392,7 @@ export class Brushing {
     const on = this.down_ && this.brush.ready;
     this.y = damp(this.y ?? 6, on ? 2.1 : 5.5, 20, dt);
     const sweepZ = Math.sin(this.x * 0.9) * 2.2 + 1.5;
+    see.at(this.space.localToWorld(V(this.x, 2, 0)), 4 * KEY, 4 * KEY, on ? 0.8 : 0);
     this.brush.pose(V(this.x, this.y, sweepZ), this.q, dt);
     if (on && Math.abs(this.vx) > 6) {
       this.stroked += Math.abs(this.x - before);

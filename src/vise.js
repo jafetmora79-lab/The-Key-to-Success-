@@ -122,7 +122,7 @@ export function makeVise({ precision = false } = {}) {
 
   // Reference holder: a steel upright bolted to the fixed jaw, with a spring clip for the customer's key
   const hx = -15;
-  const oz = -6.55, oy = WORK_Y + 18; // where the original sits, see ORIGINAL below
+  const oz = ORIGINAL.z * (KEY / MM), oy = WORK_Y + ORIGINAL.y * (KEY / MM); // where the original sits, see ORIGINAL below
   slab(g, [[hx - 5, 72], [cx - W / 2 + 12, 72], [cx - W / 2 + 12, 82], [hx + 5, 82], [hx + 5, oy + 15], [hx - 5, oy + 15]], 3, steel, { bevel: 0.4, at: [0, 0, back - 21.5] });
   box(g, 10, 8, 20.5 + oz - back, steel, hx, oy + 11, (back - 20 + oz - 1.6) / 2 + 0.2);
   for (const s of [0, 1]) rod(g, 2.6, 2.6, 2.4, 6, dark, cx - W / 2 + 3 + s * 6, 77, back - 24);
@@ -143,13 +143,17 @@ export function makeVise({ precision = false } = {}) {
     const gap = (1 - t) * OPEN;
     jaw.position.z = gap;
     screw.position.z = base + gap;
-    screw.rotation.z = -t * TURNS * Math.PI * 2 * (precision ? 0.5 : 1) - squeeze - 0.5;
+    screw.rotation.z = -t * TURNS * Math.PI * 2 * (precision ? 0.5 : 1) - squeeze + 0.45; // tight leaves the handle level, clear of the file
   };
   set(0);
   return { group: g, set, handle: hit, screw, clip, hub: new THREE.Vector3(0, 0, 102), jaw };
 }
 
-// The original sits up and back so that, from the work camera's 20 degree angle, both blades
-// are equally far away and line up with no parallax. Key units, relative to the blank.
-export const WORK_PITCH = (20 * Math.PI) / 180;
-export const ORIGINAL = new THREE.Vector3(0, 6, -6 * Math.tan(WORK_PITCH));
+// The precision view is a shift lens: the eye sits 35 degrees above the work and 30 to the left, but the picture stays
+// parallel to the blades. Both keys keep their true shape and size, while anything held square to them, as a file
+// must be, runs off towards the lower right. LIFT and SKEW are the tangents of those angles.
+export const LIFT = 0.7, SKEW = 0.58;
+// The original hangs just behind and above the blank, moved along the line of sight so the shoulders line up.
+// Files pass underneath it. Key units, relative to the blank.
+const BEHIND = 1.45;
+export const ORIGINAL = new THREE.Vector3(BEHIND * SKEW, 4.25, -BEHIND);

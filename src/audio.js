@@ -36,13 +36,14 @@ export function setMuted(m) {
 }
 
 // speed 0..1, push = away from you, depth 0..1 into the notch, pitch by tool, bite = metal coming off right now
-export function fileSound(speed, push, depth, pitch = 1, bite = 0.5) {
+export function fileSound(speed, push, depth, pitch = 1, bite = 0.5, rough = 0.4) {
   if (!rasp) return;
   const t = ctx.currentTime;
-  rasp.gain.gain.setTargetAtTime(speed < 0.02 ? 0 : (push ? 0.95 : 0.5) * Math.pow(speed, 0.6) * (0.6 + 0.4 * Math.min(1, bite * 2)), t, speed < 0.02 ? 0.03 : 0.012);
+  rasp.gain.gain.setTargetAtTime(speed < 0.02 ? 0 : (push ? 0.95 : 0.5) * Math.pow(speed, 0.6) * (0.3 + 0.7 * Math.min(1, bite * 2)) * (0.62 + rough * 0.6), t, speed < 0.02 ? 0.03 : 0.012);
   rasp.src.playbackRate.setTargetAtTime((0.5 + speed * 0.95) * pitch, t, 0.03);
   rasp.body.frequency.setTargetAtTime(((push ? 2500 : 1700) * (1 - depth * 0.3) + speed * 900) * pitch, t, 0.03);
-  rasp.ring.frequency.setTargetAtTime(4700 - depth * 1500, t, 0.05);
+  rasp.ring.frequency.setTargetAtTime(5600 - depth * 1500 - rough * 2000, t, 0.05);
+  rasp.ring.gain.setTargetAtTime(5 + rough * 12, t, 0.05); // coarse teeth chatter, fine ones whisper
 }
 
 // Motors: a hum with a little whine that winds up and down. grind(): metal meeting a wheel.

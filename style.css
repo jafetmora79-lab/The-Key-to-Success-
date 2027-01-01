@@ -1,5 +1,5 @@
 :root {
-  --paper: #fff6df; --ink: #3b2418; --red: #a3282c; --gold: #e0a93e; --teal: #22665b;
+  --paper: #fff6df; --ink: #3b2418; --red: #a3282c; --gold: #e0a93e; --teal: #1f5a5c; --deep: #17393d; --brass: #c9973f;
   font-family: "Trebuchet MS", "Avenir Next", system-ui, sans-serif;
   color: var(--ink);
 }
@@ -108,3 +108,49 @@ button:disabled { opacity: .55; cursor: default; }
 }
 @media (max-width: 900px) { #readout { top: auto; bottom: 236px; } }
 @media (max-height: 620px) and (min-width: 701px) { #chips { flex-wrap: wrap-reverse; top: 120px; bottom: 76px; max-width: 260px; } }
+
+/* Dark teal instruments, cream paper, gold for money */
+.card { border: 2px solid #0e2629; box-shadow: 0 3px 10px rgba(30, 14, 4, .28); }
+#task, #corner .card { background: var(--deep); color: #fbf1d8; }
+#task { border-left: 5px solid var(--brass); border-radius: 10px; }
+#steps { display: none; }
+#task h2 { margin: 0 0 3px; font-size: 1.08rem; }
+#task p { color: #e2d9c0; }
+#money { color: #ffd479; }
+#corner button:hover { background: #23545a; }
+#corner button.glow { background: var(--gold); color: var(--ink); }
+#slip { border: 0; background: #fbefc4; box-shadow: 0 2px 7px rgba(40, 20, 5, .35); border-top: 4px solid var(--red); border-radius: 2px 2px 5px 5px; }
+.primary, .secondary, #chips button { border-width: 2px; border-color: #0e2629; }
+.primary { box-shadow: 0 3px 0 #7b5217; }
+.secondary { background: #fbf1d8; }
+#readout { background: var(--deep); color: #ffe2a0; border: 2px solid #0e2629; font-family: inherit; }
+.clipboard h2, .ticket h2 { color: var(--deep); }
+#c-tabs button[aria-selected="true"] { background: var(--deep); }
+
+/* Precision work: one short line of help, a slim money tag, small buttons */
+.precise #left { width: auto; max-width: min(430px, 60vw); display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px; }
+.precise #task { padding: 6px 12px 7px; }
+.precise #task h2 { font-size: .95rem; margin: 0; }
+.precise #task p { font-size: .84rem; line-height: 1.3; }
+.precise #slip { margin: 2px 0 0; font-size: .78rem; padding: 4px 9px; }
+.precise #corner { flex-direction: row-reverse; }
+.precise #money { font-size: 1rem; padding: 9px 12px; }
+.precise #corner button { min-width: 0; }
+.precise #actions button { min-height: 44px; padding: 8px 16px; font-size: .95rem; }
+.precise #actions { gap: 8px; }
+.precise #chips { top: auto; bottom: 76px; max-width: 214px; flex-flow: row wrap; justify-content: flex-end; }
+.precise #chips button { font-size: .82rem; padding: 4px 9px; }
+/* The magnifier: a brass ring in a teal plate. The canvas shows through the hole. */
+#lens { position: absolute; left: 14px; bottom: 14px; width: 216px; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+#lens-glass { display: none; width: 100%; aspect-ratio: 1; border-radius: 22px; background: radial-gradient(circle closest-side, transparent 88%, #7b5217 88.6% 89.4%, #e7bd6b 90.5%, #b9832f 95%, #7b5217 96%, var(--deep) 97%); box-shadow: 0 4px 14px rgba(20, 10, 0, .4); }
+#lens.on #lens-glass { display: block; }
+#lens-toggle { pointer-events: auto; min-height: 44px; padding: 4px 12px; font-size: .82rem; background: var(--deep); color: #fbf1d8; border: 2px solid #0e2629; border-radius: 10px; }
+#lens-toggle[aria-pressed="true"] { color: #ffd479; }
+.left #lens { left: auto; right: 14px; }
+.left.precise #chips { right: auto; left: 14px; justify-content: flex-start; }
+@media (max-width: 700px) {
+  #lens { width: 150px; left: 10px; bottom: 156px; } .left #lens { right: 10px; }
+  .precise #chips, .left.precise #chips { left: 10px; right: 10px; max-width: none; bottom: 76px; justify-content: center; }
+  .precise #actions button { padding: 8px 12px; }
+  .precise #actions { gap: 6px; flex-wrap: nowrap; }
+}

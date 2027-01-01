@@ -10,7 +10,7 @@ export function freshState() {
   return {
     v: VERSION, money: 0, rep: 0, done: 0, perfect: 0, earned: 0,
     tools: ['worn'], equipped: 'worn', families, stock: Object.fromEntries(families.map((f) => [f, 24])),
-    lastOrder: null, lastFamily: null, seen: {}, settings: { muted: false, quick: false },
+    lastOrder: null, lastFamily: null, seen: {}, settings: { muted: false, quick: false, solid: false, noLens: false, left: false },
   };
 }
 
@@ -34,7 +34,7 @@ export function readState(text) {
   s.lastOrder = typeof raw.lastOrder === 'string' ? raw.lastOrder : null;
   s.lastFamily = s.families.includes(raw.lastFamily) ? raw.lastFamily : null;
   s.seen = raw.seen && typeof raw.seen === 'object' && !Array.isArray(raw.seen) ? { ...raw.seen } : {};
-  s.settings = { muted: !!raw.settings?.muted, quick: !!raw.settings?.quick };
+  s.settings = { muted: !!raw.settings?.muted, quick: !!raw.settings?.quick, solid: !!raw.settings?.solid, noLens: !!raw.settings?.noLens, left: !!raw.settings?.left };
   return s;
 }
 

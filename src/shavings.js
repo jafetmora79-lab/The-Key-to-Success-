@@ -7,7 +7,7 @@ export class Shavings {
   // ground(x, z): resting height under a point. near(bit): is this bit still on the work?
   constructor(parent, { ground, size = 1, near = () => false }) {
     Object.assign(this, { ground, size, near });
-    const geo = new THREE.TorusGeometry(0.13 * size, 0.035 * size, 3, 6, 4.2);
+    const geo = new THREE.TorusGeometry(0.085 * size, 0.022 * size, 3, 6, 4.4);
     this.mesh = new THREE.InstancedMesh(geo, new THREE.MeshStandardMaterial({ metalness: 0.6, roughness: 0.32, flatShading: true }), MAX);
     this.mesh.frustumCulled = false;
     this.mesh.receiveShadow = true;
@@ -30,7 +30,7 @@ export class Shavings {
     this.bits[i] = {
       live: true, p: [x + (R() - 0.5) * 0.5 * this.size, y, z],
       v: [(R() - 0.5) * 22 * k, (4 + R() * 20) * k, dir * (6 + R() * 26) * k],
-      r: [R() * 6, R() * 6, R() * 6], w: [(R() - 0.5) * 24, (R() - 0.5) * 24], s: 0.45 + R() * 0.95,
+      r: [R() * 6, R() * 6, R() * 6], w: [(R() - 0.5) * 24, (R() - 0.5) * 24], s: R() < 0.45 ? [0.4 + R() * 0.5, 0.25 + R() * 0.3, 0.8] : [0.6 + R() * 0.7, 0.6 + R() * 0.7, 1 + R() * 2.4], // flakes, and curls drawn out like springs
     };
     this.mesh.setColorAt(i, color);
     this.mesh.instanceColor.needsUpdate = true;
@@ -62,7 +62,7 @@ export class Shavings {
         b.p[1] = g + 0.03;
         if (b.v[1] < -34 * this.size) { b.v[1] *= -0.24; b.v[0] *= 0.5; b.v[2] *= 0.5; } else { b.live = false; b.r[0] = Math.PI / 2; }
       }
-      this.o.position.set(...b.p); this.o.rotation.set(...b.r); this.o.scale.setScalar(b.s);
+      this.o.position.set(...b.p); this.o.rotation.set(...b.r); this.o.scale.set(...b.s);
       this.o.updateMatrix();
       this.mesh.setMatrixAt(i, this.o.matrix);
     });
