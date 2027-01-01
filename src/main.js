@@ -141,6 +141,7 @@ const STATIONS = {
   // Workbench: step back from the same place to see the vise and the files around it
   around: view(atBench(-0.24, -0.08, -0.1), atBench(0.25, 0.23, 0.14), -0.12, 0.38, 32, 0.45),
 };
+const TALL = { title: [V(-0.3, 0.85, -1.2), V(0.72, 1.9, -1.2)], home: [V(-0.16, 0.82, -1.45), V(0.84, 1.75, -1.45)], floor: [V(DOOR_X - 0.1, -0.42, 1.2), V(DOOR_X + 1.0, 1.15, 1.6)] };
 { // straight on to the glass of the tube
   const c = room.crt.center, h = CRT.h / 2 + 0.002, w = CRT.w / 2 + 0.002;
   STATIONS.crt.min.set(c.x - w * Math.cos(CRT.yaw), c.y - h, c.z); STATIONS.crt.max.set(c.x + w * Math.cos(CRT.yaw), c.y + h, c.z);
@@ -160,7 +161,9 @@ const near = (id, [x, y, z], [w, h, d]) => {
 };
 let sharp = false; // close work is drawn with more lines, so small cuts stay readable
 async function goTo(station, seconds = 0.8) {
-  const s = typeof station === 'string' ? STATIONS[station] : station;
+  let s = typeof station === 'string' ? STATIONS[station] : station;
+  // Upright screens: a wider lens and a narrower subject, or the camera would have to stand in the next room
+  if (camera.aspect < 0.9 && !s.still && s !== STATIONS.wall && s !== STATIONS.crt) { const t = TALL[station]; s = { ...s, ...(t && { min: t[0], max: t[1] }), fov: Math.min(64, s.fov * 1.38) }; }
   const c = V(0, 0, 0).addVectors(s.min, s.max).multiplyScalar(0.5);
   const relight = () => { lightOn(c, s.light, s.from); sun.intensity = s.sun ?? 1.9; lamp.intensity = s.still ? 1.1 : 4.2; };
   if (!seconds) relight(); else setTimeout(relight, seconds * 500);
@@ -518,16 +521,16 @@ async function home() {
     const bench = withStatus('bench'), visit = withStatus('visiting')[0], left = withStatus('left')[0], onTable = withStatus('table')[0], door = visit || left || withStatus('slot').length || state.orders.some((o) => o.here);
     mood.quiet = !!visit;
     const b = [{ id: 'crt', label: 'Computer', kind: door || onTable || bench.length ? 'secondary' : 'primary' }];
-    if (bench.length) b.push({ id: bench[0].no, label: `Job ${String(bench[0].no).padStart(3, '0')}`, kind: door ? 'secondary' : 'primary' });
+    bench.forEach((j, i) => b.push({ id: j.no, label: `Job ${String(j.no).padStart(3, '0')}`, kind: door || i ? 'secondary' : 'primary' }));
     if (onTable) b.push({ id: 'table', label: 'Side table', kind: 'primary' });
     b.push({ id: 'door', label: 'Door', kind: door ? 'primary' : 'secondary' });
     const o = await ask([room.crt.hit, ...bench.map((j) => envs.get(j.no))], b, null, true);
     if (o === 'news') continue;
     if (o === 'crt' || o === room.crt.hit) { await useComputer(); goTo('home', 0.6); continue; }
     if (o === 'table') { await table.work(onTable); goTo('home', 0.9); continue; }
-    if (o === 'door') { const job = await atDoor(); if (job) await doJob(job); goTo('home', 0.9); continue; }
+    if (o === 'door') { const job = await atDoor(); if (job) await doJob(job); layOut(); goTo('home', 0.9); continue; }
     const job = bench.find((j) => j.no === o || envs.get(j.no) === o);
-    if (job) { await doJob(job); goTo('home', 0.9); }
+    if (job) { await doJob(job); layOut(); goTo('home', 0.9); }
   }
 }
 
