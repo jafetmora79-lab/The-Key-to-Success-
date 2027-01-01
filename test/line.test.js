@@ -2,7 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as line from '../src/line.js';
 import * as jobs from '../src/jobs.js';
-import { mulberry } from '../src/market.js';
+import * as market from '../src/market.js';
+import * as eco from '../src/economy.js';
+import { boxById } from '../src/items.js';
+const { mulberry } = market;
 import { LEVELS } from '../src/levels.js';
 import { freshState, readState } from '../src/save.js';
 
@@ -37,4 +40,15 @@ test('wholesale is bounded: new each night, nothing extra by waiting, and the ma
 });
 test('an order on the line is never thrown away at the end of the night', () => {
   const s = shop(), j = ordinary(s, { due: 1 }); s.stock[j.family] = 0; line.assign(s, j.no); const page = jobs.endNight(s, mulberry(1)); assert.deepEqual(page.lost, []); s.stock[j.family] = 50; work(s, 120); assert.equal(jobs.jobOf(s, j.no).status, 'tray'); assert.ok(line.dispatch(s, j.no).pay > 0);
+});
+test('the evening it is all for: three commissions, a suitcase, a watch, a machine, and a remote on the bench', () => {
+  const s = freshState(), r = mulberry(21); jobs.begin(s, r); let n = 0;
+  while (n < 3) { const o = jobs.offers(s)[0] || (jobs.endNight(s, r), jobs.begin(s, r), jobs.offers(s)[0]); if (!o || !jobs.accept(s, o.no)) continue; o.status = 'bench'; const pay = jobs.finish(s, o.no, Array.from({ length: o.copies }, () => ({ match: 92, right: true, finish: 0.9, clean: true })), 60); assert.ok(pay.total > 0); n++; }
+  assert.ok(s.money > 12, 'paid for the work'); s.xp = LEVELS[7].xp; s.money += 4000; // a few weeks go by
+  const lot = Array.from({ length: 400 }, (_, i) => ({ ...market.makeLot(mulberry(i), [boxById('suitcase')], 7000 + i) })).find((l) => { const t = structuredClone(s); t.market.lots = [{ ...l }]; const x = market.buyLot(t, l.no); return x?.items.some((i) => i.id === 'pocketwatch'); });
+  assert.ok(lot, 'a suitcase can hold the antique watch'); s.market.lots = [lot]; const x = market.buyLot(s, lot.no); x.at = 'table'; market.opened(s, x);
+  const w = x.items.find((i) => i.id === 'pocketwatch'); assert.ok(market.takeItem(s, x, w.uid)); const before = s.money; market.sell(s, [w.uid]); assert.ok(s.money > before);
+  for (const id of ['annex', 'semi', 'elecbench']) { const o = eco.order(s, 'tool', id); assert.ok(o, id); o.here = true; s.later = s.later.filter((q) => q.no !== o.no); eco.unpack(s, o.no); assert.ok(s.tools.includes(id)); }
+  const j = ordinary(s, { tech: null, box: null, family: 'larch', depths: [2, 1, 3, 2, 1] }), remote = { ...j, no: ++s.no, tech: 'battery', kind: 'battery', copies: 1, price: 190, made: [] }; s.jobs.push(remote); s.stock[j.family] = 9; assert.ok(line.assign(s, j.no)); remote.status = 'bench'; assert.ok(line.unfit(s, remote)); work(s, 60);
+  assert.equal(j.status, 'tray'); assert.equal(remote.status, 'bench'); const cash = s.money; assert.ok(line.dispatch(s, j.no).pay > 0); assert.ok(s.money > cash);
 });

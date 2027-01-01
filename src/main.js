@@ -745,6 +745,7 @@ async function shelve(o, carton) {
 async function install(id, carton) {
   const item = eco.itemById(id);
   game.step = 'install';
+  say(item.name, 'On its way in.');
   if (id === 'hatch') { await table.fitHatch(); applyState(); } else if (['annex', ...Object.keys(LINE_SPOT)].includes(id)) await installNext(id, carton); else if (id === 'display' || id === 'display2') { // carried over in one piece
     const i = +(id === 'display2'), mid = (CABINET.min.z + CABINET.max.z) / 2; if (carton) carton.visible = false;
     await goTo(view(V(CABINET.min.x, CABINET.min.y, i ? mid : CABINET.min.z), V(CABINET.max.x, CABINET.max.y, i ? CABINET.max.z : mid), -Math.PI / 2, 0.04, 40, 1.5, 1.15), 1.2); applyState(); sfx.thump(); rig.shake = 0.02; await wait(0.3);
@@ -776,8 +777,8 @@ async function installNext(id, carton) {
     await goTo(view(V(2.1, 0.3, -1.1), V(2.2, 2.05, -0.2), -Math.PI / 2, 0.06, 46, 1.4), 1.1); for (let i = 0; i < 3; i++) { sfx.smash(0.7); rig.shake = 0.02; await wait(0.45); }
     const b = room.planks; await tween(0.7, (k) => { b.position.y = -2.1 * k * k; }); b.position.y = 0; sfx.thump(); applyState(); await back.enter(); await back.go('hub', 0.9); return;
   }
-  await back.enter(); await goTo(back.S.hub, 0.5); applyState(); const spot = LINE_SPOT[id], part = spot && back.annex.parts[spot];
-  if (part) { const o = part.g || part, y = o.position.y, b = back.annex.box(spot), bench = ['autobench', 'elecbench'].includes(spot); goTo(bench ? back.S[spot === 'autobench' ? 'auto' : 'elec'] : view(b.min.addScalar(-0.1), b.max.addScalar(0.12), -0.3, 0.25, 40, 0.9), 1); await tween(1.1, (k) => { o.position.y = y + 0.5 * (1 - k); }, (t) => t * t); o.position.y = y; }
+  await back.go('hub', 0.5); applyState(); const spot = LINE_SPOT[id], part = spot && back.annex.parts[spot];
+  if (part) { const o = part.g || part, y = o.position.y, b = back.annex.box(spot), bench = ['autobench', 'elecbench'].includes(spot); if (bench) back.go(spot === 'autobench' ? 'auto' : 'elec', 1); else goTo(view(b.min.addScalar(-0.1), b.max.addScalar(0.12), -0.3, 0.25, 40, 0.9), 1); await tween(1.1, (k) => { o.position.y = y + 0.5 * (1 - k); }, (t) => t * t); o.position.y = y; }
   sfx.clunk(); sfx.thump(); rig.shake = 0.02;
 }
 const held = () => camera.aspect < 0.9;

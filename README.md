@@ -28,7 +28,15 @@ Open <http://localhost:8080>. The terminal also prints an address for a phone on
 
 **A job:** accept it in the inbox, collect the envelope at the door, find the blank, cut the copy, then seal both keys in the envelope and post it. Payment arrives by email. Orders from Ferrow Supply come in boxes by the door.
 
-**The service hatch** ($360, after 11 jobs) lets clients bring locked objects. The locks are invented puzzles. Forcing them works too, and costs you.
+**A night** has a few commissions and then it is over. End it from the moon button and the summary shows what you earned. The goals panel always shows a next purchase, a next level and the last one.
+
+**BlindBid** (level 4) sells locked containers unopened. Some are worth it and most are not. Open them on the side table, then sell, keep or display what was inside.
+
+**The service hatch** ($130, level 5) lets clients bring locked objects. The locks are invented puzzles. Forcing them works too, and costs you.
+
+**The back room** ($420, level 5) is where the machines stand. Give a machine an ordinary order and it works while you do something else. A vehicle bench and an electronics bench bring the better-paid assembly jobs. The electronics are abstract puzzles and copy no real system.
+
+**Lot 000, the Black Vault** is listed at $1,000,000 from level 4. Five marks, found in five commissions, each take $180,000 off. You can keep playing after it opens.
 
 **Heat** rises with suspicious jobs and with what you keep or read. At four, the shadier clients stop writing until ordinary work cools it.
 
@@ -50,7 +58,7 @@ npm test
 npm run simulate
 ```
 
-`simulate` plays a few hundred rough careers and prints when each purchase becomes affordable.
+`simulate` plays 30 rough careers and prints when each purchase and level arrives. `node scripts/simulate.js 12` runs them for 12 hours. `node scripts/blindbid.js` shows what each container returns.
 
 - `test/gallery.html?show=keys` (or `vise`, `tools`, `work`, `machines`) shows models on their own.
 - `http://localhost:8080/?dev` exposes `dev.grant({ money: 2000, rep: 50 })` in the browser console. `dev.jump({ type: 'larch', stage: 'file', tool: 'needle', done: 1 })` goes straight to a step. It only works on localhost.
@@ -62,7 +70,13 @@ npm run simulate
 | `src/clients.js`, `src/story.js` | The 20 clients, 48 written commissions, letters and their conditions. Add entries here to add to the game |
 | `src/jobs.js` | Offers, arrivals, payment, relationships, heat, follow-ups. No graphics |
 | `src/economy.js`, `src/save.js` | Catalog, deliveries, grading, pay, reputation, saving and migration |
-| `src/os.js` | The computer's screens |
+| `src/levels.js` | The 12 workshop levels, what each opens, and the goals panel |
+| `src/os.js`, `src/apps.js` | The computer and its apps |
+| `src/market.js`, `src/items.js`, `src/salvage.js`, `src/things.js`, `src/crates.js` | BlindBid, the containers, what is in them, and opening them |
+| `src/line.js`, `src/annex.js`, `src/backroom.js` | The production line and the back room |
+| `src/tech.js`, `src/techbench.js`, `src/circuits.js`, `src/parts.js` | Vehicle and electronic products, their bench and test puzzles |
+| `src/collection.js`, `src/cabinet.js` | The collection and its display cabinet |
+| `src/vault.js`, `src/vaultroom.js` | The Black Vault and the ending |
 | `src/apartment.js`, `src/pixel.js` | The room, and the low-resolution picture |
 | `src/table.js`, `src/containers.js` | The hatch, visitors, locked objects, lock puzzles and contents |
 | `src/profile.js` | The height profile files cut into, every tool's bite, scoring |
