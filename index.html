@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>The Key to Success</title>
-<meta name="claude:search" content="A 3D key-cutting booth game. Take a customer's key, find the matching blank on a pegboard wall, clamp it in a press, chisel marks and file the notches by hand, then get scored and paid. Warm chunky low-poly look, for mouse or touch. A cosy shop or job simulator.">
+<meta name="claude:search" content="A 3D key-cutting booth game. Take a customer's key, find the matching blank on a pegboard wall, clamp it in a bench vise, chisel marks and file the notches by hand, then get graded and paid. Earn money for better files, a marking press, polishing wheels and a key duplicator. Warm low-poly look, for mouse or touch. A cosy shop or job simulator.">
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="style.css">
 </head>
@@ -12,17 +12,25 @@
 <canvas id="view" aria-label="Key-cutting booth"></canvas>
 
 <div id="hud" hidden>
-  <div id="task" class="card" aria-live="polite">
-    <ol id="steps" aria-hidden="true"></ol>
-    <h2 id="task-title"></h2>
-    <p id="task-text"></p>
+  <div id="left">
+    <div id="task" class="card" aria-live="polite">
+      <ol id="steps" aria-hidden="true"></ol>
+      <h2 id="task-title"></h2>
+      <p id="task-text"></p>
+    </div>
+    <div id="slip" hidden><strong id="slip-name"></strong><span id="slip-info"></span><span id="slip-time"></span></div>
   </div>
   <div id="corner">
-    <output id="money" class="card">$0.00</output>
-    <button id="mute" class="card" aria-pressed="false">Sound on</button>
+    <output id="money" class="card">$0</output>
+    <button id="open-catalog" class="card">Catalog</button>
+    <button id="open-menu" class="card">Menu</button>
   </div>
-  <div id="actions"></div>
-  <p id="toast" role="status"></p>
+  <div id="readout" hidden></div>
+  <div id="chips" role="radiogroup" aria-label="File in hand"></div>
+  <div id="bottom">
+    <p id="toast" role="status"></p>
+    <div id="actions"></div>
+  </div>
 </div>
 
 <div id="bubble" hidden><span></span></div>
@@ -30,20 +38,43 @@
 <section id="title" class="overlay">
   <div>
     <h1>The Key to Success</h1>
-    <p>One booth. One file. Steady hands.</p>
+    <p id="title-sub">One booth. One worn file. Steady hands.</p>
     <button id="start" class="primary" disabled>Loading…</button>
   </div>
 </section>
 
 <section id="result" class="overlay" hidden>
-  <div class="ticket" role="dialog" aria-labelledby="r-title">
+  <div class="ticket" role="dialog" aria-modal="true" aria-labelledby="r-title">
     <h2 id="r-title"></h2>
     <p id="r-match"></p>
     <svg id="r-plot" viewBox="0 0 400 140" role="img" aria-label="Your cut compared with the original"></svg>
     <p id="r-legend"><span class="k-orig">Original</span><span class="k-copy">Your copy</span></p>
     <p id="r-tip"></p>
+    <dl id="r-parts"></dl>
     <dl id="r-pay"></dl>
-    <button id="again" class="primary">Cut another key</button>
+    <p id="r-news"></p>
+    <div class="row"><button id="again" class="primary">Next customer</button><button id="r-catalog" class="secondary">Catalog</button></div>
+  </div>
+</section>
+
+<section id="catalog" class="overlay" hidden>
+  <div class="clipboard" role="dialog" aria-modal="true" aria-labelledby="c-title">
+    <header><h2 id="c-title">Supply catalog</h2><output id="c-money"></output><button id="c-close" class="secondary">Close</button></header>
+    <p id="c-rep"></p>
+    <div id="c-tabs" role="tablist"><button role="tab" data-tab="tools">Equipment</button><button role="tab" data-tab="blanks">Key blanks</button></div>
+    <div id="c-list"></div>
+  </div>
+</section>
+
+<section id="menu" class="overlay" hidden>
+  <div class="ticket" role="dialog" aria-modal="true" aria-labelledby="m-title">
+    <h2 id="m-title">Menu</h2>
+    <label><input type="checkbox" id="m-sound"> Sound</label>
+    <label><input type="checkbox" id="m-quick"> Skip the optional steps (looking keys over, brushing)</label>
+    <p id="m-stats"></p>
+    <div class="row"><button id="m-close" class="primary">Back to the booth</button></div>
+    <button id="m-reset" class="link">Start over from nothing</button>
+    <div id="m-confirm" hidden><p>This erases your money, tools, blanks and reputation. It can’t be undone.</p><div class="row"><button id="m-keep" class="primary">Keep my shop</button><button id="m-erase" class="danger">Erase everything</button></div></div>
   </div>
 </section>
 
