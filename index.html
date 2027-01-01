@@ -4,36 +4,37 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>The Key to Success</title>
-<meta name="claude:search" content="A 3D key-cutting booth game. Take a customer's key, find the matching blank on a pegboard wall, clamp it in a bench vise, chisel marks and file the notches by hand, then get graded and paid. Earn money for better files, a marking press, polishing wheels and a key duplicator. Warm low-poly look, for mouse or touch. A cosy shop or job simulator.">
+<meta name="claude:search" content="An underground key-making simulator in a retro pixel look. Work from a dark apartment: read commissions on an old computer, collect envelopes from the mail slot, match the blank, clamp, mark and file keys by hand, and post them back. Buy better files and machines, and decide how far to get involved. First-person crafting and mystery, for mouse or touch.">
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<canvas id="view" aria-label="Key-cutting booth"></canvas>
+<canvas id="view" aria-label="Your apartment workshop"></canvas>
 
 <div id="hud" hidden>
-  <output id="money">$0</output>
+  <div id="meters">
+    <div class="plate meter"><b>Cash</b><output id="money">$0</output></div>
+    <div class="plate meter" id="heat-plate"><b>Heat</b><span id="heat" role="img" aria-label="Heat 0 of 5"><i></i><i></i><i></i><i></i><i></i></span></div>
+  </div>
   <div id="corner">
-    <div id="slip" hidden><strong id="slip-no"></strong><span id="slip-pic" aria-hidden="true"></span><span id="slip-name"></span><span id="slip-info"></span><span id="slip-time"></span></div>
-    <div id="tabs"><button id="open-catalog">Catalog</button><button id="open-menu">Menu</button></div>
+    <div id="slip" class="plate" hidden><strong id="slip-no"></strong><span id="slip-pic" aria-hidden="true"></span><span id="slip-name"></span><span id="slip-info"></span><span id="slip-time"></span></div>
+    <div id="tabs"><button id="open-catalog">Supplier</button><button id="open-menu">Menu</button></div>
   </div>
   <div id="readout" hidden></div>
   <div id="chips" role="radiogroup" aria-label="File in hand"></div>
   <div id="lens" hidden><div id="lens-glass" aria-hidden="true"></div><button id="lens-toggle" aria-pressed="true">Magnifier</button></div>
   <div id="bottom">
     <p id="toast" role="status"></p>
-    <div id="task" aria-live="polite"><i id="mouse" aria-hidden="true"></i><div><h2 id="task-title"></h2><p id="task-text"></p></div></div>
+    <div id="task" aria-live="polite"><h2 id="task-title"></h2><p id="task-text"></p></div>
     <div id="actions"></div>
   </div>
 </div>
 
-<div id="bubble" hidden><span></span></div>
-
 <section id="title" class="overlay">
   <div>
-    <h1>The Key to Success</h1>
-    <p id="title-sub">One booth. One worn file. Steady hands.</p>
-    <button id="start" class="primary" disabled>Loading…</button>
+    <h1>The Key<br>to Success</h1>
+    <p id="title-sub">A rented room. A worn file. An unread message.</p>
+    <button id="start" class="primary" disabled>Loading</button>
   </div>
 </section>
 
@@ -47,13 +48,13 @@
     <dl id="r-parts"></dl>
     <dl id="r-pay"></dl>
     <p id="r-news"></p>
-    <div class="row"><button id="again" class="primary">Next customer</button><button id="r-catalog" class="secondary">Catalog</button></div>
+    <div class="row"><button id="again" class="primary">Back to work</button><button id="r-catalog" class="secondary">Supplier</button></div>
   </div>
 </section>
 
 <section id="catalog" class="overlay" hidden>
   <div class="clipboard" role="dialog" aria-modal="true" aria-labelledby="c-title">
-    <header><h2 id="c-title">Supply catalog</h2><output id="c-money"></output><button id="c-close" class="secondary">Close</button></header>
+    <header><h2 id="c-title">Supplier</h2><output id="c-money"></output><button id="c-close" class="secondary">Close</button></header>
     <p id="c-rep"></p>
     <div id="c-tabs" role="tablist"><button role="tab" data-tab="tools">Equipment</button><button role="tab" data-tab="blanks">Key blanks</button></div>
     <div id="c-list"></div>
@@ -64,14 +65,15 @@
   <div class="ticket" role="dialog" aria-modal="true" aria-labelledby="m-title">
     <h2 id="m-title">Menu</h2>
     <label><input type="checkbox" id="m-sound"> Sound</label>
-    <label><input type="checkbox" id="m-quick"> Skip the optional steps (looking keys over, brushing)</label>
+    <label><input type="checkbox" id="m-quick"> Work faster: skip looking keys over, brushing, and tapping envelopes</label>
+    <label class="pick">Picture <select id="m-quality"><option value="retro">Retro</option><option value="balanced">Balanced</option><option value="sharp">Sharp</option></select></label>
     <label><input type="checkbox" id="m-see"> See through the tool where it touches the key</label>
     <label><input type="checkbox" id="m-lens"> Magnifier while filing</label>
     <label><input type="checkbox" id="m-left"> Left-handed: tools come in from the left</label>
     <p id="m-stats"></p>
-    <div class="row"><button id="m-close" class="primary">Back to the booth</button></div>
+    <div class="row"><button id="m-close" class="primary">Back to the room</button></div>
     <button id="m-reset" class="link">Start over from nothing</button>
-    <div id="m-confirm" hidden><p>This erases your money, tools, blanks and reputation. It can’t be undone.</p><div class="row"><button id="m-keep" class="primary">Keep my shop</button><button id="m-erase" class="danger">Erase everything</button></div></div>
+    <div id="m-confirm" hidden><p>This erases your money, tools, blanks and reputation. It can’t be undone.</p><div class="row"><button id="m-keep" class="primary">Keep going</button><button id="m-erase" class="danger">Erase everything</button></div></div>
   </div>
 </section>
 

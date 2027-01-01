@@ -113,6 +113,8 @@ export const sfx = {
   screw(t) { noise(0.025, 1500 + t * 900, 0.28 + t * 0.2); tone(320 + t * 160, 0.03, { type: 'triangle', vol: 0.05 }); },
   creak() { tone(210, 0.2, { type: 'sawtooth', vol: 0.05, to: 290 }); noise(0.18, 900, 0.3); },
   brush(v, n) { noise(0.07, 3600 + Math.random() * 1400, 0.1 + 0.22 * v); if (n > 3) noise(0.05, 6500, 0.16); },
+  slot() { noise(0.07, 1400, 0.9); tone(520, 0.12, { type: 'square', vol: 0.05, to: 380 }); noise(0.1, 2600, 0.5, 0.16); tone(430, 0.1, { type: 'square', vol: 0.05, at: 0.32, to: 300 }); noise(0.06, 1200, 0.7, 0.32); },
+  tear() { for (let i = 0; i < 9; i++) noise(0.05, 2400 + i * 260 + Math.random() * 500, 0.28 + Math.random() * 0.2, i * 0.032); },
   paper() { noise(0.12, 2600, 0.3); noise(0.09, 4200, 0.25, 0.07); },
   buy() { tone(880, 0.25, { vol: 0.12 }); tone(1320, 0.4, { vol: 0.12, at: 0.09 }); noise(0.06, 400, 0.6, 0.02); },
   level() { [784, 988, 1175, 1568].forEach((f, i) => tone(f, 0.5, { vol: 0.11, at: i * 0.1 })); },

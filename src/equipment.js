@@ -5,7 +5,7 @@ import { makeFile, makeChisel, makeHammer, makeBrush } from './tools.js';
 import { MODELS, makeRotary, makeAssistHead } from './machines.js';
 import { contactShadows } from './build.js';
 import { KEY, MM, BENCH } from './dims.js';
-import { VISE_POS } from './booth.js';
+import { VISE_POS } from './apartment.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z), TOP = BENCH.top;
 const MACHINES = {

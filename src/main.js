@@ -1,12 +1,13 @@
 import * as THREE from '../vendor/three.module.js';
-import { makeBooth, VISE_POS } from './booth.js';
-import { Customer, randomLook } from './customer.js';
+import { makeApartment, makeEnvelope, VISE_POS, RACK, CRT, DOOR_X, TABLE } from './apartment.js';
+import { linesFor } from './pixel.js';
 import { Key } from './keys.js';
 import { typeById } from './keytypes.js';
 import { BLADE, cutProfile, randomDepths, scoreKey } from './profile.js';
 import { KEY, MM, BENCH } from './dims.js';
 import { ORIGINAL, WORK_Y, SKEW, LIFT } from './vise.js';
 import { see } from './see.js';
+import { box, mat } from './build.js';
 import { inLens, drawLens } from './lens.js';
 import { environment } from './light.js';
 import { Rig, stepTweens, tween, flyTo, wait, easeOut } from './rig.js';
@@ -29,37 +30,35 @@ const DEV = ['localhost', '127.0.0.1'].includes(location.hostname) && new URLSea
 // ---------- renderer ----------
 let renderer;
 try {
-  renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+  renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
 } catch (err) {
   $('start').textContent = 'This browser can’t show 3D (WebGL is off)';
   throw err;
 }
-let pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
+let strain = 1; // drops on slow machines
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.1;
+renderer.toneMappingExposure = 1.3;
 
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x8a6a48);
+scene.background = new THREE.Color(0x07090d);
 scene.environment = environment(renderer);
-scene.environmentIntensity = 0.8;
+scene.environmentIntensity = 0.62;
 const camera = new THREE.PerspectiveCamera(45, 1, 0.03, 30);
 scene.add(camera);
 const rig = new Rig(camera);
 
-scene.add(new THREE.HemisphereLight(0xfff6ea, 0x8d7660, 0.95));
-const sun = new THREE.DirectionalLight(0xffe9cb, 2.7);
+scene.add(new THREE.HemisphereLight(0xa3b2c8, 0x4a4036, 1.25));
+const sun = new THREE.DirectionalLight(0xffc07a, 1.9); // the lamp's light, thrown from wherever a close-up needs it
 sun.castShadow = true;
 sun.shadow.mapSize.set(1536, 1536);
-sun.shadow.radius = 3.5; // soft edges
+sun.shadow.radius = 1.5;
 scene.add(sun, sun.target);
-const lamp = new THREE.SpotLight(0xffd6a0, 0.2, 1.6, 0.85, 0.9, 2);
-lamp.position.set(-0.19, TOP + 0.35, VISE_POS.z - 0.16);
-lamp.target.position.copy(VISE_POS).add(V(0.02, 0.09, 0));
+const lamp = new THREE.SpotLight(0xffb45e, 4.2, 2.6, 0.95, 0.75, 1.6);
 scene.add(lamp, lamp.target);
 // One light follows the action, so close-ups get crisp shadows from the same small map.
-function lightOn(center, size, from = [-1.1, 2.9, 1.9]) {
+function lightOn(center, size, from = [-0.9, 2.9, 1.5]) {
   sun.target.position.copy(center);
   sun.position.copy(center).add(V(...from));
   const c = sun.shadow.camera;
@@ -72,9 +71,10 @@ function lightOn(center, size, from = [-1.1, 2.9, 1.9]) {
 
 // ---------- world ----------
 let state = saves.load();
-const booth = makeBooth(scene);
-const gear = new Equipment(scene, booth.homes);
+const room = makeApartment(scene);
+const gear = new Equipment(scene, room.homes);
 const { work, world } = gear;
+lamp.position.copy(room.lampBulb); lamp.target.position.copy(VISE_POS).add(V(0.05, 0, 0.06));
 const half = (BLADE.thickness / 2);
 // Filings settle on the jaws, the vise bed, or the bench beside it
 const shavings = new Shavings(work, {
@@ -89,8 +89,9 @@ function dust(id, groundY) {
 function applyState() {
   gear.sync(state);
   inLens(gear.vise.group);
-  for (const b of booth.boards) b.setStock(state.families.includes(b.type.id) ? state.stock[b.type.id] || 0 : null);
-  lamp.intensity = eco.owns(state, 'maglamp') ? 0.5 : 0.2;
+  for (const b of room.boards) b.setStock(state.families.includes(b.type.id) ? state.stock[b.type.id] || 0 : null);
+  for (const [id, o] of Object.entries(room.extras)) o.visible = eco.owns(state, id);
+  room.door.setHatch(eco.owns(state, 'hatch'));
   ui.setMoney(state.money);
   $('open-catalog').classList.toggle('glow', eco.CATALOG.some((i) => !eco.owns(state, i.id) && i.price <= state.money) && !state.seen.catalog);
 }
@@ -106,15 +107,17 @@ function applySettings() {
 const view = (min, max, yaw, pitch, fov, light, pad) => ({ min, max, yaw, pitch, fov, light, pad });
 const atWork = (x, y, z) => V(x, y, z).multiplyScalar(KEY).add(work.position);
 const atBench = (x, y, z) => V(x, y, z).add(V(VISE_POS.x, TOP, VISE_POS.z));
-const FRONTAL = [-1.3, 1.5, 2.9]; // at the wall, light comes from behind you so the shelf throws no long shadow
+const FRONTAL = [-0.9, 1.7, 2.9]; // at the wall, light comes from behind you so nothing throws a long shadow
 const TASK = [-1.5, 2.8, 1.5]; // the lamp end: shadows of hand and tool fall away from the notch
-const precise = (x0, x1, y0, y1, pad) => ({ ...view(atWork(x0, y0, 0), atWork(x1, y1, 0), 0, 0, 14, 0.13, pad), skew: SKEW, lift: LIFT, still: true });
+const precise = (x0, x1, y0, y1, pad) => ({ ...view(atWork(x0, y0, 0), atWork(x1, y1, 0), 0, 0, 14, 0.13, pad), skew: SKEW, lift: LIFT, still: true, sun: 1.5 });
 const STATIONS = {
-  title: view(V(-1.25, 0.6, 0.9), V(1.25, 2.3, 0.9), 0.16, 0.06, 42, 2.6),
-  counter: view(V(-0.36, 1.05, 1.5), V(0.36, 1.85, 1.5), Math.PI, 0.08, 40, 1.1),
-  pad: view(V(-0.14, 0.99, 0.72), V(0.14, 1.0, 0.92), Math.PI, 0.95, 34, 0.5),
-  wall: { ...view(V(-1.3, 1.22, -1.75), V(1.3, 2.13, -1.75), 0, 0, 44, 1.5), from: FRONTAL },
-  bench: view(atBench(-0.25, -0.1, -0.12), atBench(0.25, 0.25, 0.14), -0.12, 0.32, 34, 0.5),
+  title: view(V(-0.95, 0.95, -1.2), V(1.1, 1.9, -1.2), 0.16, 0.14, 40, 2.4),
+  home: view(V(-0.6, 0.9, -1.45), V(0.88, 1.58, -1.45), 0, 0.22, 46, 1.9),
+  crt: view(V(0, 0, 0), V(0, 0, 0), CRT.yaw, 0, 30, 0.7),
+  door: view(V(DOOR_X - 0.62, 0.5, 1.7), V(DOOR_X + 0.62, 2.0, 1.7), Math.PI, 0.06, 46, 1.5),
+  slot: view(V(DOOR_X - 0.24, 0.72, 1.6), V(DOOR_X + 0.24, 1.08, 1.6), Math.PI + 0.1, 0.5, 38, 0.6),
+  wall: { ...view(V(RACK.x - RACK.w / 2, RACK.y - RACK.h / 2, -1.78), V(RACK.x + RACK.w / 2, RACK.y + RACK.h / 2, -1.78), 0, 0, 40, 1.1, 1.22), from: FRONTAL, sun: 1.15 },
+  bench: view(atBench(-0.27, -0.08, -0.1), atBench(0.25, 0.24, 0.16), -0.1, 0.4, 34, 0.5),
   vise: view(atBench(-0.06, 0.01, 0), atBench(0.1, 0.12, 0.13), -0.42, 0.3, 28, 0.3, 1.2),
   // Precision: the blade fills two thirds of the width, the original right above it
   work: { ...precise(-2.6, 11.8, -0.6, 8.7, 1), from: TASK },
@@ -123,9 +126,12 @@ const STATIONS = {
   // Workbench: step back from the same place to see the vise and the files around it
   around: view(atBench(-0.24, -0.08, -0.1), atBench(0.25, 0.23, 0.14), -0.12, 0.38, 32, 0.45),
 };
-function stationOf(b) {
-  const pad = 0.025;
-  return { ...view(b.box[0].clone().addScalar(-pad), b.box[1].clone().addScalar(pad), 0, 0, 34, 0.45), from: FRONTAL };
+{ // straight on to the glass of the tube
+  const c = room.crt.center, h = CRT.h / 2 + 0.012, w = CRT.w / 2 + 0.012;
+  STATIONS.crt.min.set(c.x - w * Math.cos(CRT.yaw), c.y - h, c.z); STATIONS.crt.max.set(c.x + w * Math.cos(CRT.yaw), c.y + h, c.z);
+}
+function stationOf(b) { // room on the left for the key you are matching
+  return { ...view(b.box[0].clone().add(V(-0.095, -0.012, 0)), b.box[1].clone().add(V(0.01, 0.012, 0)), 0, 0, 34, 0.4), from: FRONTAL, sun: 1.1 };
 }
 function machineView(id, yaw, pitch, { min, max } = gear.boxOf(id), fov = 28) {
   return view(min, max, yaw, pitch, fov, 0.35);
@@ -137,18 +143,20 @@ const near = (id, [x, y, z], [w, h, d]) => {
   const c = g.localToWorld(V(x, y, z)), s = V(w, h, d).multiplyScalar(MM / 2);
   return { min: c.clone().sub(s), max: c.clone().add(s) };
 };
+let sharp = false; // close work is drawn with more lines, so small cuts stay readable
 async function goTo(station, seconds = 0.8) {
   const s = typeof station === 'string' ? STATIONS[station] : station;
   const c = V(0, 0, 0).addVectors(s.min, s.max).multiplyScalar(0.5);
-  if (!seconds) lightOn(c, s.light, s.from); else setTimeout(() => lightOn(c, s.light, s.from), seconds * 500);
+  const relight = () => { lightOn(c, s.light, s.from); sun.intensity = s.sun ?? 1.9; lamp.intensity = s.still ? 1.1 : 4.2; };
+  if (!seconds) relight(); else setTimeout(relight, seconds * 500);
   document.body.classList.toggle('precise', !!s.still);
+  if (!!s.still !== sharp) { sharp = !!s.still; setTimeout(resize, seconds * 600); }
   document.body.classList.toggle('wall', s === STATIONS.wall);
-  customer && (customer.visible = Math.abs(s.yaw) > 2);
   await rig.go(s, seconds);
 }
 
 // Bobbing pointer over whatever should be tapped next
-const arrow = new THREE.Mesh(new THREE.ConeGeometry(1, 2.2, 4), new THREE.MeshStandardMaterial({ color: 0xffb52e, emissive: 0xc46a00, emissiveIntensity: 0.7, flatShading: true }));
+const arrow = new THREE.Mesh(new THREE.ConeGeometry(1, 2.2, 4), new THREE.MeshStandardMaterial({ color: 0xe0a51c, emissive: 0xc47a00, emissiveIntensity: 1, flatShading: true }));
 arrow.rotation.x = Math.PI;
 arrow.visible = false;
 scene.add(arrow);
@@ -252,11 +260,11 @@ async function hands(make, buttons) {
   await ctrl.dispose();
   return out;
 }
-const say = (step, title, text) => ui.task(step, title, text);
+const say = (title, text) => ui.task(title, text);
 // Full instructions the first two times, a short reminder after that
-function teach(step, title, long, short) {
+function teach(title, long, short) {
   const n = (state.seen[title] = (state.seen[title] || 0) + 1);
-  say(step, title, n <= 2 || !short ? long : short);
+  say(title, n <= 2 || !short ? long : short);
 }
 
 // ---------- shop menus ----------
@@ -282,6 +290,7 @@ function openMenu() {
   $('m-sound').checked = !state.settings.muted; $('m-quick').checked = state.settings.quick;
   $('m-see').checked = !state.settings.solid; $('m-lens').checked = !state.settings.noLens; $('m-left').checked = state.settings.left;
   $('m-stats').textContent = `Orders done: ${state.done}. Perfect matches: ${state.perfect}. Earned so far: $${state.earned}.`;
+  $('m-quality').value = state.settings.quality;
   $('m-confirm').hidden = true; $('m-reset').hidden = false;
   $('menu').hidden = false;
   $('m-close').focus({ preventScroll: true });
@@ -291,6 +300,7 @@ $('m-close').onclick = () => { $('menu').hidden = true; };
 $('m-sound').onchange = (e) => { state.settings.muted = !e.target.checked; setMuted(state.settings.muted); persist(); };
 $('m-quick').onchange = (e) => { state.settings.quick = e.target.checked; persist(); };
 const setting = (id, key, invert) => { $(id).onchange = (e) => { state.settings[key] = e.target.checked !== invert; applySettings(); persist(); if (key === 'left' && rig.station) goTo(rig.station, 0.4); }; };
+$('m-quality').onchange = (e) => { state.settings.quality = e.target.value; resize(); persist(); };
 setting('m-see', 'solid', true); setting('m-lens', 'noLens', true); setting('m-left', 'left', false);
 $('lens-toggle').onclick = () => { state.settings.noLens = !state.settings.noLens; sfx.click(); applySettings(); persist(); };
 $('m-reset').onclick = () => { $('m-confirm').hidden = false; $('m-reset').hidden = true; $('m-keep').focus(); };
@@ -300,16 +310,6 @@ addEventListener('keydown', (e) => {
   if (e.key !== 'Escape') return;
   if (!$('menu').hidden) $('menu').hidden = true; else if (!$('catalog').hidden) closeCatalog();
 });
-
-// ---------- customers ----------
-let customer = null;
-async function walk(from, to) {
-  await tween(1.15, (k, t) => {
-    customer.position.set(from + (to - from) * k, Math.abs(Math.sin(t * 13)) * 0.018, 1.72);
-    customer.rotation.y = Math.PI + (from + (to - from) * k) * -0.35;
-  });
-}
-const reach = (to, s = 0.45) => { const c = customer, a = c.reach; return tween(s, (k) => (c.reach = a + (to - a) * k)); };
 
 // Something held up in front of you, free to turn over. Keys hang off `pivot`, centred on it.
 const hold = new THREE.Group(), pivot = new THREE.Group();
@@ -327,65 +327,58 @@ const sizeHold = (width, height) => { // hold `pivot` where width x height metre
   pivot.rotation.set(0, 0, 0);
 };
 
-// ---------- the order, start to finish ----------
-async function playOrder() {
-  const order = (game.order = eco.makeOrder(state));
-  const type = typeById(order.family);
-  const target = cutProfile(type, randomDepths(type, Math.random, order.spread));
-  const brass = /brass/i.test(type.finish);
-  const original = new Key(type, target, { original: true, finish: order.worn ? (brass ? 'agedBrass' : 'steel') : type.finish });
-  Object.assign(game, { type, target, original, clock: 0, ticking: false });
-  order.now = 0; order.no = state.done + 1;
-  shavings.clear();
-  gear.vise.set(0);
-  allowShopping(true);
+// ---------- an envelope of work, start to finish ----------
+// Carry an envelope in front of you while you turn round with it
+const carry = (env, seconds = 0.5) => { hold.position.set(0, 0, 0); pivot.rotation.set(0, 0, 0); pivot.add(env); return flyTo(env, camera, { p: V(0.05, -0.1, -0.34), r: E(0.85, 0, 0.06), seconds }); };
+const atSpot = (env, spot, seconds = 0.7) => flyTo(env, world, { p: spot.p, r: spot.r, arc: 0.05, seconds });
 
-  // 1. Customer arrives and hands over the key
-  game.step = 'greet';
-  say(1, 'Customer coming', 'Someone needs a key copied.');
-  customer = new Customer(randomLook());
-  customer.setMood('happy');
-  customer.position.set(2.4, 0, 1.72);
-  scene.add(customer);
-  const hand = customer.giveHand;
-  hand.add(original);
+function newJob(order) {
+  const type = typeById(order.family), target = cutProfile(type, order.depths ||= randomDepths(type, Math.random, order.spread));
+  return { type, target, make: () => new Key(type, target, { original: true, finish: order.worn ? (/brass/i.test(type.finish) ? 'agedBrass' : 'steel') : type.finish }) };
+}
+
+// Through the slot, into the basket
+async function dropIn(env, n = 0) {
+  const d = room.door, to = d.basket(n);
+  world.add(env); env.position.copy(d.outside); env.rotation.set(0, Math.PI, 0);
+  sfx.slot();
+  tween(0.25, (k) => d.flap(-k)).then(() => tween(0.35, (k) => d.flap(k - 1)));
+  await flyTo(env, world, { p: d.slotIn, r: E(-0.3, Math.PI, 0), seconds: 0.3 });
+  await flyTo(env, world, { p: to.p, r: to.r, seconds: 0.35 });
+  sfx.paper();
+}
+
+async function openEnvelope(order, env) {
+  game.step = 'open-env';
+  await goTo('bench', 0.8);
+  teach('Open the envelope', 'Tap the flap to tear it open.', 'Tap the envelope.');
+  if (!state.settings.quick) await ask([env]);
+  sfx.tear();
+  const { type, target, make } = newJob(order), original = make();
+  Object.assign(game, { type, target, original });
   original.scale.setScalar(KEY);
-  original.position.set(0.018, 0.026, 0.012);
-  original.rotation.set(-1.25, 0, 0.5);
-  original.visible = false;
-  await walk(2.2, 0);
-  sfx.bell();
-  ui.say(order.line);
-  original.visible = true;
-  await reach(1, 0.5);
+  env.add(original); original.position.set(0.012, 0.0045, -0.01); original.rotation.set(-Math.PI / 2, 0, 0.1);
+  await tween(0.45, (k) => env.userData.flap(k));
   sfx.clink();
-  teach(1, 'Take the key', 'Tap the key in the customer’s hand.', 'Tap the key.');
-  const keyPos = V(0, 0, 0);
-  pointAt(() => original.getWorldPosition(keyPos).add(V(0, 0.045, 0)), 0.01);
-  for (;;) {
-    const o = await ask([original, hand, booth.catalog]);
-    if (o !== booth.catalog) break;
-    openCatalog();
-  }
-  pointAt(null);
-  sfx.clink();
-  ui.say('');
-  ui.slip(order);
-  game.ticking = true;
-  reach(0, 0.6);
-
-  // 2. Look it over
+  await flyTo(original, world, { p: env.position.clone().add(V(0.02, 0.05, -0.04)), r: E(-0.9, 0, 0), s: KEY, arc: 0.03, seconds: 0.45 });
   if (!state.settings.quick) {
     game.step = 'look';
-    goTo('pad', 0.6);
     await wait(0.05);
     sizeHold(0.09, 0.075);
     holdUp(original);
-    teach(1, 'Look it over', 'Drag to turn the key. Notice the head, the hole and the groove. The order card shows the order.', 'Drag to turn it.');
+    teach('Inspect the original', 'Drag to turn the key. Note the head, the hole, the groove and the metal.', 'Drag to turn it.');
     await hands(() => new Inspecting(pivot, { yaw: 0, pitch: 0 }), (done) => [{ label: 'Find a blank', onClick: done }]);
   }
+  return original;
+}
 
-  const copies = [];
+async function workOrder(order, env) {
+  order.now = 0; game.order = order;
+  Object.assign(game, { clock: 0, ticking: true });
+  shavings.clear();
+  gear.vise.set(0);
+  ui.slip(order);
+  const original = await openEnvelope(order, env), copies = [];
   while (copies.length < order.copies) {
     order.now = copies.length;
     ui.slip(order);
@@ -393,7 +386,71 @@ async function playOrder() {
     if (!copy) break;
     copies.push(copy);
   }
-  await deliver(order, original, copies);
+  game.ticking = false;
+  if (copies.length < order.copies) { // set aside: everything goes back in its envelope
+    for (const k of [original, ...copies.map((c) => c.key)]) k.dispose();
+    env.userData.flap(0); ui.slip(null);
+    return null;
+  }
+  return pack(order, original, copies, env);
+}
+
+// Keys back in, flap down, out through the slot
+async function pack(order, original, copies, env) {
+  game.step = 'pack';
+  const all = [original, ...copies.map((c) => c.key)];
+  await goTo('bench', 0.6);
+  say('Pack it up', all.length > 2 ? 'The original and every copy go back in the envelope.' : 'Both keys go back in the envelope.');
+  for (const [i, k] of all.entries()) { await flyTo(k, env, { p: V(0.012 + i * 0.004, 0.0045, -0.01 + i * 0.006), r: E(-Math.PI / 2, 0, 0.1), s: KEY, arc: 0.04, seconds: 0.4 }); sfx.clink(); }
+  teach('Seal it', 'Tap the envelope to press the flap down.', 'Tap to seal.');
+  if (!state.settings.quick) await ask([env]);
+  sfx.paper();
+  await tween(0.35, (k) => env.userData.flap(1 - k));
+  sfx.click();
+  all.forEach((k) => (k.visible = false));
+  game.step = 'post';
+  carry(env);
+  await goTo('slot', 1);
+  teach('Send it back', 'Tap the mail slot. Somebody will collect it.', 'Tap the slot.');
+  if (!state.settings.quick) await ask([room.door.slotHit, env]);
+  sfx.slot();
+  tween(0.3, (k) => room.door.flap(k)).then(() => tween(0.5, (k) => room.door.flap(1 - k)));
+  await flyTo(env, world, { p: room.door.slotIn, r: E(0, Math.PI, 0), seconds: 0.3 });
+  await flyTo(env, world, { p: room.door.outside.clone().add(V(0, -0.02, 0.1)), r: E(0.2, Math.PI, 0), seconds: 0.25 });
+  env.visible = false;
+  return { original, all, copies, pay: eco.settle(order, copies.map((c) => c.input), game.clock) };
+}
+
+async function playOrder() { // one envelope after another
+  const order = eco.makeOrder(state), env = makeEnvelope((order.no = state.done + 1));
+  game.step = 'home';
+  goTo('home', 0.9);
+  await wait(0.8);
+  dropIn(env);
+  say('Something came through the slot', 'Tap the door to turn round.');
+  game.step = 'mail';
+  await ask([room.door.hit], [{ id: 'door', label: 'Turn to the door' }]);
+  game.step = 'collect';
+  await goTo('slot', 1);
+  teach('Collect it', 'Tap the envelope in the basket.', 'Tap the envelope.');
+  await ask([env]);
+  sfx.paper();
+  carry(env);
+  goTo('bench', 1);
+  await wait(0.7);
+  await atSpot(env, room.envelopeSpot);
+  const out = await workOrder(order, env);
+  if (!out) { state.lastOrder = order.kind; env.removeFromParent(); return; }
+  const { pay, copies, original, all } = out, level = eco.levelOf(state.rep);
+  game.pay = pay; game.score = copies[pay.worst].score;
+  state.money += pay.total; state.earned += pay.total; state.rep = Math.max(0, state.rep + pay.rep);
+  state.done++; if (pay.grade === 'perfect') state.perfect++;
+  state.lastOrder = order.kind; state.lastFamily = order.family;
+  persist(); applyState();
+  pay.total > 0 ? sfx.cash() : sfx.wrong();
+  await ui.result({ target: original.profile, copy: copies[pay.worst].key.profile, score: game.score, pay, order, news: eco.levelOf(state.rep) > level ? 'Word is getting round. New kinds of work, and new blanks at the supplier.' : '', onCatalog: () => openCatalog() });
+  ui.slip(null);
+  all.forEach((k) => k.dispose()); env.removeFromParent();
 }
 
 const held = () => camera.aspect < 0.9;
@@ -401,7 +458,7 @@ async function carryOriginal(original, seconds = 0.8) {
   // In your left hand at the wall, or along the bottom on a narrow screen
   hold.position.set(0, 0, -0.2);
   pivot.rotation.set(0, 0, 0);
-  const halfH = 0.2 * Math.tan((44 * Math.PI) / 360), halfW = halfH * camera.aspect;
+  const halfH = 0.2 * Math.tan((40 * Math.PI) / 360), halfW = halfH * camera.aspect;
   return held() ? holdUp(original, { y: -halfH * 0.47, seconds }) : holdUp(original, { x: -halfW * 0.72, y: -halfH * 0.12, upright: true, seconds });
 }
 
@@ -416,37 +473,57 @@ async function cutOne(order, original) {
   }
 }
 
+// A dark plate behind the key being matched, so nothing behind it confuses the outline
+const clip = box(scene, 0.062, 0.1, 0.004, mat(0x17191b, { roughness: 1 }), 0, 0, 0, false); clip.visible = false;
+
+// One off the hook, turned over next to the original
+async function compareInHand(original, board) {
+  const from = board.front(), sample = new Key(board.type);
+  sample.position.copy(from.p); sample.rotation.copy(from.r); sample.scale.setScalar(KEY); world.add(sample);
+  board.setStock(board.stock - 1); sfx.clink();
+  sizeHold(0.085, 0.098);
+  await Promise.all([holdUp(original, { y: 0.019, seconds: 0.5 }), holdUp(sample, { y: -0.014, seconds: 0.5 })]);
+  say('Compare them', 'Yours is on top, with the red dot. Drag to turn both.');
+  const r = await hands(() => new Inspecting(pivot, { yaw: 0, pitch: 0 }), (done) => [{ label: 'Put it back', kind: 'secondary', onClick: () => done('back') }, { label: 'Use this one', onClick: () => done('take') }]);
+  await flyTo(sample, world, { p: from.p, r: from.r, s: KEY, seconds: 0.3 });
+  sample.dispose(); board.setStock(board.stock + 1);
+  return r;
+}
+
 async function pickBlank(order, original) {
   game.step = 'pick';
   allowShopping(true);
   const narrow = held();
-  // The wall camera's field of view changes on approach, so the held key is re-placed each time
-  const showHeld = (fov, seconds) => tween(seconds, (k) => { const to = -0.2 * (Math.tan((44 * Math.PI) / 360) / Math.tan((fov * Math.PI) / 360)); hold.position.z += (to - hold.position.z) * k; });
   carryOriginal(original);
   await goTo('wall', 0.9);
   game.onSale = () => {};
   try {
     for (;;) {
-      const boards = booth.boards.filter((b) => b.stock > 0);
-      const mine = booth.boards.find((b) => b.type === original.type);
+      const boards = room.boards.filter((b) => b.stock > 0);
+      const mine = room.boards.find((b) => b.type === original.type);
       if (mine.stock < 1) {
         // Never stuck: the supplier sends a few samples when you can't pay for a box
-        teach(2, 'Out of blanks', `The ${original.type.name} hooks are empty. Order more from the catalog.`);
+        teach('Out of blanks', `The ${original.type.name} hooks are empty. Order more from the catalog.`);
         if (state.money < eco.PACK.price) { eco.rescue(state, original.type.id); applyState(); persist(); ui.toast('Your supplier sent six samples, free of charge.'); continue; }
         const b = await ask([], [{ id: 'order', label: `Order ${eco.PACK.size} for $${eco.PACK.price}` }]);
         if (b) sale(eco.restock(state, original.type.id));
         continue;
       }
-      teach(2, 'Find the matching blank', 'Compare the key in your hand with the wall. Tap a panel to walk up to it.', 'Tap a panel to walk up to it.');
-      const hit = await ask(boards.map((b) => b.hit), [{ id: 'giveup', label: 'Turn the job down', kind: 'secondary' }], (e) => hitTest(e, boards.map((b) => b.hit)));
+      teach('Find the matching blank', 'Compare the key in your hand with the wall. Tap a panel to walk up to it.', 'Tap a panel to walk up to it.');
+      const hit = await ask(boards.map((b) => b.hit), [{ id: 'giveup', label: 'Set the job aside', kind: 'secondary' }], (e) => hitTest(e, boards.map((b) => b.hit)));
       if (hit === 'giveup') return null;
       const board = boards.find((b) => b.hit === hit);
       sfx.click();
-      showHeld(34, 0.6);
+      // Hold the original against the rack, at the same size and angle as the blanks
+      const beside = V(board.box[0].x - 0.05, board.y, board.box[0].z + 0.012), hx = CENTRE(original.type);
+      clip.position.set(beside.x, beside.y, beside.z - 0.006); clip.visible = true;
+      flyTo(original, world, { p: beside.clone().add(V(1.5 * KEY, -hx * KEY - 0.006, 0)), r: E(0, 0, -Math.PI / 2), s: KEY, seconds: 0.6 });
       await goTo(stationOf(board), 0.6);
-      teach(2, `${board.type.name} ${board.type.code}`, 'Same head? Same hole? Same groove and metal? A wrong blank can’t be fixed later.', `${board.stock} on the hooks.`);
-      const pick = await ask([board.hit], [{ id: 'back', label: 'Step back', kind: 'secondary' }, { id: 'take', label: 'Take this one' }], () => 'back');
-      if (pick === 'back') { showHeld(44, 0.5); await goTo('wall', 0.5); continue; }
+      teach(`${board.type.name} ${board.type.code}`, 'Yours hangs on the left. Same head? Same hole? Same groove and metal? A wrong blank can’t be fixed later.', `${board.stock} on the hooks.`);
+      let pick = await ask([board.hit], [{ id: 'back', label: 'Step back', kind: 'secondary' }, { id: 'hold', label: 'Compare in hand', kind: 'secondary' }, { id: 'take', label: 'Take this one' }], () => 'back');
+      if (pick === 'hold') pick = await compareInHand(original, board);
+      clip.visible = false;
+      if (pick === 'back') { carryOriginal(original, 0.5); await goTo('wall', 0.5); continue; }
       const from = board.front();
       const blank = new Key(board.type);
       blank.position.copy(from.p); blank.rotation.copy(from.r); blank.scale.setScalar(KEY);
@@ -467,7 +544,7 @@ async function pickBlank(order, original) {
   } finally { game.onSale = null; allowShopping(false); }
 }
 
-const toTray = (key, seconds = 0.8) => flyTo(key, world, { p: booth.blankSpot.p, r: booth.blankSpot.r, s: KEY, arc: 0.03, seconds });
+const toTray = (key, seconds = 0.8) => flyTo(key, world, { p: room.blankSpot.p, r: room.blankSpot.r, s: KEY, arc: 0.03, seconds });
 const toHolder = (original, seconds = 0.9) => flyTo(original, work, { p: V(ORIGINAL.x * rig.hand, ORIGINAL.y, ORIGINAL.z), arc: 0.03, seconds });
 
 async function workOn(order, original, blank) {
@@ -482,7 +559,7 @@ async function workOn(order, original, blank) {
   sfx.clink();
   let route = 'vise', stage = 'place';
   if (has('duplicator') || has('mpress')) {
-    say(3, 'Choose how to cut it', 'By hand in the vise, or use a machine you own.');
+    say('Choose how to cut it', 'By hand in the vise, or use a machine you own.');
     const b = [{ id: 'vise', label: 'Use the vise', kind: 'secondary' }];
     if (has('mpress')) b.push({ id: 'press', label: 'Marking press' });
     if (has('duplicator')) b.push({ id: 'dup', label: 'Duplicator' });
@@ -525,14 +602,14 @@ async function clampIn(original, blank) {
   const { vise } = gear;
   game.step = 'place';
   rig.zoom.k = 1;
-  teach(3, 'Place the blank', 'Drag the blank from the tray to the open jaws, or just tap it.', 'Tap or drag the blank to the jaws.');
+  teach('Place the blank', 'Drag the blank from the tray to the open jaws, or just tap it.', 'Tap or drag the blank to the jaws.');
   const at = V(0, 0, 0);
   pointAt(() => blank.getWorldPosition(at).add(V(0.006, 0.025, 0)), 0.006);
   await hands((done) => new Placing({ space: work, rig }, blank, done));
   pointAt(null);
   game.step = 'clamp';
   await goTo('vise', 0.5);
-  teach(3, 'Tighten the vise', 'Grab the T-handle and drag around it, clockwise. Or tap it a few times.', 'Turn the T-handle clockwise.');
+  teach('Tighten the vise', 'Grab the T-handle and drag around it, clockwise. Or tap it a few times.', 'Turn the T-handle clockwise.');
   const hub = V(0, 0, 0);
   pointAt(() => vise.screw.localToWorld(hub.copy(vise.hub)).add(V(0, 0.026, 0)), 0.006);
   await hands((done) => new Clamping({ rig, vise, precision: gear.precision }, 1, done));
@@ -542,7 +619,7 @@ async function clampIn(original, blank) {
 // 5. Chisel marks by eye
 async function mark(original, piece) {
   game.step = 'mark';
-  teach(4, 'Mark the notches', 'Look at the key above. Tap the blank right below each notch to chisel a line.', 'Chisel a line below each notch.');
+  teach('Mark the notches', 'Look at the key above. Tap the blank right below each notch to chisel a line.', 'Chisel a line below each notch.');
   goTo('mark', 0.6);
   const jig = eco.owns(state, 'jig');
   let redraw = () => {};
@@ -559,7 +636,7 @@ async function mark(original, piece) {
 // 6. File. Stop, look and go again as often as you like.
 async function file(original, piece) {
   game.step = 'file';
-  teach(5, 'File the notches', 'Aim at a mark, hold, and rub up and down. Let go to compare with the key above. Metal never grows back!', 'Hold and rub. Let go to compare.');
+  teach('File the notches', 'Aim at a mark, hold, and rub up and down. Let go to compare with the key above. Metal never grows back!', 'Hold and rub. Let go to compare.');
   goTo('work', 0.6);
   const own = eco.filesOwned(state);
   const caliper = eco.owns(state, 'caliper');
@@ -586,7 +663,7 @@ async function brush(piece) {
   piece.key.userData.dirty = shavings.left() > 12;
   if (!piece.key.userData.dirty || state.settings.quick) { piece.key.userData.dirty = false; return; }
   game.step = 'brush';
-  teach(6, 'Brush it off', 'Hold and sweep the filings off the vise. You can skip this, but customers like a clean key.', 'Sweep the filings away.');
+  teach('Brush it off', 'Hold and sweep the filings off the vise. You can skip this, but a clean key pays better.', 'Sweep the filings away.');
   goTo('sweep', 0.5);
   const r = await hands((done) => new Brushing({ space: work, rig, tools: gear.tools, shavings }, piece, done), (done) => [{ label: 'Skip', kind: 'secondary', onClick: () => done('skip') }]);
   if (r === 'clean') piece.key.userData.dirty = false;
@@ -596,7 +673,7 @@ async function brush(piece) {
 async function openVise(blank) {
   game.step = 'open';
   goTo('vise', 0.6);
-  teach(6, 'Open the vise', 'Turn the handle the other way to let the key go.', 'Turn the handle back.');
+  teach('Open the vise', 'Turn the handle the other way to let the key go.', 'Turn the handle back.');
   await hands((done) => new Clamping({ rig, vise: gear.vise, precision: gear.precision }, -1, done));
   await toTray(blank, 0.5);
 }
@@ -610,12 +687,12 @@ async function finishing(blank) {
     if (!b.length) return;
     game.step = 'finishing';
     goTo('bench', 0.6);
-    say(6, 'Finishing touches', `The cut is ${Math.round(blank.profile.finish() * 100)}% smooth. A wheel takes the file marks off.`);
+    say('Finishing touches', `The cut is ${Math.round(blank.profile.finish() * 100)}% smooth. A wheel takes the file marks off.`);
     const id = await ask([], [...b, { id: 'skip', label: 'It’s done' }]);
     if (id === 'skip') return;
     const m = gear.machines[id], c = m.contact;
     game.step = id;
-    teach(6, id === 'polisher' ? 'Polish the edge' : 'Deburr the edge', 'Hold to press the key on the wheel, and slide left and right along the whole blade.', 'Hold, and slide along the blade.');
+    teach(id === 'polisher' ? 'Polish the edge' : 'Deburr the edge', 'Hold to press the key on the wheel, and slide left and right along the whole blade.', 'Hold, and slide along the blade.');
     goTo({ ...machineView(id, id === 'polisher' ? 0.55 : 0.4, 0.5, near(id, [c.x, c.y, c.z + 6], [110, 90, 60]), 26), light: 0.25 }, 0.7);
     await hands(() => { const w = new WheelWork({ rig }, m, blank, dust(id, 3), () => ui.toast('The whole blade is smooth.')); w.start(); return w; }, (done) => [{ label: 'Done', onClick: () => done() }]);
     blank.userData.dirty = false;
@@ -630,7 +707,7 @@ async function lookOver(original, blank) {
   goTo('bench', 0.5);
   sizeHold(0.085, 0.098);
   await Promise.all([holdUp(original, { y: 0.0255, seconds: 0.5 }), holdUp(blank, { y: -0.0055, seconds: 0.5 })]);
-  teach(7, 'Check your work', 'The original is on top, with the red dot. Drag to turn them. Happy with the copy?', 'Original on top. Happy with it?');
+  teach('Check your work', 'The original is on top, with the red dot. Drag to turn them. Happy with the copy?', 'Original on top. Happy with it?');
   return hands(() => new Inspecting(pivot, { yaw: 0, pitch: 0 }), (done) => [
     { label: 'New blank', kind: 'secondary', onClick: () => done('restart') },
     { label: 'Back to the vise', kind: 'secondary', onClick: () => done('again') },
@@ -645,7 +722,7 @@ async function pressMarks(original, blank, piece) {
   goTo(machineView('mpress', 0.5, 0.35), 0.7);
   await flyTo(blank, m.group, { p: V(-mid, 42 + 1.4, 16 + 1.5 * K), r: E(-Math.PI / 2, 0, 0), s: K, arc: 0.04, seconds: 0.8 });
   sfx.clink();
-  say(4, 'Pull the lever', 'The press copies every notch position onto the blank. Tap the press.');
+  say('Pull the lever', 'The press copies every notch position onto the blank. Tap the press.');
   await ask([m.group]);
   await tween(0.3, (k) => m.set(k), (t) => t * t);
   sfx.clunk(); sfx.tap(); rig.shake = 0.02;
@@ -664,7 +741,7 @@ async function duplicate(original, blank) {
   game.step = 'load';
   d.carriage.position.set(0, 0, 0); d.left.set(0); d.right.set(0);
   goTo(machineView('duplicator', 0.12, 0.62), 0.8);
-  say(3, 'Load the duplicator', 'Tap the left clamp for the original, then the right clamp for the blank.');
+  say('Load the duplicator', 'Tap the left clamp for the original, then the right clamp for the blank.');
   const load = (key, side) => flyTo(key, side.group, { p: seat.clone(), r: d.pose, s: K, arc: 0.05, seconds: 0.55 });
   const sides = [[d.left, original], [d.right, blank]];
   for (const [side, key] of sides) {
@@ -678,7 +755,7 @@ async function duplicate(original, blank) {
   pointAt(null);
   game.step = 'dup';
   goTo({ ...machineView('duplicator', 0.06, 1.0, near('duplicator', [-2, 86, -2], [168, 10, 56]), 24), light: 0.25 }, 0.7);
-  teach(5, 'Cut the copy', 'Switch on, then hold and drag right, slowly. The pin on the left rides the original while the wheel cuts your blank.', 'Switch on, then drag right, slowly.');
+  teach('Cut the copy', 'Switch on, then hold and drag right, slowly. The pin on the left rides the original while the wheel cuts your blank.', 'Switch on, then drag right, slowly.');
   await hands(() => new Duplicating({ rig }, d, original, blank, dust('duplicator', 30)), (done, c, redraw) => [
     { label: c.on ? 'Switch off' : 'Switch on', kind: c.on ? 'secondary' : 'primary', onClick: () => { c.setPower(!c.on); redraw(); } },
     { label: 'Take the keys out', kind: c.on ? 'primary' : 'secondary', onClick: () => {
@@ -691,62 +768,6 @@ async function duplicate(original, blank) {
   toHolder(original, 0.7);
   toTray(blank, 0.7);
   await goTo('bench', 0.7);
-}
-
-// 11. Hand over, hear the verdict, get paid
-async function deliver(order, original, copies) {
-  game.step = 'deliver';
-  game.ticking = false;
-  const seconds = game.clock, full = copies.length === order.copies;
-  say(7, full ? 'Hand it over' : 'Sorry, not today', full ? 'Moment of truth…' : 'You give the key back.');
-  hold.position.set(0, 0, -0.25);
-  const all = [original, ...copies.map((c) => c.key)];
-  all.forEach((k, i) => holdUp(k, { x: (i - (all.length - 1) / 2) * 0.03, y: -0.05, upright: true, seconds: 0.7 }));
-  customer.setMood('neutral');
-  await goTo('counter', 0.9);
-  await reach(1, 0.4);
-  const hand = customer.giveHand;
-  await Promise.all(all.map((k, i) => flyTo(k, hand, { p: V(0.03 - i * 0.022, 0.026 + i * 0.004, 0.012), r: E(-1.35, 0, 0.9 - i * 0.35), s: KEY, seconds: 0.45 })));
-  sfx.clink();
-  let pay;
-  if (full) {
-    ui.say('Let’s see…');
-    await wait(0.8);
-    pay = eco.settle(order, copies.map((c) => c.input), seconds);
-  } else pay = { total: 0, rep: -1, mood: 'sad', line: 'Oh. I’ll ask somewhere else, then.', grade: 'none' };
-  game.pay = pay;
-  customer.setMood(pay.mood);
-  ui.say(pay.line);
-  pay.total > 0 ? sfx.cash() : sfx.wrong();
-
-  const level = eco.levelOf(state.rep), money = state.money;
-  state.money += pay.total; state.earned += pay.total;
-  state.rep = Math.max(0, state.rep + pay.rep);
-  if (full) { state.done++; if (pay.grade === 'perfect') state.perfect++; }
-  state.lastOrder = order.kind; state.lastFamily = order.family;
-  persist();
-  await tween(0.6, (k) => ui.setMoney(money + pay.total * k), easeOut);
-  await wait(0.9);
-  ui.say('');
-  ui.slip(null);
-  applyState();
-  const now = eco.levelOf(state.rep);
-  let news = '';
-  if (now > level) { sfx.level(); news = `Your shop reached level ${now + 1}. New kinds of orders, and the catalog may have new key blanks.`; } else {
-    const afford = eco.CATALOG.filter((i) => !eco.owns(state, i.id) && i.price <= state.money).pop();
-    if (afford && !eco.owns(state, afford.id) && afford.price > money) news = `You can afford the ${afford.name.toLowerCase()} now.`;
-  }
-  if (full) {
-    const c = copies[pay.worst];
-    game.score = c.score;
-    allowShopping(true);
-    await ui.result({ target: original.profile, copy: c.key.profile, score: c.score, pay, order, news, onCatalog: () => openCatalog() });
-  }
-  await reach(0, 0.3);
-  const gone = customer;
-  await walk(0, -2.2);
-  all.forEach((k) => k.dispose());
-  gone.dispose();
 }
 
 // Development only: straight to a hands-on step, with the first `done` notches already cut.
@@ -775,14 +796,16 @@ async function jump({ type: id = 'larch', stage = 'file', tool, done = 1, marks 
 
 // ---------- loop ----------
 function resize() {
-  renderer.setPixelRatio(pixelRatio);
+  // A whole number of screen pixels per picture pixel, so every square is the same size
+  const dpr = window.devicePixelRatio || 1, high = innerHeight * dpr, n = Math.max(1, Math.round(high / (linesFor(state.settings.quality, sharp) * strain)));
+  renderer.setPixelRatio(dpr / n);
   renderer.setSize(innerWidth, innerHeight, false);
   camera.aspect = innerWidth / innerHeight;
   rig.resize();
 }
 addEventListener('resize', resize);
 
-const headPos = V(0, 0, 0);
+const mood = { siren: 0 };
 let prev = performance.now(), slow = 0, frames = 0;
 function frame(now) {
   requestAnimationFrame(frame);
@@ -793,7 +816,7 @@ function frame(now) {
   // If this laptop is struggling, trade sharpness for smoothness.
   if (raw < 0.5) { slow += raw; frames++; }
   if (frames >= 90) {
-    if (slow / frames > 1 / 42 && pixelRatio > 0.8) { pixelRatio = Math.max(0.75, pixelRatio * 0.8); resize(); }
+    if (slow / frames > 1 / 42 && strain > 0.6) { strain -= 0.15; resize(); }
     slow = frames = 0;
   }
 
@@ -801,7 +824,7 @@ function frame(now) {
   game.active?.update(dt);
   game.active?.tick?.();
   if (game.ticking && !overlayOpen() && !document.hidden) { game.clock += Math.min(raw, 1); if (game.order.rush) ui.clock(game.order, game.clock); }
-  customer?.update(dt, ui.talking);
+  room.update(dt, mood);
   shavings.update(dt);
   for (const s of Object.values(sparks)) s.update(dt);
   rig.update(dt);
@@ -812,10 +835,6 @@ function frame(now) {
     arrow.rotation.y = now / 700;
     arrow.scale.setScalar(arrowAt.size);
   }
-  if (!$('bubble').hidden) {
-    customer.head.getWorldPosition(headPos).add(V(0, 0.19, 0)).project(camera);
-    ui.placeBubble((headPos.x + 1) * innerWidth / 2, (1 - headPos.y) * innerHeight / 2);
-  }
   renderer.render(scene, camera);
   const f = game.active, close = f instanceof Filing && rig.now.lift > 0.69, lens = close && !state.settings.noLens;
   if ($('lens').hidden === close) $('lens').hidden = !close;
@@ -824,29 +843,28 @@ function frame(now) {
 }
 const lensAt = V(0, 0, 0);
 
-ui.onSpeak = () => sfx.blip(1.25);
 setMuted(state.settings.muted);
 applyState();
 applySettings();
 for (const l of scene.children) if (l.isLight) inLens(l);
 inLens(shavings.mesh);
 resize();
+room.crt.show([['1 UNREAD', 14, 34, 30], ['-', 14, 44, 196, '#2b9a48'], ['SPARE KEY', 14, 74, 24]]);
 goTo('title', 0);
 requestAnimationFrame(frame);
 if (DEV) {
   Object.assign(window, {
-    game, gameView: { renderer, camera, rig, scene, gear, booth, goTo, STATIONS, work, machineView },
+    game, gameView: { renderer, camera, rig, scene, gear, goTo, STATIONS, work, machineView, room },
     dev: { jump, get state() { return state; }, grant(s = {}) { Object.assign(state, s); for (const f of state.families) state.stock[f] ??= 24; applyState(); persist(); } },
   });
 }
 $('start').disabled = false;
-if (state.done) { $('title-sub').textContent = `${state.done} orders done, $${state.money} in the till.`; }
-$('start').textContent = state.done ? 'Back to work' : 'Open the booth';
+if (state.done) { $('title-sub').textContent = `${state.done} jobs done. $${state.money} in the tin.`; }
+$('start').textContent = state.done ? 'Back to work' : 'Sit down';
 $('start').onclick = async () => {
   initAudio();
-  sfx.bell();
+  sfx.click();
   $('title').hidden = true;
   ui.setMoney(state.money);
-  await goTo('counter', 1.4);
   for (;;) await playOrder();
 };

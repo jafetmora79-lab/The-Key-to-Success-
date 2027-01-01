@@ -1,13 +1,14 @@
 // Helpers for building models in code: materials, merging, chamfered extrusions, textures.
 import * as THREE from '../vendor/three.module.js';
+import { weather } from './pixel.js';
 
 const mats = new Map();
 export function mat(color, opts = {}) {
   const key = color + JSON.stringify(opts);
   if (!mats.has(key)) {
-    const { cast, ...rest } = opts;
+    const { cast, wear = {}, ...rest } = opts;
     const m = new THREE.MeshStandardMaterial({ color, roughness: 0.8, metalness: 0, flatShading: true, ...rest });
-    if (cast) { m.bumpMap = castBump(); m.bumpScale = cast; }
+    weather(m, cast ? { cell: 0.0018, grain: 0.8, ...wear } : wear);
     mats.set(key, m);
   }
   return mats.get(key);
@@ -24,10 +25,11 @@ export function brushed(m, fine = 2.2, strength = 1, chain) {
       float gNoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(gHash(i), gHash(i + vec2(1, 0)), f.x), mix(gHash(i + vec2(0, 1)), gHash(i + vec2(1, 1)), f.x), f.y); }
       ${s.fragmentShader}`
       .replace('#include <map_fragment>', `#include <map_fragment>
-        vec2 gp = vec2(vGrain.x * ${(fine * 0.05).toFixed(4)}, (vGrain.y + vGrain.z * 0.83) * ${fine.toFixed(3)});
+        vec3 vG = floor(vGrain * 9.0) / 9.0;
+        vec2 gp = vec2(vG.x * ${(fine * 0.05).toFixed(4)}, (vG.y + vG.z * 0.83) * ${fine.toFixed(3)});
         float grain = (gNoise(gp) * 0.5 + gNoise(gp * vec2(1.7, 3.1)) * 0.5 - 0.5) * ${strength.toFixed(2)};
-        grain *= 1.0 - smoothstep(0.35, 1.1, fwidth(gp.y)); // no shimmer from afar
-        float smudge = gNoise(vGrain.xy * ${(fine * 0.07).toFixed(4)} + 9.0) - 0.5;
+        grain *= 1.0 - smoothstep(0.35, 1.1, length(fwidth(vGrain)) * 6.0); // no shimmer from afar
+        float smudge = gNoise(vG.xy * ${(fine * 0.07).toFixed(4)} + 9.0) - 0.5;
         diffuseColor.rgb *= 1.0 + grain * 0.085 + smudge * 0.03;`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = clamp(roughnessFactor + grain * 0.13 + smudge * 0.12, 0.08, 1.0);')
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize(normal + vec3(0.0, grain * 0.07, 0.0));');
@@ -35,9 +37,11 @@ export function brushed(m, fine = 2.2, strength = 1, chain) {
   m.customProgramCacheKey = () => `brushed${fine}/${strength}/${!!chain}`;
   return m;
 }
-const steelOnce = (m) => (m.userData.brushed ? m : ((m.userData.brushed = true), brushed(m, 2.2, 0.8)));
-export const metal = (color, roughness = 0.38) => steelOnce(mat(color, { metalness: 0.82, roughness }));
-export const smoothMetal = (color, roughness = 0.3) => steelOnce(mat(color, { metalness: 0.82, roughness, flatShading: false }));
+const STEEL = { cell: 0.0014, grain: 0.55, rust: 0.28 };
+export const metal = (color, roughness = 0.38, wear) => mat(color, { metalness: 0.78, roughness, wear: { ...STEEL, ...wear } });
+export const smoothMetal = (color, roughness = 0.3, wear) => mat(color, { metalness: 0.78, roughness, flatShading: false, wear: { ...STEEL, rust: 0.18, ...wear } });
+// Painted sheet or cast iron, knocked about: chips show what is underneath
+export const painted = (color, under = 0x6d7278, { chip = 0.55, rust = 0.25, cell = 0.0018, ...rest } = {}) => mat(color, { metalness: 0.25, roughness: 0.62, wear: { cell, grain: 0.7, chip, under, rust }, ...rest });
 
 // Soft dark pools where things stand on a surface: cheap ambient occlusion, all in one draw call per batch.
 // spots: [x, y, z, width, depth, strength?]. wall: lay them upright instead of flat.
@@ -52,7 +56,7 @@ export function contactShadows(parent, spots, { wall = false, opacity = wall ? 0
   });
   const geo = new THREE.PlaneGeometry(1, 1);
   if (!wall) geo.rotateX(-Math.PI / 2);
-  const mesh = instanced(parent, geo, new THREE.MeshBasicMaterial({ map: blob, color: 0x2a1509, transparent: true, opacity, depthWrite: false, toneMapped: false }),
+  const mesh = instanced(parent, geo, new THREE.MeshBasicMaterial({ map: blob, color: 0x050507, transparent: true, opacity, depthWrite: false, toneMapped: false }),
     spots.map(([x, y, z, w, d]) => ({ p: [x, y, z], s: wall ? [w, d, 1] : [w, 1, d] })), false);
   mesh.renderOrder = -1;
   return mesh;
@@ -179,26 +183,13 @@ export function canvasTexture(w, h, draw, { repeat, srgb = true } = {}) {
   draw(c.getContext('2d'), w, h);
   const t = new THREE.CanvasTexture(c);
   if (srgb) t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = 8;
+  t.magFilter = THREE.NearestFilter;
   if (repeat) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(...repeat); }
   return t;
 }
 
-// Fine lumpy texture of sand-cast iron. UVs on extrusions are in modelling units (mm).
-let cast;
-function castBump() {
-  return (cast ??= canvasTexture(128, 128, (g) => {
-    g.fillStyle = '#808080'; g.fillRect(0, 0, 128, 128);
-    for (let i = 0; i < 2600; i++) {
-      const v = Math.floor(70 + Math.random() * 120);
-      g.fillStyle = `rgba(${v},${v},${v},.5)`;
-      g.beginPath(); g.arc(Math.random() * 128, Math.random() * 128, 0.8 + Math.random() * 1.6, 0, 7); g.fill();
-    }
-  }, { repeat: [0.05, 0.05], srgb: false }));
-}
-
 export function sign(parent, w, h, lines, { bg = '#fff6df', fg = '#a3282c', border, px } = {}, x = 0, y = 0, z = 0) {
-  const pw = px || (w / h > 5 ? 1024 : 512), ph = Math.round((pw * h) / w);
+  const pw = px || (w / h > 5 ? 256 : 128), ph = Math.round((pw * h) / w);
   const map = canvasTexture(pw, ph, (g) => {
     g.fillStyle = bg; g.fillRect(0, 0, pw, ph);
     if (border) { g.strokeStyle = border; const b = ph * 0.09; g.lineWidth = b; g.strokeRect(b / 2, b / 2, pw - b, ph - b); }
@@ -207,7 +198,7 @@ export function sign(parent, w, h, lines, { bg = '#fff6df', fg = '#a3282c', bord
     let yy = (ph - total * ph) / 2;
     for (const [text, size, color] of lines) {
       g.fillStyle = color || fg;
-      g.font = `900 ${size * ph * 0.82}px "Trebuchet MS", "Arial Black", system-ui, sans-serif`;
+      g.font = `${size * ph * 0.95}px "Silkscreen", "Courier New", monospace`;
       g.fillText(text, pw / 2, yy + (size * ph) / 2, pw * 0.88);
       yy += size * ph;
     }
@@ -215,15 +206,6 @@ export function sign(parent, w, h, lines, { bg = '#fff6df', fg = '#a3282c', bord
   const m = add(parent, new THREE.PlaneGeometry(w, h), new THREE.MeshStandardMaterial({ map, roughness: 0.9 }), x, y, z, false);
   m.receiveShadow = true;
   return m;
-}
-
-export function pegboard(parent, w, h, color, x, y, z) {
-  const map = canvasTexture(64, 64, (g) => {
-    g.fillStyle = color; g.fillRect(0, 0, 64, 64);
-    g.fillStyle = 'rgba(60,35,15,.5)';
-    g.beginPath(); g.arc(32, 32, 8, 0, 7); g.fill();
-  }, { repeat: [Math.round(w / 0.025), Math.round(h / 0.025)] });
-  return add(parent, new THREE.PlaneGeometry(w, h), new THREE.MeshStandardMaterial({ map, roughness: 0.95 }), x, y, z);
 }
 
 // Measured size of an object in world units

@@ -3,14 +3,15 @@ import * as THREE from '../vendor/three.module.js';
 import { seeThrough } from './see.js';
 import { box, rod, slab, add, mat, metal, smoothMetal, canvasTexture, bake, mergeGeometries } from './build.js';
 
-const WOODS = [0xc98243, 0xd9a566, 0xb96f35, 0xcf8f4c, 0x8a4f2b];
+const WOODS = [0x8a4d22, 0x9a6230, 0x743c1a, 0x8c5628, 0x532c17];
 
 // v runs along the piece: a little darker at both ends, where hands and dirt collect
-const grainTex = (base) => canvasTexture(128, 512, (g) => {
+const grainTex = (base) => canvasTexture(24, 96, (g) => {
+  g.scale(24 / 128, 96 / 512);
   g.fillStyle = '#' + new THREE.Color(base).getHexString(); g.fillRect(0, 0, 128, 512);
   for (let i = 0; i < 70; i++) {
-    g.strokeStyle = i % 3 ? 'rgba(80,40,10,.13)' : 'rgba(255,225,170,.15)';
-    g.lineWidth = 0.6 + Math.random() * 2;
+    g.strokeStyle = i % 3 ? 'rgba(40,18,6,.3)' : 'rgba(235,170,100,.25)';
+    g.lineWidth = 5;
     const x = Math.random() * 128;
     g.beginPath(); g.moveTo(x, 0); g.bezierCurveTo(x + 7, 160, x - 7, 340, x + 4, 512); g.stroke();
   }
@@ -20,7 +21,7 @@ const grainTex = (base) => canvasTexture(128, 512, (g) => {
     g.fillStyle = d; g.fillRect(0, Math.min(y0, y1), 128, Math.abs(y1 - y0));
   }
   for (let i = 0; i < 9; i++) { // dents and scratches
-    g.strokeStyle = i % 2 ? 'rgba(50,24,8,.45)' : 'rgba(255,235,200,.4)'; g.lineWidth = 1;
+    g.strokeStyle = i % 2 ? 'rgba(50,24,8,.45)' : 'rgba(255,235,200,.4)'; g.lineWidth = 5;
     const x = Math.random() * 128, y = Math.random() * 512;
     g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.random() * 16 - 8, y + Math.random() * 26); g.stroke();
   }
@@ -31,7 +32,8 @@ export const wood = (i) => (woodMats[i % 5] ??= new THREE.MeshStandardMaterial({
 // Double-cut teeth: a deep set of diagonals crossed by a shallow one, scaled by how coarse the file is
 const teethCache = {};
 const teethMat = (coarse, tint) => (teethCache[coarse + '-' + tint] ??= new THREE.MeshStandardMaterial({
-  map: canvasTexture(128, 128, (g) => {
+  map: canvasTexture(32, 32, (g) => {
+    g.scale(0.25, 0.25);
     g.fillStyle = '#' + new THREE.Color(tint).getHexString(); g.fillRect(0, 0, 128, 128);
     for (const [dir, a] of [[1, 0.42], [-1, 0.2]]) for (let i = -128; i < 256; i += 16) {
       g.lineWidth = 5; g.strokeStyle = `rgba(16,18,24,${a})`;

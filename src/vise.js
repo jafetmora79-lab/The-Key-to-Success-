@@ -1,7 +1,7 @@
 // The compact bench vise, in millimetres. Jaws close along z; the screw and T-handle face you.
 // Origin: bench top, under the blank's shoulder line, in the plane of the blade.
 import * as THREE from '../vendor/three.module.js';
-import { slab, slotPath, box, cyl, rod, add, mat, smoothMetal, metal, bake, unseen } from './build.js';
+import { slab, slotPath, box, cyl, rod, add, mat, smoothMetal, metal, painted, bake, unseen } from './build.js';
 import { BLADE } from './profile.js';
 import { KEY, MM } from './dims.js';
 
@@ -31,7 +31,7 @@ function thread(r, depth, pitch, length) {
 
 export function makeVise({ precision = false } = {}) {
   const g = new THREE.Group();
-  const iron = mat(precision ? 0x37505f : 0x383d47, { metalness: 0.3, roughness: precision ? 0.5 : 0.62, flatShading: false, cast: precision ? 0.5 : 1.1 });
+  const iron = precision ? painted(0x2f4038, 0x8a9094, { chip: 0.35, rust: 0.1, flatShading: false }) : painted(0x343a42, 0x54201a, { chip: 0.66, rust: 0.3, flatShading: false });
   const steel = metal(0xb4b9bd, 0.34), bright = smoothMetal(0xd0d4d7, 0.22), dark = smoothMetal(0x55595d, 0.42);
   const cx = JAW.left + JAW.width / 2, W = JAW.width;
 

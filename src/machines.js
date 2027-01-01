@@ -1,12 +1,12 @@
 // Purchased equipment, in millimetres. Each maker returns { group, ...moving parts }.
 // group origin is on the bench top; x is left-right, +z towards you.
 import * as THREE from '../vendor/three.module.js';
-import { slab, box, cyl, rod, add, mat, metal, smoothMetal, bake, unseen, sign } from './build.js';
+import { slab, box, cyl, rod, add, mat, metal, smoothMetal, painted, bake, unseen, sign } from './build.js';
 import { KEY, MM } from './dims.js';
 import { seeThrough } from './see.js';
 
 const bright = () => smoothMetal(0xd0d4d7, 0.22), steel = () => metal(0xaeb4b8, 0.36), black = () => mat(0x24262a, { roughness: 0.5 });
-const paint = (c) => mat(c, { metalness: 0.2, roughness: 0.5, flatShading: false, cast: 0.6 });
+const paint = (c) => painted(c, 0x7b8084, { chip: 0.5, rust: 0.28, flatShading: false });
 const glass = (o = 0.22) => new THREE.MeshStandardMaterial({ color: 0xd8eef0, transparent: true, opacity: o, roughness: 0.05, depthWrite: false });
 const live = (parent, x = 0, y = 0, z = 0) => { const g = new THREE.Group(); g.position.set(x, y, z); g.userData.live = true; parent.add(g); return g; };
 const pipe = (g, a, b, r, m) => { const A = new THREE.Vector3(...a), B = new THREE.Vector3(...b); const c = cyl(g, r, r, A.distanceTo(B), 10, m, ...A.clone().add(B).multiplyScalar(0.5)); c.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), B.sub(A).normalize()); return c; };
@@ -52,7 +52,7 @@ function caliper() {
 // Marking jig: a short rail with a brass feeler block
 function jig() {
   const g = new THREE.Group();
-  box(g, 90, 8, 22, paint(0x37505f), 0, 4, 0); box(g, 86, 3, 5, steel(), 0, 9.5, 0);
+  box(g, 90, 8, 22, paint(0x3a444e), 0, 4, 0); box(g, 86, 3, 5, steel(), 0, 9.5, 0);
   box(g, 18, 10, 26, smoothMetal(0xd9b366, 0.3), -12, 13, 0); rod(g, 1.2, 0.4, 16, 8, bright(), -12, 14, -20);
   cyl(g, 4, 4, 8, 12, black(), -12, 21, 4);
   for (const x of [-38, 38]) cyl(g, 3, 3, 2, 6, steel(), x, 9, 7);
@@ -61,7 +61,7 @@ function jig() {
 
 // Bench polisher: motor in the middle, big cloth buff on the right, guarded spindle on the left
 function polisher() {
-  const g = new THREE.Group(), body = paint(0x2f6f68);
+  const g = new THREE.Group(), body = paint(0x4a5a48);
   slab(g, roundRect(150, 120, 20), 14, body, { plane: 'xz', bevel: 2, at: [0, 7, 0] });
   slab(g, [[-32, 14], [32, 14], [22, 62], [-22, 62]], 60, body, { bevel: 3 });
   rod(g, 40, 40, 96, 28, body, 0, 92, 0, 'x');
@@ -83,7 +83,7 @@ function polisher() {
 
 // Enclosed deburring wheel: boxy cabinet, clear hood, wire wheel, chute
 function deburr() {
-  const g = new THREE.Group(), body = paint(0x8a5a2c), cream = mat(0xe0d4ba, { roughness: 0.6 });
+  const g = new THREE.Group(), body = paint(0x6a5a30), cream = mat(0xe0d4ba, { roughness: 0.6 });
   slab(g, [[-70, 0], [62, 0], [62, 46], [30, 70], [30, 82], [-70, 120]], 128, body, { plane: 'zy', bevel: 3 });
   slab(g, [[-42, 52], [42, 52], [42, 58], [-42, 58]], 46, steel(), { bevel: 0.6, at: [0, -8, 52] });
   const wheel = live(g, 0, 92, 16);

@@ -1,4 +1,4 @@
-// DOM overlay: task card, buttons, speech bubble, result ticket.
+// DOM overlay: task card, buttons, result ticket.
 import { CATALOG, TIERS, PACK, LEVELS, levelOf } from './economy.js';
 import { KEY_TYPES, FINISHES } from './keytypes.js';
 import { headOutline } from './keys.js';
@@ -6,7 +6,7 @@ const $ = (id) => document.getElementById(id);
 
 export const ui = {
   money: 0,
-  task(step, title, text) {
+  task(title, text) {
     $('hud').hidden = false;
     $('task-title').textContent = title;
     $('task-text').textContent = text;
@@ -35,7 +35,7 @@ export const ui = {
     $('slip').hidden = !order;
     if (!order) return;
     $('slip').classList.toggle('rush', !!order.rush);
-    $('slip-no').textContent = `Order ${String(order.no || 1).padStart(2, '0')}`;
+    $('slip-no').textContent = `JOB ${String(order.no || 1).padStart(3, '0')}`;
     const type = KEY_TYPES.find((t) => t.id === order.family);
     $('slip-pic').innerHTML = type ? keyIcon(type, `#${FINISHES[type.finish].color.toString(16)}`) : '';
     $('slip-name').textContent = order.name;
@@ -63,41 +63,6 @@ export const ui = {
     }));
   },
   readout(text) { $('readout').hidden = !text; if (text && $('readout').textContent !== text) $('readout').textContent = text; },
-
-  say(text) {
-    const b = $('bubble');
-    b.hidden = !text;
-    clearInterval(this.typing);
-    this.talking = false;
-    if (!text) return;
-    const span = b.firstElementChild;
-    // Lay the whole line out at once so the bubble does not resize while it types.
-    span.textContent = text;
-    const w = b.offsetWidth;
-    b.style.minWidth = `${w}px`;
-    b.style.minHeight = '';
-    b.style.minHeight = `${b.offsetHeight}px`;
-    let n = 0;
-    this.talking = true;
-    this.typing = setInterval(() => {
-      n += 2;
-      span.textContent = text.slice(0, n);
-      if (n % 6 === 0) this.onSpeak?.();
-      if (n >= text.length) { clearInterval(this.typing); this.talking = false; }
-    }, 40);
-    b.style.minWidth = '0px';
-    b.style.width = `${w}px`;
-    setTimeout(() => (b.style.width = 'auto'), 0);
-    b.style.minWidth = `${w}px`;
-  },
-  placeBubble(x, y) {
-    const b = $('bubble');
-    if (b.hidden) return;
-    const w = b.offsetWidth, h = b.offsetHeight;
-    const left = Math.max(10, Math.min(innerWidth - w - 10, x - 30));
-    const top = Math.max(10, y - h - 20);
-    b.style.transform = `translate(${left}px, ${top}px)`;
-  },
 
   result({ target, copy, score, pay, order, news, onCatalog }) {
     $('r-title').textContent = pay.title;
@@ -180,9 +145,9 @@ function plot(target, copy) {
     return pts.join(' ');
   };
   const c = line(copy);
-  return `<polygon points="${sx(0)},140 ${c} ${sx(copy.x1)},140" fill="#22665b" opacity=".25"/>
-    <polyline points="${c}" fill="none" stroke="#22665b" stroke-width="3.5" stroke-linejoin="round"/>
-    <polyline points="${line(target)}" fill="none" stroke="#a3282c" stroke-width="3.5" stroke-linejoin="round" stroke-dasharray="7 4"/>`;
+  return `<polygon points="${sx(0)},140 ${c} ${sx(copy.x1)},140" fill="#4f6b4a" opacity=".45"/>
+    <polyline points="${c}" fill="none" stroke="#8fd07a" stroke-width="3" shape-rendering="crispEdges"/>
+    <polyline points="${line(target)}" fill="none" stroke="#e0a51c" stroke-width="3" shape-rendering="crispEdges" stroke-dasharray="7 4"/>`;
 }
 
 function advice({ match, notches }) {
