@@ -4,9 +4,9 @@ import assert from 'node:assert/strict';
 import * as THREE from '../vendor/three.module.js';
 import { KEY_TYPES } from '../src/keytypes.js';
 import { Key, headOutline, holeOutline, wallGeometry } from '../src/keys.js';
-import { HeightProfile, BLADE } from '../src/profile.js';
-import { makeVise, JAW } from '../src/vise.js';
-import { makeFile } from '../src/tools.js';
+import { HeightProfile, BLADE, TOOLS, toolShape } from '../src/profile.js';
+import { makeVise, JAW, ORIGINAL, SKEW } from '../src/vise.js';
+import { makeFile, fileSection } from '../src/tools.js';
 import { KEY, TARGET_MM as T } from '../src/dims.js';
 import { fitDistance } from '../src/rig.js';
 
@@ -92,5 +92,33 @@ test('camera framing fits the whole box at any aspect', () => {
       const p = new THREE.Vector3(i & 1 ? max.x : min.x, i & 2 ? max.y : min.y, i & 4 ? max.z : min.z).project(cam);
       assert.ok(Math.abs(p.x) < 1.001 && Math.abs(p.y) < 1.001 && p.z < 1);
     }
+  }
+});
+
+test('each file, rocked as it is in play, sweeps the notch the simulation cuts', () => {
+  for (const kind of ['worn', 'tri', 'needle', 'flat', 'half', 'premium', 'coarse']) {
+    const { pts, rock = 0, shift = 0 } = fileSection(kind), tool = TOOLS[kind];
+    // Lowest point of the metal at sideways distance d (mm), over the whole rocking motion
+    const reach = (d) => {
+      let low = Infinity;
+      for (let k = -10; k <= 10; k++) {
+        const a = (k / 10) * rock, off = (-k / 10) * shift;
+        const p = pts.map(([x, y]) => [x * Math.cos(a) - y * Math.sin(a) + off, x * Math.sin(a) + y * Math.cos(a)]);
+        p.forEach(([x0, y0], i) => { const [x1, y1] = p[(i + 1) % p.length]; if ((x0 <= d) !== (x1 <= d)) low = Math.min(low, y0 + ((d - x0) / (x1 - x0)) * (y1 - y0)); });
+      }
+      return low;
+    };
+    for (let d = 0; d < tool.reach * 3 - 0.35; d += 0.15) {
+      const sim = toolShape(tool, d / 3) * 3;
+      assert.ok(Math.abs(reach(d) - sim) < 0.34, `${kind} at ${d.toFixed(2)} mm: metal ${reach(d).toFixed(2)}, simulated ${sim.toFixed(2)}`);
+    }
+  }
+});
+
+test('precision view: shoulders line up, and files pass under the original', () => {
+  assert.ok(Math.abs(ORIGINAL.x + ORIGINAL.z * SKEW) < 1e-9);
+  for (const kind of ['worn', 'tri', 'needle', 'flat', 'half', 'premium', 'coarse']) {
+    const top = Math.max(...fileSection(kind).pts.map((p) => p[1])) / 3;
+    assert.ok(BLADE.height + top < ORIGINAL.y, `${kind} clears the original`);
   }
 });
