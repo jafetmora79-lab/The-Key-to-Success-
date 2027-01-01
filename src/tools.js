@@ -3,7 +3,7 @@ import * as THREE from '../vendor/three.module.js';
 import { seeThrough } from './see.js';
 import { box, rod, slab, add, mat, metal, smoothMetal, canvasTexture, bake, mergeGeometries } from './build.js';
 
-const WOODS = [0xb9824c, 0xd8b27a, 0xa56c3b, 0xc79456, 0x7d4a2b];
+const WOODS = [0xc98243, 0xd9a566, 0xb96f35, 0xcf8f4c, 0x8a4f2b];
 
 // v runs along the piece: a little darker at both ends, where hands and dirt collect
 const grainTex = (base) => canvasTexture(128, 512, (g) => {
@@ -26,7 +26,7 @@ const grainTex = (base) => canvasTexture(128, 512, (g) => {
   }
 });
 const woodMats = [];
-export const wood = (i) => (woodMats[i % 5] ??= new THREE.MeshStandardMaterial({ map: grainTex(WOODS[i % 5]), roughness: 0.46 }));
+export const wood = (i) => (woodMats[i % 5] ??= new THREE.MeshStandardMaterial({ map: grainTex(WOODS[i % 5]), roughness: 0.46, flatShading: true }));
 
 // Double-cut teeth: a deep set of diagonals crossed by a shallow one, scaled by how coarse the file is
 const teethCache = {};
@@ -50,7 +50,7 @@ export function handle(parent, woodIndex, { length = 92, r = 9, z = 0, y = 0, co
   const L = length - 11;
   const pts = [[neck, 0], [neck * 1.25, L * 0.03], [neck * 1.3, L * 0.07], [neck * 1.12, L * 0.1], [neck * 1.2, L * 0.16], [r * 0.82, L * 0.3], [r * 0.93, L * 0.44], [r * 0.9, L * 0.55], [r, L * 0.74], [r * 0.97, L * 0.85], [r * 0.78, L * 0.94], [r * 0.42, L * 0.985], [0.01, L]]
     .map(([a, b]) => new THREE.Vector2(a, b));
-  add(parent, new THREE.LatheGeometry(pts, 20), wood(woodIndex), 0, y, z + 11).rotation.x = Math.PI / 2;
+  add(parent, new THREE.LatheGeometry(pts, 8), wood(woodIndex), 0, y, z + 11).rotation.x = Math.PI / 2;
   return length;
 }
 
@@ -131,7 +131,7 @@ export function makeHammer() {
   const pein = add(g, new THREE.CylinderGeometry(1.2, 6, 14, 4), steel, 0, 0, 31);
   pein.rotation.set(Math.PI / 2, Math.PI / 4, 0); pein.scale.set(1, 1, 0.4);
   const pts = [[0.01, -7], [2.8, -6.6], [3, 0], [3.2, 12], [3, 45], [4.4, 100], [6.2, 140], [6.4, 158], [5.2, 168], [0.01, 170]].map(([r, y]) => new THREE.Vector2(r, y));
-  const h = add(g, new THREE.LatheGeometry(pts, 14), wood(1), 0, 0, 18);
+  const h = add(g, new THREE.LatheGeometry(pts, 8), wood(1), 0, 0, 18);
   h.rotation.z = -Math.PI / 2;
   return seeThrough(bake(g));
 }
@@ -150,7 +150,7 @@ export function makeBrush() {
   box(g, 9.5, 2.2, 40, smoothMetal(0xd9b366, 0.32), 0, 15.5, 0);
   slab(g, [[-5, -21], [5, -21], [5.5, -12], [5, 21], [-5, 21], [-5.5, -12]], 6, wood(2), { plane: 'xz', bevel: 1, at: [0, 19.4, 0] });
   const pts = [[3.4, 0], [4.2, 10], [3.4, 26], [5.6, 66], [5.2, 84], [2.4, 92], [0.01, 93]].map(([r, y]) => new THREE.Vector2(r, y));
-  const h = add(g, new THREE.LatheGeometry(pts, 14), wood(2), 0, 19.4, 19);
+  const h = add(g, new THREE.LatheGeometry(pts, 8), wood(2), 0, 19.4, 19);
   h.rotation.x = Math.PI / 2 - 0.16;
   return seeThrough(bake(g));
 }

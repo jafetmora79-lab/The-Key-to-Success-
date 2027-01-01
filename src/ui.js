@@ -1,15 +1,13 @@
 // DOM overlay: task card, buttons, speech bubble, result ticket.
 import { CATALOG, TIERS, PACK, LEVELS, levelOf } from './economy.js';
-import { KEY_TYPES } from './keytypes.js';
+import { KEY_TYPES, FINISHES } from './keytypes.js';
 import { headOutline } from './keys.js';
 const $ = (id) => document.getElementById(id);
-const STEPS = 7;
 
 export const ui = {
   money: 0,
   task(step, title, text) {
     $('hud').hidden = false;
-    $('steps').innerHTML = Array.from({ length: STEPS }, (_, i) => `<li class="${i + 1 < step ? 'done' : i + 1 === step ? 'now' : ''}"></li>`).join('');
     $('task-title').textContent = title;
     $('task-text').textContent = text;
   },
@@ -37,6 +35,9 @@ export const ui = {
     $('slip').hidden = !order;
     if (!order) return;
     $('slip').classList.toggle('rush', !!order.rush);
+    $('slip-no').textContent = `Order ${String(order.no || 1).padStart(2, '0')}`;
+    const type = KEY_TYPES.find((t) => t.id === order.family);
+    $('slip-pic').innerHTML = type ? keyIcon(type, `#${FINISHES[type.finish].color.toString(16)}`) : '';
     $('slip-name').textContent = order.name;
     const bits = [];
     if (order.copies > 1) bits.push(`Copy ${Math.min(order.copies, (order.now || 0) + 1)} of ${order.copies}`);
@@ -161,13 +162,14 @@ export const ui = {
 
 // Flat silhouette for the catalog page
 const icons = new Map();
-function keyIcon(type) {
-  if (!icons.has(type.id)) {
+function keyIcon(type, fill = '#8a6a3a') {
+  const id = type.id + fill;
+  if (!icons.has(id)) {
     const pts = headOutline(type).getPoints?.(8) || headOutline(type);
     const head = pts.map((p) => `${(p.x ?? p[0]).toFixed(2)},${(1.5 - (p.y ?? p[1])).toFixed(2)}`).join(' ');
-    icons.set(type.id, `<svg viewBox="-10 -4 21 11" aria-hidden="true"><path fill="#8a6a3a" d="M-1 0H${(type.blade.x1 ?? 10) - 1}l1 1.3v1l-1 .8H-1z"/><polygon fill="#8a6a3a" points="${head}"/></svg>`);
+    icons.set(id, `<svg viewBox="-10 -4 21 11" aria-hidden="true"><path fill="${fill}" d="M-1 0H${(type.blade.x1 ?? 10) - 1}l1 1.3v1l-1 .8H-1z"/><polygon fill="${fill}" points="${head}"/></svg>`);
   }
-  return icons.get(type.id);
+  return icons.get(id);
 }
 
 function plot(target, copy) {

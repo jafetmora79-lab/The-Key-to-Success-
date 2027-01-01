@@ -114,14 +114,14 @@ const STATIONS = {
   counter: view(V(-0.36, 1.05, 1.5), V(0.36, 1.85, 1.5), Math.PI, 0.08, 40, 1.1),
   pad: view(V(-0.14, 0.99, 0.72), V(0.14, 1.0, 0.92), Math.PI, 0.95, 34, 0.5),
   wall: { ...view(V(-1.3, 1.22, -1.75), V(1.3, 2.13, -1.75), 0, 0, 44, 1.5), from: FRONTAL },
-  bench: view(atBench(-0.16, 0, -0.03), atBench(0.27, 0.15, 0.14), -0.3, 0.5, 30, 0.45),
-  vise: view(atBench(-0.06, 0.01, 0), atBench(0.1, 0.12, 0.13), -0.42, 0.36, 26, 0.3, 1.12),
+  bench: view(atBench(-0.25, -0.1, -0.12), atBench(0.25, 0.25, 0.14), -0.12, 0.32, 34, 0.5),
+  vise: view(atBench(-0.06, 0.01, 0), atBench(0.1, 0.12, 0.13), -0.42, 0.3, 28, 0.3, 1.2),
   // Precision: the blade fills two thirds of the width, the original right above it
   work: { ...precise(-2.6, 11.8, -0.6, 8.7, 1), from: TASK },
   mark: { ...precise(-4.5, 15.5, -5.2, 8.6, 1), from: TASK },
   sweep: { ...precise(-6, 19, -6, 9, 1), from: TASK },
   // Workbench: step back from the same place to see the vise and the files around it
-  around: view(atBench(-0.15, 0, -0.03), atBench(0.2, 0.15, 0.13), -0.22, 0.56, 26, 0.35),
+  around: view(atBench(-0.24, -0.08, -0.1), atBench(0.25, 0.23, 0.14), -0.12, 0.38, 32, 0.45),
 };
 function stationOf(b) {
   const pad = 0.025;
@@ -142,6 +142,7 @@ async function goTo(station, seconds = 0.8) {
   const c = V(0, 0, 0).addVectors(s.min, s.max).multiplyScalar(0.5);
   if (!seconds) lightOn(c, s.light, s.from); else setTimeout(() => lightOn(c, s.light, s.from), seconds * 500);
   document.body.classList.toggle('precise', !!s.still);
+  document.body.classList.toggle('wall', s === STATIONS.wall);
   customer && (customer.visible = Math.abs(s.yaw) > 2);
   await rig.go(s, seconds);
 }
@@ -334,7 +335,7 @@ async function playOrder() {
   const brass = /brass/i.test(type.finish);
   const original = new Key(type, target, { original: true, finish: order.worn ? (brass ? 'agedBrass' : 'steel') : type.finish });
   Object.assign(game, { type, target, original, clock: 0, ticking: false });
-  order.now = 0;
+  order.now = 0; order.no = state.done + 1;
   shavings.clear();
   gear.vise.set(0);
   allowShopping(true);
@@ -380,7 +381,7 @@ async function playOrder() {
     await wait(0.05);
     sizeHold(0.09, 0.075);
     holdUp(original);
-    teach(1, 'Look it over', 'Drag to turn the key. Notice the head, the hole and the groove. The yellow slip shows the order.', 'Drag to turn it.');
+    teach(1, 'Look it over', 'Drag to turn the key. Notice the head, the hole and the groove. The order card shows the order.', 'Drag to turn it.');
     await hands(() => new Inspecting(pivot, { yaw: 0, pitch: 0 }), (done) => [{ label: 'Find a blank', onClick: done }]);
   }
 
@@ -627,8 +628,8 @@ async function lookOver(original, blank) {
   game.step = 'check';
   allowShopping(false);
   goTo('bench', 0.5);
-  sizeHold(0.085, 0.085);
-  await Promise.all([holdUp(original, { y: 0.0165, seconds: 0.5 }), holdUp(blank, { y: -0.0165, seconds: 0.5 })]);
+  sizeHold(0.085, 0.098);
+  await Promise.all([holdUp(original, { y: 0.0255, seconds: 0.5 }), holdUp(blank, { y: -0.0055, seconds: 0.5 })]);
   teach(7, 'Check your work', 'The original is on top, with the red dot. Drag to turn them. Happy with the copy?', 'Original on top. Happy with it?');
   return hands(() => new Inspecting(pivot, { yaw: 0, pitch: 0 }), (done) => [
     { label: 'New blank', kind: 'secondary', onClick: () => done('restart') },
@@ -752,7 +753,7 @@ async function deliver(order, original, copies) {
 async function jump({ type: id = 'larch', stage = 'file', tool, done = 1, marks = true } = {}) {
   const type = typeById(id), depths = [1.2, 0.7, 1.45, 0.7, 0.95, 0.7].slice(0, type.cuts.length);
   const target = cutProfile(type, depths), original = new Key(type, target, { original: true }), blank = new Key(type);
-  const order = { name: 'House key', copies: 1, price: 12, now: 0 };
+  const order = { name: 'House key', copies: 1, price: 12, now: 0, no: state.done + 1, family: id };
   $('title').hidden = true;
   Object.assign(game, { type, target, original, order });
   state.seen = Object.fromEntries(['Mark the notches', 'File the notches', 'Brush it off'].map((k) => [k, 3]));

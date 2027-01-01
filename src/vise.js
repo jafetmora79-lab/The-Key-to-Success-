@@ -31,7 +31,7 @@ function thread(r, depth, pitch, length) {
 
 export function makeVise({ precision = false } = {}) {
   const g = new THREE.Group();
-  const iron = mat(precision ? 0x37505f : 0x30363d, { metalness: 0.3, roughness: precision ? 0.5 : 0.62, flatShading: false, cast: precision ? 0.5 : 1.1 });
+  const iron = mat(precision ? 0x37505f : 0x383d47, { metalness: 0.3, roughness: precision ? 0.5 : 0.62, flatShading: false, cast: precision ? 0.5 : 1.1 });
   const steel = metal(0xb4b9bd, 0.34), bright = smoothMetal(0xd0d4d7, 0.22), dark = smoothMetal(0x55595d, 0.42);
   const cx = JAW.left + JAW.width / 2, W = JAW.width;
 

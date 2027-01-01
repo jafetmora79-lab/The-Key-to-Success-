@@ -12,24 +12,17 @@
 <canvas id="view" aria-label="Key-cutting booth"></canvas>
 
 <div id="hud" hidden>
-  <div id="left">
-    <div id="task" class="card" aria-live="polite">
-      <ol id="steps" aria-hidden="true"></ol>
-      <h2 id="task-title"></h2>
-      <p id="task-text"></p>
-    </div>
-    <div id="slip" hidden><strong id="slip-name"></strong><span id="slip-info"></span><span id="slip-time"></span></div>
-  </div>
+  <output id="money">$0</output>
   <div id="corner">
-    <output id="money" class="card">$0</output>
-    <button id="open-catalog" class="card">Catalog</button>
-    <button id="open-menu" class="card">Menu</button>
+    <div id="slip" hidden><strong id="slip-no"></strong><span id="slip-pic" aria-hidden="true"></span><span id="slip-name"></span><span id="slip-info"></span><span id="slip-time"></span></div>
+    <div id="tabs"><button id="open-catalog">Catalog</button><button id="open-menu">Menu</button></div>
   </div>
   <div id="readout" hidden></div>
   <div id="chips" role="radiogroup" aria-label="File in hand"></div>
   <div id="lens" hidden><div id="lens-glass" aria-hidden="true"></div><button id="lens-toggle" aria-pressed="true">Magnifier</button></div>
   <div id="bottom">
     <p id="toast" role="status"></p>
+    <div id="task" aria-live="polite"><i id="mouse" aria-hidden="true"></i><div><h2 id="task-title"></h2><p id="task-text"></p></div></div>
     <div id="actions"></div>
   </div>
 </div>
