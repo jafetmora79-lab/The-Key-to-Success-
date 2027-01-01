@@ -14,23 +14,23 @@
 <div id="black"></div>
 
 <div id="hud" hidden>
-  <div id="fin" class="panel">
+  <div id="fin">
     <span class="tag">Cash</span><output id="money">$0</output><span id="delta" aria-hidden="true"></span>
     <div id="lvl" hidden><b id="lvl-n">1</b><span id="lvl-name"></span><span class="bar" role="progressbar" aria-label="Experience"><i id="xp"></i></span></div>
   </div>
-  <div id="night" class="panel"><span id="night-n">Night 1</span><span id="night-t">22:00</span><span id="night-d" hidden></span></div>
-  <div id="stat" class="panel">
+  <div id="night"><span id="night-n">Night 1</span><span id="night-t">22:00</span><span id="night-d" hidden></span></div>
+  <div id="stat">
     <div class="pair"><span class="tag">Heat</span><span id="heat" role="img" aria-label="Heat 0 of 5"><i></i><i></i><i></i><i></i><i></i></span></div>
     <div class="pair"><span class="tag">Rep</span><output id="rep">0</output></div>
     <button id="open-menu" class="btn icon" aria-label="Menu"></button>
   </div>
-  <div id="slip" class="panel" hidden><span id="slip-pic" aria-hidden="true"></span><div><strong id="slip-no"></strong><span id="slip-name"></span><span id="slip-info"></span><span id="slip-time"></span><span class="bar" id="slip-bar" hidden><i></i></span></div></div>
-  <div id="goal" class="panel" hidden></div>
-  <div id="readout" hidden></div>
+  <div id="slip" hidden><span id="slip-pic" aria-hidden="true"></span><div><strong id="slip-no"></strong><span id="slip-name"></span><span id="slip-info"></span><span id="slip-time"></span><span class="bar" id="slip-bar" hidden><i></i></span></div></div>
+  <button id="goal" type="button" aria-expanded="false" hidden></button>
   <div id="lens" hidden><div id="lens-glass" aria-hidden="true"></div><button id="lens-toggle" class="btn icon" aria-pressed="true" aria-label="Magnifier"></button></div>
   <nav id="quick" aria-label="Shortcuts"></nav>
   <div id="bottom">
     <p id="toast" role="status"></p>
+    <div id="readout" hidden></div>
     <div id="task" aria-live="polite"><h2 id="task-title"></h2><p id="task-text"></p></div>
     <div id="tray"><div id="belt" role="radiogroup" aria-label="Tool in hand"></div><div id="actions"></div></div>
   </div>

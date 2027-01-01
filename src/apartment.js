@@ -154,7 +154,7 @@ function workbench(g, fixed) {
     worn: rest(6), tri: rest(5), needle: rest(4), flat: rest(3), half: rest(2), premium: rest(1), coarse: rest(0),
     chisel: { p: V(-0.215, TOP + 0.0045, -1.5), r: E(0, -0.5, 0) }, brush: { p: V(0.25, TOP + 0.0085, -1.56), r: E(0, 0.35, Math.PI / 2) }, hammer: { p: V(-0.2, TOP + 0.0095, -1.56), r: E(0, 0.25, 0) },
   };
-  return { homes, lampBulb: bulb, envelopeSpot: { p: V(-0.345, TOP + 0.001, -1.225), r: E(0, 0.24, 0) }, blankSpot: { p: V(-0.187, TOP + 0.0075, -1.295), r: E(-Math.PI / 2, 0, 0.1) } };
+  return { homes, lampBulb: bulb, envelopeSpot: { p: V(-0.385, TOP + 0.001, -1.215), r: E(0, 0.24, 0) }, blankSpot: { p: V(-0.187, TOP + 0.0075, -1.295), r: E(-Math.PI / 2, 0, 0.1) } };
 }
 
 // ---------- computer ----------
@@ -419,13 +419,18 @@ const stampTex = new Map();
 export function makeEnvelope(no) {
   const g = new THREE.Group(), paper = mat(0x9a7340, { roughness: 1, wear: { cell: 0.0028, grain: 0.7, chip: 0.15, under: 0x7a5930 } });
   const W = 0.2, D = 0.125;
-  box(g, W, 0.007, D, paper, 0, 0.0035, 0); for (const s of [-1, 1]) slab(g, [[s * W / 2, -D / 2], [s * W / 2, D / 2], [s * 0.01, 0.004]].sort(() => 0), 0.0012, paper, { plane: 'xz', bevel: 0.0002, at: [0, 0.0076, 0] });
+  // Two sheets with a gap between them, open along the far edge, so a key really goes in and out of it
+  const lining = mat(0x3d2c17, { roughness: 1 });
+  box(g, W, 0.001, D, paper, 0, 0.0005, 0); box(g, W - 0.004, 0.0004, D - 0.004, lining, 0, 0.0012, 0, false);
+  for (const s of [-1, 1]) box(g, 0.0012, 0.0076, D, paper, s * (W / 2 - 0.0006), 0.0038, 0); box(g, W, 0.0076, 0.0012, paper, 0, 0.0038, D / 2 - 0.0006);
+  slab(g, [[-W / 2, D / 2], [W / 2, D / 2], [W / 2, -D / 2], [0.055, -D / 2], [0.03, -D / 2 + 0.014], [-0.03, -D / 2 + 0.014], [-0.055, -D / 2], [-W / 2, -D / 2]], 0.0009, paper, { plane: 'xz', bevel: 0.0001, at: [0, 0.0072, 0] });
+  for (const s of [-1, 1]) slab(g, [[s * W / 2, -D / 2 + 0.02], [s * W / 2, D / 2], [s * 0.01, 0.014]], 0.0007, paper, { plane: 'xz', bevel: 0.0001, at: [0, 0.008, 0] });
   const hinge = new THREE.Group(); hinge.position.set(0, 0.0088, -D / 2); g.add(hinge); slab(hinge, [[-W / 2, 0], [W / 2, 0], [0.02, 0.072], [-0.02, 0.072]], 0.0012, paper, { plane: 'xz', bevel: 0.0002 });
   const key = String(no).padStart(3, '0');
   if (!stampTex.has(key)) stampTex.set(key, canvasTexture(56, 24, (c) => { c.clearRect(0, 0, 56, 24); c.strokeStyle = '#1d140c'; c.strokeRect(2.5, 2.5, 51, 19); c.fillStyle = '#1d140c'; c.font = '16px "Silkscreen", monospace'; c.textAlign = 'center'; c.fillText(key, 28, 18); }));
   const s = add(hinge, new THREE.PlaneGeometry(0.068, 0.03), new THREE.MeshStandardMaterial({ map: stampTex.get(key), transparent: true, roughness: 1 }), 0, 0.0012, 0.032, false); s.rotation.x = -Math.PI / 2;
   box(hinge, 0.04, 0.0006, 0.006, mat(0x8a2a1e), 0.045, 0.0012, 0.012, false);
-  g.userData = { flap(k) { hinge.rotation.x = -k * 2.6; }, inside: new THREE.Vector3(0, 0.004, 0) };
+  g.userData = { flap(k) { hinge.rotation.x = -k * 2.6; }, inside: new THREE.Vector3(0, 0.004, 0), depth: D };
   const hit = box(g, W * 1.15, 0.05, D * 1.3, unseen, 0, 0.02, 0, false); g.userData.hit = hit;
   return g;
 }

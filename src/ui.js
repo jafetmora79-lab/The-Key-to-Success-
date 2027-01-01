@@ -8,7 +8,7 @@ const $ = (id) => document.getElementById(id);
 export function button(b) {
   const e = document.createElement('button'); e.type = 'button';
   e.className = `btn ${b.kind || 'primary'}${b.only ? ' icon' : ''}${b.need ? ' locked' : ''}${b.fresh ? ' fresh' : ''}`;
-  if (b.need || b.icon) e.insertAdjacentHTML('beforeend', icon(b.need ? 'lock' : b.icon, 24));
+  if (b.need || b.icon) e.insertAdjacentHTML('beforeend', icon(b.need ? 'lock' : b.icon, 20));
   const t = document.createElement('span'); t.textContent = b.label; if (b.only) t.className = 'sr'; e.append(t);
   if (b.need) { const n = document.createElement('small'); n.textContent = b.need; e.append(n); }
   e.disabled = !!b.disabled || !!b.need;
@@ -72,7 +72,8 @@ export const ui = {
   // What you are working towards: [[label, text, 0..1 or null]]
   goal(rows) {
     const g = $('goal'); g.hidden = !rows?.length; if (g.hidden) return;
-    g.replaceChildren(...rows.map(([label, text, k]) => { const r = document.createElement('div'); r.innerHTML = '<span class="tag"></span><span></span>'; r.firstChild.textContent = label; r.lastChild.textContent = text; if (k !== null && k !== undefined) r.insertAdjacentHTML('beforeend', `<span class="bar"><i style="width:${Math.round(Math.min(1, k) * 100)}%"></i></span>`); return r; }));
+    g.title = 'Everything you are working towards'; g.onclick = () => g.setAttribute('aria-expanded', g.getAttribute('aria-expanded') !== 'true');
+    g.replaceChildren(...rows.map(([label, text, k]) => { const r = document.createElement('span'); r.innerHTML = '<span class="tag"></span><span></span>'; r.firstChild.textContent = label; r.lastChild.textContent = text; if (k !== null && k !== undefined) r.insertAdjacentHTML('beforeend', `<span class="bar"><i style="width:${Math.round(Math.min(1, k) * 100)}%"></i></span>`); return r; }));
   },
   // A page held up to read. buttons: [{ id, label, kind }] -> the one chosen
   note(title, text, buttons = [{ id: 'ok', label: 'Put it down' }], plain = true) {

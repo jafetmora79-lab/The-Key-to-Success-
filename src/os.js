@@ -49,8 +49,7 @@ export class OS {
     const pre = el('div', { id: 'os-boot' }); this.root.append(pre); sfx.boot();
     return new Promise((done) => {
       let n = 0, over = false; const end = () => { if (!over) { over = true; clearInterval(t); done(); } };
-      const t = setInterval(() => { if (n < lines.length) { pre.textContent += `${lines[n++]}\n`; sfx.key(); } else end(); }, 190);
-      this.root.onclick = end;
+      const t = setInterval(() => { if (n < lines.length) { pre.textContent += `${lines[n++]}\n`; sfx.key(); } else if (n++ > lines.length + 2) end(); }, 130);
     }).then(() => { if (this.root) this.root.onclick = null; });
   }
   // at: which thing inside the program (a letter, a listing, a category)

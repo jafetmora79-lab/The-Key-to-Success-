@@ -165,7 +165,7 @@ const TASK = [-1.5, 2.8, 1.5]; // the lamp end: shadows of hand and tool fall aw
 const precise = (x0, x1, y0, y1, pad) => ({ ...view(atWork(x0, y0, 0), atWork(x1, y1, 0), 0, 0, 14, 0.13, pad), skew: SKEW, lift: LIFT, still: true, sun: 1.5 });
 const STATIONS = {
   title: view(V(-0.95, 0.95, -1.2), V(1.1, 1.9, -1.2), 0.16, 0.14, 40, 2.4),
-  home: view(V(-0.6, 0.9, -1.45), V(0.88, 1.58, -1.45), 0, 0.22, 46, 1.9),
+  home: view(V(-1.62, 0.72, -1.3), V(1.94, 1.95, -1.3), 0, 0.2, 52, 2.4, 1),
   crt: view(V(0, 0, 0), V(0, 0, 0), CRT.yaw, 0, 30, 0.7, 0.95),
   door: view(V(DOOR_X - 0.62, 0.5, 1.7), V(DOOR_X + 0.62, 2.0, 1.7), Math.PI, 0.06, 46, 1.5),
   floor: view(V(DOOR_X - 0.3, -0.42, 1.2), V(DOOR_X + 1.45, 1.15, 1.6), Math.PI - 0.12, 0.34, 46, 1.6),
@@ -173,16 +173,16 @@ const STATIONS = {
   bed: view(V(1.3, 0.2, 0.0), V(2.1, 0.9, 1.6), Math.PI * 1.45, 0.5, 46, 1.2),
   slot: view(V(DOOR_X - 0.24, 0.72, 1.6), V(DOOR_X + 0.24, 1.08, 1.6), Math.PI + 0.1, 0.5, 38, 0.6),
   wall: { ...view(V(RACK.x - RACK.w / 2, RACK.y - RACK.h / 2, -1.78), V(RACK.x + RACK.w / 2, RACK.y + RACK.h / 2, -1.78), 0, 0, 40, 1.1, 1.22), from: FRONTAL, sun: 1.15 },
-  bench: view(atBench(-0.27, -0.08, -0.1), atBench(0.25, 0.24, 0.16), -0.1, 0.4, 34, 0.5),
-  vise: view(atBench(-0.06, 0.01, 0), atBench(0.1, 0.12, 0.13), -0.42, 0.3, 28, 0.3, 1.2),
+  bench: view(atBench(-0.56, -0.05, -0.1), atBench(0.46, 0.32, 0.24), -0.04, 0.46, 38, 0.8),
+  vise: view(atBench(-0.12, -0.02, 0), atBench(0.16, 0.15, 0.13), -0.42, 0.32, 30, 0.4, 1.2),
   // Precision: the blade fills two thirds of the width, the original right above it
-  work: { ...precise(-2.6, 11.8, -0.6, 8.7, 1), from: TASK },
-  mark: { ...precise(-4.5, 15.5, -5.2, 9.3, 1), from: TASK },
+  work: { ...precise(-4.6, 13.8, -1.9, 10, 1), from: TASK },
+  mark: { ...precise(-5.6, 16, -5.6, 10, 1), from: TASK },
   sweep: { ...precise(-6, 19, -6, 9, 1), from: TASK },
   // Workbench: step back from the same place to see the vise and the files around it
   around: view(atBench(-0.24, -0.08, -0.1), atBench(0.25, 0.23, 0.14), -0.12, 0.38, 32, 0.45),
 };
-const TALL = { title: [V(-0.3, 0.85, -1.2), V(0.72, 1.9, -1.2)], home: [V(-0.16, 0.82, -1.45), V(0.84, 1.75, -1.45)], floor: [V(DOOR_X - 0.1, -0.42, 1.2), V(DOOR_X + 1.0, 1.15, 1.6)] };
+const TALL = { title: [V(-0.3, 0.85, -1.2), V(0.72, 1.9, -1.2)], home: [V(-0.5, 0.75, -1.45), V(0.92, 1.9, -1.45)], bench: [atBench(-0.45, -0.06, -0.1), atBench(0.24, 0.2, 0.24)], wall: [V(RACK.x - RACK.w / 2, RACK.y - RACK.h / 2, -1.78), V(RACK.x + RACK.w / 2, RACK.y + RACK.h / 2, -1.78)], floor: [V(DOOR_X - 0.1, -0.42, 1.2), V(DOOR_X + 1.0, 1.15, 1.6)] };
 { // straight on to the glass of the tube
   const c = room.crt.center, h = CRT.h / 2 + 0.002, w = CRT.w / 2 + 0.002;
   STATIONS.crt.min.set(c.x - w * Math.cos(CRT.yaw), c.y - h, c.z); STATIONS.crt.max.set(c.x + w * Math.cos(CRT.yaw), c.y + h, c.z);
@@ -204,13 +204,13 @@ let sharp = false; // close work is drawn with more lines, so small cuts stay re
 async function goTo(station, seconds = 0.8) {
   let s = typeof station === 'string' ? STATIONS[station] : station;
   // Upright screens: a wider lens and a narrower subject, or the camera would have to stand in the next room
-  if (camera.aspect < 0.9 && !s.still && s !== STATIONS.wall && s !== STATIONS.crt) { const t = TALL[station]; s = { ...s, ...(t && { min: t[0], max: t[1] }), fov: Math.min(64, s.fov * 1.38) }; }
+  if (camera.aspect < 0.9 && !s.still && s !== STATIONS.crt) { const t = TALL[station]; s = { ...s, ...(t && { min: t[0], max: t[1] }), fov: station === 'wall' ? 64 : Math.min(64, s.fov * 1.38), ...(station === 'wall' && { pad: 1.02 }) }; }
   const c = V(0, 0, 0).addVectors(s.min, s.max).multiplyScalar(0.5);
   const relight = () => { lightOn(c, s.light, s.from); sun.intensity = s.sun ?? 1.9; lamp.intensity = s.still ? 1.1 : 4.2; };
   if (!seconds) relight(); else setTimeout(relight, seconds * 500);
   document.body.classList.toggle('precise', !!s.still);
   if (!!s.still !== sharp) { sharp = !!s.still; setTimeout(resize, seconds * 600); }
-  document.body.classList.toggle('wall', s === STATIONS.wall);
+  document.body.classList.toggle('wall', station === 'wall');
   await rig.go(s, seconds);
 }
 
@@ -376,7 +376,7 @@ const sizeHold = (width, height) => { // hold `pivot` where width x height metre
 
 // ---------- an envelope of work, start to finish ----------
 // Carry an envelope in front of you while you turn round with it
-const carry = (env, seconds = 0.5) => { hold.position.set(0, 0, 0); pivot.rotation.set(0, 0, 0); pivot.add(env); return flyTo(env, camera, { p: V(0.05, -0.1, -0.34), r: E(0.85, 0, 0.06), seconds }); };
+const carry = (env, seconds = 0.5) => { hold.position.set(0, 0, 0); pivot.rotation.set(0, 0, 0); pivot.add(env); return flyTo(env, camera, { p: held() ? V(0, -0.13, -0.5) : V(0.05, -0.1, -0.34), r: E(0.85, 0, 0.06), seconds }); };
 const atSpot = (env, spot, seconds = 0.7) => flyTo(env, world, { p: spot.p, r: spot.r, arc: 0.05, seconds });
 
 function originalOf(job) {
@@ -400,25 +400,37 @@ async function dropIn(env, n = 0) {
   sfx.paper();
 }
 
+// Held up in front of you, flap towards you and mouth at the top. Keys slide in and out along it.
+const FRONT = { r: E(Math.PI / 2 - 0.22, 0, 0) };
+function envelopeUp(env, seconds = 0.7) {
+  const fov = rig.station.fov, far = Math.max(inView(fov, 0.33), inView(fov, 0.25) / camera.aspect);
+  hold.position.set(0, 0, 0); pivot.rotation.set(0, 0, 0);
+  return flyTo(env, camera, { p: V(0, -0.045, -far), r: FRONT.r, arc: 0.03, seconds });
+}
+const inPocket = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(V(0, 0, 1), V(1, 0, 0), V(0, 1, 0))); // flat between the sheets, head towards the mouth
+const pocketSpot = (env, out, i = 0) => V(i * 0.02 - 0.004, 0.0044, out ? -env.userData.depth / 2 - 0.05 : 0.002);
+
 async function openEnvelope(order, env) {
   game.step = 'open-env';
-  await goTo('bench', 0.8);
-  teach('Open the envelope', 'Tap the flap to tear it open.', 'Tap the envelope.');
+  env.userData.flap(0);
+  const there = goTo('bench', 0.9); const up = envelopeUp(env, 0.9); await Promise.all([there, up]);
+  teach('Open the envelope', 'Tap it to lift the flap.', 'Tap it.');
   if (!state.settings.quick) await ask([env]);
-  sfx.tear();
   const { type, target, original } = originalOf(order);
   Object.assign(game, { type, target, original });
-  original.scale.setScalar(KEY);
-  env.add(original); original.position.set(0.012, 0.0045, -0.01); original.rotation.set(-Math.PI / 2, 0, 0.1);
+  original.scale.setScalar(KEY); env.add(original); original.position.copy(pocketSpot(env)); original.quaternion.copy(inPocket);
+  sfx.tear();
   await tween(0.45, (k) => env.userData.flap(k));
+  sfx.paper();
+  await flyTo(original, env, { p: pocketSpot(env, true), q: inPocket, s: KEY, seconds: 0.55 }); // up and out of the mouth
   sfx.clink();
-  await flyTo(original, world, { p: env.position.clone().add(V(0.02, 0.05, -0.04)), r: E(-0.9, 0, 0), s: KEY, arc: 0.03, seconds: 0.45 });
-  if (!state.settings.quick) {
+  const spot = benchSpots[0], down = () => atSpot(env, spot, 0.8);
+  if (state.settings.quick) { world.attach(original); await down(); } else {
     game.step = 'look';
-    await wait(0.05);
-    sizeHold(0.09, 0.075);
-    holdUp(original);
-    teach('Inspect the original', 'Drag to turn the key. Note the head, the hole, the groove and the metal.', 'Drag to turn it.');
+    sizeHold(0.12, 0.1);
+    // One movement: the key turns to face you while the envelope goes down on the bench
+    down(); holdUp(original, { seconds: 0.8 });
+    teach('Look it over', 'Drag to turn it. Note the head, the hole, the groove and the metal.', 'Drag to turn it.');
     await hands(() => new Inspecting(pivot, { yaw: 0, pitch: 0 }), (done) => [{ label: 'Find a blank', onClick: done }]);
   }
   return original;
@@ -454,7 +466,8 @@ async function pack(order, original, copies, env) {
   const all = [original, ...copies.map((c) => c.key)];
   await goTo('bench', 0.6);
   say('Pack it up', all.length > 2 ? 'The original and every copy go back in the envelope.' : 'Both keys go back in the envelope.');
-  for (const [i, k] of all.entries()) { await flyTo(k, env, { p: V(0.012 + i * 0.004, 0.0045, -0.01 + i * 0.006), r: E(-Math.PI / 2, 0, 0.1), s: KEY, arc: 0.04, seconds: 0.4 }); sfx.clink(); }
+  await envelopeUp(env, 0.6);
+  for (const [i, k] of all.entries()) { const x = Math.min(2, i) - Math.min(2, all.length - 1) / 2; await flyTo(k, env, { p: pocketSpot(env, true, x), q: inPocket, s: KEY, seconds: 0.45 }); await flyTo(k, env, { p: pocketSpot(env, false, x), q: inPocket, s: KEY, seconds: 0.3 }); sfx.clink(); }
   teach('Seal it', 'Tap the envelope to press the flap down.', 'Tap to seal.');
   if (!state.settings.quick) await ask([env]);
   sfx.paper();
@@ -696,7 +709,6 @@ async function doJob(job) {
   // The one being worked on gets the good spot under the lamp
   const here = withStatus('bench').find((j) => j !== job && envs.get(j.no).position.distanceTo(benchSpots[0].p) < 0.05);
   if (here) atSpot(envs.get(here.no), benchSpots[1 + withStatus('bench').indexOf(here) % 3]);
-  atSpot(env, benchSpots[0], 0.5);
   const out = await workOrder(job, env);
   if (!out) return;
   const { copies, original, all, seconds } = out;
@@ -1180,7 +1192,7 @@ function resize() {
 addEventListener('resize', resize);
 
 
-let prev = performance.now(), slow = 0, frames = 0;
+let prev = performance.now(), slow = 0, frames = 0, warm = Infinity; // the first seconds are spent loading and say nothing about the computer
 function frame(now) {
   requestAnimationFrame(frame);
   const raw = (now - prev) / 1000;
@@ -1188,7 +1200,7 @@ function frame(now) {
   const dt = Math.min(0.05, Math.max(0.001, raw));
 
   // If this laptop is struggling, trade sharpness for smoothness.
-  if (raw < 0.5) { slow += raw; frames++; }
+  if (raw < 0.5 && now > warm && !rig.moving) { slow += raw; frames++; }
   if (frames >= 90) {
     if (slow / frames > 1 / 42 && strain > 0.6) { strain -= 0.15; resize(); }
     slow = frames = 0;
@@ -1240,6 +1252,10 @@ for (const l of scene.children) if (l.isLight) inLens(l);
 inLens(shavings.mesh);
 resize();
 goTo('title', 0);
+// Look once at every place you are about to go, behind the title, so nothing has to load on the way there
+for (const at of ['home', 'crt', 'slot', 'bench', 'wall', 'vise', 'title']) { goTo(at, 0); rig.update(0); renderer.render(scene, camera); }
+await Promise.all([...document.fonts].map((f) => f.load().catch(() => {})));
+warm = performance.now() + 4000;
 requestAnimationFrame(frame);
 if (DEV) {
   Object.assign(window, {

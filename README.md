@@ -2,7 +2,14 @@
 
 A rented room in a tired city, a worn file, and an unread message. Clients write to an old computer and post their keys through your door. Cut copies by hand, buy better equipment, and decide how much you want to know about the people who pay you.
 
-## Run it
+## Play it
+
+- **Windows:** download [The-Key-to-Success-Windows.zip](download/The-Key-to-Success-Windows.zip), extract it and double-click **The Key to Success.html**. Nothing to install, no internet needed.
+- **In the browser:** <https://jafetmora79-lab.github.io/The-Key-to-Success-/>, once GitHub Pages is on (Settings, Pages, Deploy from a branch, `claude/sweet-ritchie-2sxujx`, `/ (root)`).
+
+Each place keeps its own save.
+
+## Run it from the source
 
 You need [Node.js](https://nodejs.org) 18 or newer. There is nothing to install.
 
@@ -62,6 +69,8 @@ npm run simulate
 
 - `test/gallery.html?show=keys` (or `vise`, `tools`, `work`, `machines`) shows models on their own.
 - `http://localhost:8080/?dev` exposes `dev.grant({ money: 2000, rep: 50 })` in the browser console. `dev.jump({ type: 'larch', stage: 'file', tool: 'needle', done: 1 })` goes straight to a step. It only works on localhost.
+
+`npm run build` makes the Windows ZIP again. It fetches esbuild once; the game itself has nothing to install.
 
 ### Where things are
 

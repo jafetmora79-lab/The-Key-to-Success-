@@ -75,7 +75,7 @@ export class Rig {
     this.station = station;
     const a = { ...this.now, target: this.now.target.clone() };
     if (!seconds) return this.#set(this.solve(station));
-    const z0 = { ...this.zoom };
+    const z0 = { ...this.zoom }; this.moving = true;
     await tween(seconds, (k) => {
       if (this.station !== station) return;
       const b = this.solve(station);
@@ -86,6 +86,7 @@ export class Rig {
       this.#set({ yaw, pitch, dist, fov: mix(a.fov, b.fov), skew: mix(a.skew, b.skew), lift: mix(a.lift, b.lift), still: b.still, target: eye.sub(this.#offset(yaw, pitch, dist)) });
       this.zoom.x = z0.x * (1 - k); this.zoom.y = z0.y * (1 - k); this.zoom.k = mix(z0.k, 1);
     });
+    if (this.station === station) this.moving = false;
   }
   #offset(yaw, pitch, dist) {
     return new THREE.Vector3(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)).multiplyScalar(dist);
