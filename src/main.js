@@ -29,6 +29,10 @@ import { OS } from './os.js';
 import { levelOf, levelName, progress, goals, unlocksAt } from './levels.js';
 import { showSummary } from './summary.js';
 import { makeSalvage } from './salvage.js';
+import { makeCabinet, madeModel, CABINET } from './cabinet.js';
+import { keepBest } from './collection.js';
+import * as lot000 from './vault.js';
+import { makeVaultWork, makeVault } from './vaultroom.js';
 import { makeTechBench } from './techbench.js';
 import { productById, takeParts, techScore } from './tech.js';
 import { makeBackroom } from './backroom.js';
@@ -113,7 +117,7 @@ function applyState() {
   inLens(gear.vise.group);
   for (const b of room.boards) b.setStock(state.families.includes(b.type.id) ? state.stock[b.type.id] || 0 : null);
   for (const [id, o] of Object.entries(room.extras)) o.visible = eco.owns(state, id);
-  back.sync(); scene.environmentIntensity = 0.62 + 0.12 * eco.owns(state, 'fitout') + 0.12 * eco.owns(state, 'fitout2');
+  back.sync(); cabinet.sync(state); lastLock.sync(); scene.environmentIntensity = 0.62 + 0.12 * eco.owns(state, 'fitout') + 0.12 * eco.owns(state, 'fitout2');
   room.door.setHatch(eco.owns(state, 'hatch'));
   applyMoney();
   paintTube();
@@ -128,6 +132,7 @@ function itemPic(id) {
   if (id === 'vise2') return shot(id, () => makeVise({ precision: true }).group, at);
   if (MODELS[id]) return shot(id, () => MODELS[id]().group, at);
   if (room.extras[id]) return shot(id, () => { const o = room.extras[id].clone(); o.visible = true; return o; }, { ...at, yaw: ['cabinet', 'picks', 'stand', 'heavy'].includes(id) ? 2 : id === 'express' ? 3.5 : 0.4 });
+  if (id === 'display' || id === 'display2') return icon('cabinet', 44);
   if (LINE_SPOT[id] && !['autobench', 'elecbench', 'assembly'].includes(id)) return icon('factory', 44);
   return icon('door', 44);
 }
@@ -507,6 +512,8 @@ const os = new OS({
   full() { state.settings.full = !state.settings.full; persist(); os.place(); },
   // The production line: send, take back, take on wholesale, post what is finished
   line(what, no) { const r = what === 'send' ? back.sendAll() ?? true : line[what](state, no); if (r) { if (what !== 'send') sfx.clunk(); for (const [n, e] of envs) if (!withStatus('slot', 'bench').some((j) => j.no === n)) { e.removeFromParent(); envs.delete(n); } layOut(); applyState(); persist(); } else sfx.wrong(); return !!r; },
+  buyVault() { const ok = lot000.buy(state); if (ok) { sfx.cash(); sfx.thump(); applyState(); persist(); ui.toast('The Black Vault. It is waiting in your back room.', 'good'); } else sfx.wrong(); return ok; }, vault: () => shot('black-vault', () => makeVault().g, { w: 112, h: 74, yaw: 0.5, pitch: 0.25 }), made: (id) => shot(`m-${id}`, () => madeModel(id), { w: 92, h: 54, yaw: 0.5, pitch: 0.9 }),
+  cabinet() { game.toCabinet = true; game.leave?.(); },
   bid(no) { const c = market.buyLot(state, no); if (c) { jobs.shipCrate(state, c); sfx.buy(); applyMoney(); persist(); } else sfx.wrong(); return !!c; },
   // Anything done to things you own: sell, appraise, mend, use, keep. fn changes the state and says whether it worked.
   salvage(fn, sound = 'click') { const r = fn(); if (r) { sfx[sound](); applyState(); persist(); } else sfx.wrong(); return r; },
@@ -608,8 +615,9 @@ async function home() {
     const o = await ask([room.crt.hit, room.door.hit, ...bench.map((j) => envs.get(j.no))], b, null, true);
     ui.quick(); document.body.classList.remove('quick-on');
     if (o === 'news') continue;
-    if (o === 'crt' || o === room.crt.hit) { await useComputer(); goTo('home', 0.6); continue; }
+    if (o === 'crt' || o === room.crt.hit) { await useComputer(); await atCabinet(); goTo('home', 0.6); continue; }
     if (o === 'night') { await endNight(); goTo('home', 0.9); continue; }
+    if (game.toCabinet) game.toCabinet = false;
     if (o === 'annex') { await backRoom(); goTo('home', 0.9); continue; }
     if (o === 'inventory' || o === 'workshop') { await useComputer(o); goTo('home', 0.6); continue; }
     if (o === 'crate') { await goTo(salvage.look(), 0.9); await salvage.haul(crate); goTo('home', 0.9); continue; }
@@ -620,7 +628,12 @@ async function home() {
   }
 }
 
-async function backRoom() { for (;;) { const job = await back.visit(async (app) => { await useComputer(app); }, () => withStatus('bench').filter((j) => j.tech)); if (!job) return; await back.leave(); await doJob(job); layOut(); } }
+async function atCabinet() {
+  if (!game.toCabinet) return; game.toCabinet = false; game.step = 'cabinet'; const two = eco.owns(state, 'display2'), mid = (CABINET.min.z + CABINET.max.z) / 2, tall = held();
+  const stop = (z0, z1) => goTo(view(V(CABINET.min.x, CABINET.min.y - 0.02, z0), V(CABINET.max.x, CABINET.max.y, z1), -Math.PI / 2, 0.02, 36, 1.5, 1.02), 1); let right = false;
+  for (;;) { tall || !two ? await stop(right ? mid : CABINET.min.z, right ? CABINET.max.z : mid) : await stop(CABINET.min.z, CABINET.max.z); say('The cabinet', `${Object.keys(state.shown).length} things behind glass.`); const a = await ask([], [{ id: 'back', label: 'Step back', kind: 'secondary' }, ...(two && tall ? [{ id: 'other', label: 'Other case' }] : [])]); if (a !== 'other') return; right = !right; }
+}
+async function backRoom() { for (;;) {  const job = await back.visit(async (app) => { await useComputer(app); }, () => withStatus('bench').filter((j) => j.tech)); if (!job) return; if (job === 'vault') { await lastLock.work(); applyState(); layOut(); continue; } await back.leave(); await doJob(job); layOut(); } }
 // Everything that comes in comes in here. Returns a job if you carried exactly one to an empty bench.
 async function atDoor() {
   const left = () => withStatus('left')[0], visit = () => withStatus('visiting')[0], parcels = () => state.orders.filter((o) => o.here), slot = () => withStatus('slot');
@@ -657,20 +670,24 @@ async function atDoor() {
 }
 
 const levelNews = (n) => (n ? `Workshop level ${n}: ${levelName(n)}${unlocksAt(n).length ? `\nNow open: ${unlocksAt(n).map((u) => u.name.toLowerCase()).join(', ')}` : ''}` : '');
+// A key cut from a pattern you are given, straight into the jaws. Returns what is kept of it.
+async function cutTo(job) {
+  const { type, target, original } = originalOf(job); let key, out = 'restart'; Object.assign(game, { type, target, original, order: job }); world.add(original); original.scale.setScalar(KEY); original.position.copy(room.envelopeSpot.p).add(V(0, 0.05, 0)); sfx.tear();
+  while (out === 'restart') { key = withGrab(new Key(type)); key.scale.setScalar(KEY); world.add(key); key.position.copy(room.blankSpot.p).add(V(0, 0.08, 0)); out = await workOn(job, original, key, true); if (out === 'restart') { scrap(); gear.vise.set(0); key.dispose(); } }
+  original.dispose(); key.removeFromParent(); return { key, made: { family: type.id, h: Array.from(key.profile.h, (v) => Math.round(v * 1e4) / 1e4), score: out.score, input: out.input } };
+}
+async function cutLastKey() { shavings.clear(); gear.vise.set(0); const { key, made } = await cutTo({ no: 0, name: 'The last key', family: 'veykey', depths: [3, 1, 4, 2, 4, 1].slice(0, typeById('veykey').cuts.length), price: 100, copies: 1, now: 0, made: [] }); key.dispose(); return made; }
 // A vehicle key or a gadget: cut the blade here if it has one, then put it together next door
 async function techJob(job) {
   const p = productById(job.tech), env = envs.get(job.no); Object.assign(game, { clock: 0, ticking: true, order: job }); job.now = 0; ui.slip(job); shavings.clear(); gear.vise.set(0);
   if (!job.parts) { job.parts = true; takeParts(state, p); applyMoney(); persist(); }
   let key = null;
-  if (p.blade && !job.made.length) {
-    const { type, target, original } = originalOf(job); Object.assign(game, { type, target, original }); world.add(original); original.scale.setScalar(KEY); original.position.copy(room.envelopeSpot.p).add(V(0, 0.05, 0)); sfx.tear();
-    let out = 'restart'; while (out === 'restart') { key = withGrab(new Key(type)); key.scale.setScalar(KEY); world.add(key); key.position.copy(room.blankSpot.p).add(V(0, 0.08, 0)); out = await workOn(job, original, key, true); if (out === 'restart') { scrap(); gear.vise.set(0); key.dispose(); } }
-    job.made.push({ family: type.id, h: Array.from(key.profile.h, (v) => Math.round(v * 1e4) / 1e4), score: out.score, input: out.input }); persist(); original.dispose(); key.removeFromParent();
+  if (p.blade && !job.made.length) { const got = await cutTo(job); key = got.key; job.made.push(got.made); persist();
   } else if (p.blade) key = rebuilt(job.made[0]).key;
   env.visible = false; await back.enter(); const done = await techWork(job, key); key?.dispose(); game.ticking = false; await back.leave();
   if (!done) { env.visible = true; ui.slip(null); return; }
   const blade = job.made[0]?.input, match = techScore(done.slips, blade ? blade.match : null), pay = (game.pay = jobs.finish(state, job.no, [{ match, right: true, excess: 0, finish: blade ? blade.finish : 1, clean: blade ? blade.clean : true }], game.clock)); persist(); envs.delete(job.no); env.removeFromParent();
-  if (pay) { applyState(); pay.graded[0].parts[0].label = 'Assembly and test'; pay.graded[0].parts[0].note = done.slips ? `${done.slips} slip${done.slips > 1 ? 's' : ''}${blade ? `, blade ${blade.match}%` : ''}` : blade ? `no slips, blade ${blade.match}%` : 'no slips'; if (!blade) pay.graded[0].parts.length = 1; pay.tip_text = ''; sfx.cash(); await ui.result({ pay, order: job, news: levelNews(pay.up) }); }
+  if (pay) { applyState(); pay.graded[0].parts[0].label = 'Assembly and test'; pay.graded[0].parts[0].note = done.slips ? `${done.slips} slip${done.slips > 1 ? 's' : ''}${blade ? `, blade ${blade.match}%` : ''}` : blade ? `no slips, blade ${blade.match}%` : 'no slips'; if (!blade) pay.graded[0].parts.length = 1; const best = pay.grade === 'perfect' && keepBest(state, job.tech); if (best) { ui.toast('A second one goes in your collection.', 'good'); persist(); } pay.tip_text = ''; sfx.cash(); await ui.result({ pay, order: job, news: levelNews(pay.up) }); }
   ui.slip(null);
 }
 async function doJob(job) {
@@ -728,7 +745,10 @@ async function shelve(o, carton) {
 async function install(id, carton) {
   const item = eco.itemById(id);
   game.step = 'install';
-  if (id === 'hatch') { await table.fitHatch(); applyState(); } else if (['annex', ...Object.keys(LINE_SPOT)].includes(id)) await installNext(id, carton); else {
+  if (id === 'hatch') { await table.fitHatch(); applyState(); } else if (['annex', ...Object.keys(LINE_SPOT)].includes(id)) await installNext(id, carton); else if (id === 'display' || id === 'display2') { // carried over in one piece
+    const i = +(id === 'display2'), mid = (CABINET.min.z + CABINET.max.z) / 2; if (carton) carton.visible = false;
+    await goTo(view(V(CABINET.min.x, CABINET.min.y, i ? mid : CABINET.min.z), V(CABINET.max.x, CABINET.max.y, i ? CABINET.max.z : mid), -Math.PI / 2, 0.04, 40, 1.5, 1.15), 1.2); applyState(); sfx.thump(); rig.shake = 0.02; await wait(0.3);
+  } else {
     applyState();
     const files = (eco.FILES_FROM[id] || []).map((f) => gear.tools[f]?.obj).filter(Boolean);
     const things = gear.machines[id] ? [gear.machines[id].group] : files.length ? files : id === 'vise2' ? [gear.vise.group] : [room.extras[id]];
@@ -1206,6 +1226,8 @@ const lensAt = V(0, 0, 0);
 setMuted(state.settings.muted); setVolumes(state.settings.vol);
 const back = makeBackroom({ state, goTo, view, ask, say, persist, room, camera, game, wait, apply: applyState }, scene);
 const techWork = makeTechBench({ state, rig, goTo, view, ask, hands, say, teach, world, camera, game }, back);
+const cabinet = makeCabinet(world, room.group.userData.shelf);
+const lastLock = makeVaultWork({ state, rig, goTo, view, ask, hands, say, teach, persist, game, wait, apply: applyState, rebuilt, cut: cutLastKey }, back);
 const table = makeTable({
   world, room, state, rig, camera, game, mood, goTo, view, ask, hands, say, teach, tween, wait, flyTo, persist, hold, pivot, sizeHold, Inspecting, apply: applyState,
   cutKey: cutOne, recut(job, original, key) { const grab = new THREE.Group(); key.add(grab); key.userData.grab = grab; key.userData.recut = true; return workOn(job, original, key).then((o) => (o === 'restart' ? (scrap(), gear.vise.set(0), key.dispose(), cutOne(job, original)) : o)); },
@@ -1221,7 +1243,7 @@ requestAnimationFrame(frame);
 if (DEV) {
   Object.assign(window, {
     game, gameView: { renderer, camera, rig, scene, gear, goTo, STATIONS, work, machineView, room },
-    dev: { jump, get state() { return state; }, grant(s = {}) { Object.assign(state, s); for (const f of state.families) state.stock[f] ??= 24; applyState(); layOut(); persist(); }, jobs, eco, news, entry: storyById, cut: cutProfile, lay() { applyState(); layOut(); table.lay(); salvage.lay(); }, market, salvage, line, back },
+    dev: { jump, get state() { return state; }, grant(s = {}) { Object.assign(state, s); for (const f of state.families) state.stock[f] ??= 24; applyState(); layOut(); persist(); }, jobs, eco, news, entry: storyById, cut: cutProfile, lay() { applyState(); layOut(); table.lay(); salvage.lay(); }, market, salvage, line, back, os },
   });
 }
 $('start').disabled = false;

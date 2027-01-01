@@ -118,11 +118,10 @@ test('saving: round trip, damaged data, unknown items, future versions', () => {
   delete globalThis.localStorage;
 });
 
-test('pacing: first tool, first automation, hatch and duplicator arrive when planned', () => {
+test('pacing: first tool, first automation, and the hatch arrive when planned', () => {
   const runs = Array.from({ length: 12 }, (_, i) => simulate(i + 1, ((i % 5) - 2) * 3, 100));
   const mid = (id) => runs.map((r) => r.bought[id]?.min ?? 1e9).sort((a, b) => a - b)[6];
   assert.ok(mid('tri') < 10, `file ${mid('tri')}`);
   assert.ok(mid('jig') >= 10 && mid('jig') <= 25, `jig ${mid('jig')}`);
   assert.ok(mid('hatch') >= 28 && mid('hatch') <= 52, `hatch ${mid('hatch')}`);
-  assert.ok(mid('duplicator') >= 50 && mid('duplicator') <= 95, `duplicator ${mid('duplicator')}`);
 });

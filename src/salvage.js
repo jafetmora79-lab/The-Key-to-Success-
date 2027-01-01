@@ -6,6 +6,7 @@ import './things.js';
 import { Latches, Dial, Sliders } from './mechs.js';
 import { TABLE } from './apartment.js';
 import { boxById, thingById, CATS, RARITY } from './items.js';
+import { keyFor } from './collection.js';
 import * as market from './market.js';
 import { owns } from './economy.js';
 import { ui, dollars } from './ui.js';
@@ -77,7 +78,8 @@ export function makeSalvage(c, table) {
       }
       while (!x.open) {
         step('crate'); say(t.name, x.price ? `${clue.cond}. ${clue.origin}.`.replace('..', '.') : 'It came out of another one.');
-        const a = await ask([b.hit], [{ id: 'back', label: 'Leave it', kind: 'secondary' }, { id: 'turn', label: 'Turn it', kind: 'secondary', icon: 'undo' }, { id: 'force', label: 'Force it', kind: 'danger', more: true }, { id: 'go', label: 'Work on the lock' }]);
+        const a = await ask([b.hit], [{ id: 'back', label: 'Leave it', kind: 'secondary' }, { id: 'turn', label: 'Turn it', kind: 'secondary', icon: 'undo' }, { id: 'force', label: 'Force it', kind: 'danger', more: true }, ...(keyFor(state, x.kind) ? [{ id: 'key', label: `Try the ${keyFor(state, x.kind).name.toLowerCase()}`, icon: 'lock' }] : []), { id: 'go', label: 'Work on the lock' }]);
+        if (a === 'key') { await solve(x, b, false, keyFor(state, x.kind)); continue; }
         if (a === 'back') return;
         if (a === 'turn') { say(t.name, `${t.text} Drag to turn it.`); await hands(() => new Turning(b.group), (done) => [{ label: 'Done', onClick: () => done() }]); const from = ((b.group.rotation.y - FRONT + Math.PI) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI) - Math.PI; await tween(0.35, (k) => { b.group.rotation.y = FRONT + from * (1 - k); }); continue; }
         if (a === 'force') { if (!await ui.confirm('Force it?', 'It will open. Anything delicate inside may not survive, and you can’t know what is in there.', 'Force it', { no: 'Put the hammer down', danger: true })) continue; await solve(x, b, true); continue; }
@@ -87,11 +89,12 @@ export function makeSalvage(c, table) {
     },
   };
 
-  async function solve(x, b, force) {
+  async function solve(x, b, force, old) {
     const t = type(x), text = force ? ['Force it', 'Hold to draw the hammer back, let go to strike. Amber breaks a seal. Red breaks a seal and whatever is behind it.', 'Hold, and let go on amber.'] : TEXT[t.lock] || table.help.TEXT[t.lock];
     step('puzzle'); b.idle?.g.removeFromParent(); b.idle = null;
-    await goTo(plateView(b), 0.7); teach(...text);
-    const r = await hands((done) => (b.mech = c.game.mech = new (force ? Force : MECH[t.lock])(b.plate, { rig, finish: done, sfx, seed: Math.abs(x.no), hard: t.hard, help: owns(state, force ? 'stand' : 'picks') })), (done, m) => [...(force ? [] : [{ label: 'Step back', kind: 'secondary', onClick: () => done('back') }]), ...(t.lock === 'sweep' && !force ? [{ label: 'Press', onClick: () => m.down() }] : [])]);
+    await goTo(plateView(b), 0.7); if (!old) teach(...text);
+    if (old) { say(old.name, 'It goes in as if it had never been out.'); const k = makeItem(old); b.plate.add(k); k.rotation.set(Math.PI / 2, 0, 0); k.scale.setScalar(1.3 / Math.max(k.userData.size.x, k.userData.size.z)); await tween(0.7, (q) => k.position.set(0, 0, 1.4 - q)); sfx.click(); await tween(0.5, (q) => { k.rotation.z = q * 1.5; }); sfx.unlock(); await wait(0.5); k.removeFromParent(); }
+    const r = old ? 'open' : await hands((done) => (b.mech = c.game.mech = new (force ? Force : MECH[t.lock])(b.plate, { rig, finish: done, sfx, seed: Math.abs(x.no), hard: t.hard, help: owns(state, force ? 'stand' : 'picks') })), (done, m) => [...(force ? [] : [{ label: 'Step back', kind: 'secondary', onClick: () => done('back') }]), ...(t.lock === 'sweep' && !force ? [{ label: 'Press', onClick: () => m.down() }] : [])]);
     if (r === 'back') { b.idle = b.mech; goTo(around(0.1, 0.36, FRONT, b), 0.5); return; }
     x.open = true; if (force) { x.broke = true; scar(b); } if (r === 'ruined') market.ruin(x); // settled before you see it
     const up = market.opened(state, x); persist(); c.apply(); fill(x, b);

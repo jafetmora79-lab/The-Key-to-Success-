@@ -6,6 +6,7 @@ import { CLIENTS, clientById } from './clients.js';
 import { STORY, storyById } from './story.js';
 import { stockMarket } from './market.js';
 import * as line from './line.js';
+import { reopen } from './vault.js';
 import { TECH_ORDERS, TECH_ASKS, productById, techXp } from './tech.js';
 import { typeById } from './keytypes.js';
 import { randomDepths } from './profile.js';
@@ -40,7 +41,7 @@ const like = (s, id, n) => { s.rel[id] = Math.max(-5, Math.min(10, (s.rel[id] ||
 export function eligible(s, e) {
   const w = e.when || {};
   if (s.used.includes(e.id)) return false;
-  if (w.n && s.done < w.n) return false;
+  if ((w.n && s.done < w.n) || (w.lvl && levelOf(s) < w.lvl) || (w.tool && !owns(s, w.tool))) return false;
   if (w.rep && s.rep < w.rep) return false;
   if (w.heat && s.heat < w.heat) return false;
   if (w.after && !w.after.every((id) => s.finished.includes(id))) return false;
@@ -70,7 +71,7 @@ export function offerStory(s, r = Math.random, id = null, want = null) {
   if (!e) return null;
   s.used.push(e.id);
   const m = { from: e.from, subject: e.subject, body: e.body, ref: e.id };
-  if (e.job) { const { pay, heat, ...j } = e.job, job = makeJob(s, r, { ...j, ref: e.id, client: e.from, kind: 'special', heat: heat || 0, price: Math.round(pay / (j.copies || 1)) }); m.job = job.no; }
+  if (e.job) { const { pay, heat, ...j } = e.job, job = makeJob(s, r, { ...j, ...(j.tech && { blade: !!productById(j.tech).blade }), ref: e.id, client: e.from, kind: 'special', heat: heat || 0, price: Math.round(pay / (j.copies || 1)) }); m.job = job.no; }
   if (e.box) { const job = makeJob(s, r, { ref: e.id, client: e.from, kind: 'box', name: e.box.name, box: e.box.kind, heat: e.box.heat || 0, price: e.box.pay, large: !!e.box.large, family: e.box.key?.family, depths: e.box.key?.depths.slice(), looked: [], taken: [], lid: 'shut' }); m.job = job.no; }
   if (e.gift) m.cash = book(s, 'other', e.gift);
   return mail(s, m);
@@ -85,7 +86,7 @@ export function offerOrdinary(s, r = Math.random, again = false) {
     [...c.asks, ...(TECH_ASKS[c.id] || [])].forEach((a, i) => {
       const o = KINDS.find((x) => x.id === a[0]);
       if (o.lvl > level || (o.rep || 0) > s.rep || (o.family && !pool.includes(o.family)) || (o.tool && !owns(s, o.tool)) || s.recent.includes(`${c.id}${i}`)) return;
-      list.push({ c, o, a, key: `${c.id}${i}`, w: (level - o.lvl > 5 ? 0.25 : 1) * o.weight * (1 + 0.2 * o.lvl) * (1 + 0.12 * Math.max(0, s.rel[c.id] || 0)) });
+      list.push({ c, o, a, key: `${c.id}${i}`, w: (level - o.lvl > 3 ? 0.3 : 1) * o.weight * (1 + 0.2 * o.lvl) * (1 + 0.12 * Math.max(0, s.rel[c.id] || 0)) });
     });
   }
   if (!list.length && !again) { s.recent = []; return offerOrdinary(s, r, true); } // everybody has written lately: start over
@@ -102,7 +103,7 @@ export function offerOrdinary(s, r = Math.random, again = false) {
 // Opens the night once: whatever has not been offered by then waits for tomorrow. Safe to call again after a reload.
 export function begin(s, r = Math.random) {
   if (s.opened === s.night) return [];
-  s.opened = s.night; s.clock = 0; stockMarket(s, r); line.stockBulk(s, r);
+  s.opened = s.night; s.clock = 0; stockMarket(s, r); line.stockBulk(s, r); reopen(s);
   const out = [], put = (m) => { if (m) out.push(m); return m; };
   for (let i = 0; i < 2; i++) if (!put(offerStory(s, r, null, 'letter'))) break;
   if (!s.used.includes('miles-1') && !s.done) { put(offerStory(s, r, 'miles-1')); return out; }
@@ -114,7 +115,7 @@ export function begin(s, r = Math.random) {
 }
 export const rentOf = (s) => (s.night < 3 ? 0 : 5 * levelOf(s));
 // What ending now would mean for the work you have accepted
-export const unfinished = (s) => active(s).map((job) => ({ job, lost: job.due <= s.night, nights: job.due - s.night }));
+export const unfinished = (s) => active(s).map((job) => ({ job, lost: job.due <= s.night && !['line', 'tray'].includes(job.status), nights: job.due - s.night }));
 export const freshNight = (s) => ({ done: 0, rep: 0, xp: 0, level: levelOf(s), hot: false, start: s.money });
 
 // Closes the books, moves the calendar and opens the next night. Returns the page for the night that ended.

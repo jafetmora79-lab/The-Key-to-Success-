@@ -7,6 +7,8 @@ import * as jobs from './jobs.js';
 import { LEVELS, levelOf, progress, unlocksAt } from './levels.js';
 import { keyIcon, dollars } from './ui.js';
 import { icon } from './icons.js';
+import * as shelves from './collection.js';
+import * as vault from './vault.js';
 import * as line from './line.js';
 import * as market from './market.js';
 import { thingById, boxById, RARITY, CATS } from './items.js';
@@ -94,7 +96,35 @@ function workshop(p, os) {
   for (const i of CATALOG.filter((c) => c.tier === tab)) item(os, p, { ...i, pic: os.hooks.pic(i.id), state: owns(s, i.id) ? 'Installed' : pending(s, 'tool', i.id) ? 'On its way' : null, need: !owns(s, i.id) && blocked(s, i), act: () => os.hooks.order('tool', i.id) });
 }
 // ---- BlindBid
+function lot000(p, os) {
+  const s = os.state, v = vault.price(s);
+  p.append(el('div', { className: 'lot' }, el('img', { alt: '', src: os.hooks.vault() }), el('div', {}, el('h2', { textContent: 'The Black Vault' }), el('p', { className: 'dimmed', textContent: 'Lot 000. From the workshop of Anselm Vey, locksmith, missing.' }), el('p', { textContent: 'No maker, no number, no visible way in. Somebody has tried a drill, and lost the drill.', style: 'margin-top:8px' }))));
+  p.append(facts([['Listed at', dollars(vault.PRICE)], ...vault.MARKS.filter((m) => vault.hasMark(s, m)).map((m) => [`${m.name}: ${m.text.toLowerCase()}`, dollars(-vault.CLAIM)]), ['Price to you', dollars(v), 'good']]));
+  if (s.vault) { say(p, s.flags.end ? 'Sold. Opened. It is in your back room with the door ajar.' : 'Sold, to you. It is standing in your back room.', 'good'); return; }
+  h(p, 'The estate asks for'); for (const n of vault.needs(s)) item(os, p, { name: n.text, state: n.ok ? 'Yes' : 'Not yet' });
+  h(p, 'Vey’s marks'); say(p, 'He put five marks on five things and gave them to five people. Each one proves a claim, and takes $180,000 off the price.', 'dimmed');
+  for (const m of vault.MARKS) item(os, p, vault.hasMark(s, m) ? { name: m.name, text: `${m.text}.`, state: 'Found' } : { name: 'Not found yet', text: 'Somebody you work for has it. They will write.' });
+  p.append(el('div', { className: 'os-row' }, btn(vault.ready(s) ? `Purchase for ${dollars(v)}` : 'Not for you, yet', () => { if (os.hooks.buyVault()) os.draw(); }, 'go', { disabled: !vault.ready(s) || s.money < v, 'data-f': 'buy' }), btn('All listings', () => os.goBack())));
+  if (vault.ready(s) && s.money < v) say(p, `You are ${dollars(v - s.money)} short.`, 'warn');
+}
+// ---- the collection
+function collection(p, os) {
+  const s = os.state, all = shelves.SETS.reduce((n, c) => n + c.items.length, 0);
+  p.append(el('h2', { textContent: `On show: ${shelves.total(s)} of ${all}` }));
+  if (os.say) { say(p, os.say, 'good'); os.say = ''; } else say(p, owns(s, 'display') ? 'Half a shelf earns a little. A full one earns a name.' : 'Anything worth keeping needs somewhere to stand. The display cabinet is under Workshop.', 'dimmed');
+  if (owns(s, 'display')) p.append(el('div', { className: 'os-row' }, btn('Look at the cabinet', () => os.hooks.cabinet(), 'go', { 'data-f': 'look' })));
+  for (const c of shelves.SETS) {
+    const made = c.id === 'made', n = shelves.count(s, c), full = n === c.items.length, half = Math.ceil(c.items.length / 2); h(p, `${c.name}, ${n} of ${c.items.length}`);
+    p.append(el('p', { className: 'dimmed', textContent: full ? 'Complete.' : !shelves.shelfOpen(s, c.id) ? `Needs the ${shelves.LARGE.includes(c.id) ? 'second display case' : 'display cabinet'}.` : s.flags[`set:${c.id}:half`] ? `All ${c.items.length}: ${dollars(c.cash * 4)}` : `${half} on show: ${dollars(c.cash)}. All ${c.items.length}: ${dollars(c.cash * 4)}` }));
+    p.append(el('div', { className: 'lots small' }, c.items.map((id) => {
+      const on = s.shown[id], it = !made && s.salvage.find((x) => x.id === id && shelves.canShow(s, x)), known = on || (made ? false : s.found[id]), name = made ? shelves.madeName(id) : thingById(id).name;
+      return el('button', { type: 'button', className: on ? 'on' : known ? '' : 'unknown', disabled: made || !(on || it), 'data-f': `c${id}`, onclick: () => { if (on) { os.hooks.salvage(() => shelves.takeBack(s, id)); os.draw(); return; } const r = os.hooks.salvage(() => shelves.show(s, it.uid), 'clink'); if (r?.cash) os.say = `${c.name}: ${r.full ? 'complete' : 'half a shelf'}. A collector sends ${dollars(r.cash)}.`; os.draw(); } },
+        el('img', { alt: '', src: made ? os.hooks.made(id) : os.hooks.thing(id) }), el('span', { className: 'nm', textContent: known || made ? name : 'Not found yet' }), el('span', { className: 'dimmed', textContent: on ? (made ? 'On show' : 'On show. Take back') : it ? 'Put on show' : made ? 'Make a perfect one' : known ? 'Found once' : '' }));
+    })));
+  }
+}
 function blindbid(p, os) {
+  if (os.at.blindbid === '000') return lot000(p, os);
   const s = os.state, lot = s.market.lots.find((l) => l.no === os.at.blindbid);
   if (lot) {
     const t = boxById(lot.kind), c = market.clues(lot), k = market.riskOf(lot), who = market.sellerById(lot.seller), why = market.lotBlocked(s, lot), cats = Object.keys(t.mix).map((x) => CATS[x].toLowerCase()).join(', ');
@@ -105,6 +135,7 @@ function blindbid(p, os) {
   }
   p.append(el('h2', { textContent: 'BlindBid' })); say(p, 'Abandoned, unclaimed, unopened. No returns. New listings every night.', 'dimmed');
   const grid = el('div', { className: 'lots' }, s.market.lots.map((l) => { const t = boxById(l.kind), why = market.lotBlocked(s, l); return el('button', { type: 'button', className: l.sold ? 'sold' : '', 'data-f': `l${l.no}`, onclick: () => os.into(l.no) }, el('img', { alt: '', src: os.hooks.crate(l.kind) }), el('span', { className: 'nm', textContent: t.name }), el('span', { textContent: l.sold ? 'Sold' : dollars(l.price) }), el('span', { className: 'dimmed', textContent: why && !l.sold ? why : `${market.riskOf(l).level} risk` })); }));
+  grid.prepend(el('button', { type: 'button', className: `black${s.vault ? ' sold' : ''}`, 'data-f': 'l000', onclick: () => os.into('000') }, el('img', { alt: '', src: os.hooks.vault() }), el('span', { className: 'nm', textContent: 'The Black Vault' }), el('span', { textContent: s.vault ? 'Yours' : dollars(vault.price(s)) }), el('span', { className: 'dimmed', textContent: 'Lot 000' })));
   p.append(grid);
   const mine = s.crates.filter((x) => x.price); if (mine.length) { h(p, 'Yours, unopened'); for (const x of mine) item(os, p, { name: boxById(x.kind).name, state: x.at === 'coming' ? 'On its way' : x.at === 'here' ? 'By the door' : 'On the side table' }); }
 }
@@ -120,6 +151,7 @@ function selling(p, os) {
     if (!x.known) row.append(btn(`Appraise, ${dollars(market.appraiseFee(x))}`, () => { if (os.hooks.salvage(() => market.appraise(s, x.uid))) os.draw(); }, '', { disabled: s.money < market.appraiseFee(x), 'data-f': 'ap' }));
     if (market.mendable(s, x)) row.append(btn(owns(s, 'polisher') ? `Restore, ${dollars(market.mendFee(x))}` : 'Restore: needs polishing wheel', () => { if (os.hooks.salvage(() => market.mend(s, x.uid), 'brush')) os.draw(); }, '', { disabled: !owns(s, 'polisher') || s.money < market.mendFee(x), 'data-f': 'mend' }));
     if (d.use) row.append(btn(d.use === 'blanks' ? 'Hang on the rack' : `Strip for ${d.n} parts`, () => { if (os.hooks.salvage(() => market.useItem(s, x.uid), 'clink')) os.goBack(); }));
+    if (shelves.canShow(s, x)) row.append(btn('Display it', () => { const r = os.hooks.salvage(() => shelves.show(s, x.uid), 'clink'); if (r) { os.say = `${d.name}: behind glass.${r.cash ? ` A collector sends ${dollars(r.cash)}.` : ''}`; os.goBack(); } }, '', { 'data-f': 'show' }));
     row.append(btn(x.keep ? 'Put up for sale' : 'Keep it', () => { os.hooks.salvage(() => market.toggleKeep(s, x.uid)); os.draw(); }, '', { 'data-f': 'keep' }), btn('Everything', () => os.goBack()));
     p.append(row); return;
   }
@@ -182,6 +214,7 @@ export const APPS = [
   { id: 'line', name: 'Production', icon: 'factory', when: (s) => line.has(s), badge: (s) => s.line.out.length, page: production },
   { id: 'inventory', name: 'Inventory', icon: 'crate', page: inventory },
   { id: 'sell', name: 'Sell items', icon: 'coin', when: (s) => market.open(s) || s.salvage.length, page: selling },
+  { id: 'collection', name: 'Collections', icon: 'cabinet', when: (s) => market.open(s), page: collection },
   { id: 'contacts', name: 'Contacts', icon: 'people', page: contacts },
   { id: 'records', name: 'Financial records', icon: 'book', page: records },
   { id: 'settings', name: 'Settings', icon: 'gear', page: settings },

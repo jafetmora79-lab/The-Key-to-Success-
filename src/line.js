@@ -37,7 +37,7 @@ export function stockBulk(s, r = Math.random) {
   const level = levelOf(s), n = 2 + (level >= 8) + (level >= 10), fams = s.families.map(typeById).sort((a, b) => b.level - a.level).slice(0, 5), big = owns(s, 'auto');
   s.bulk = Array.from({ length: n }, (_, i) => { const t = fams[Math.floor(r() * fams.length)], count = Math.round((big ? 14 + r() * 22 : 6 + r() * 7) * (owns(s, 'line2') ? 1.5 : 1)); return { no: s.night * 10 + i, name: BUYERS[Math.floor(r() * BUYERS.length)], family: t.id, count, price: bulkPrice(level, t, r) }; });
 }
-const bulkPrice = (level, t, r) => Math.round((1 + level * level * 0.1) * (1 + 0.06 * t.level) * (0.9 + r() * 0.25) * 2) / 2;
+const bulkPrice = (level, t, r) => Math.round((1 + level * level * 0.1 + Math.max(0, level - 8) * 4) * (1 + 0.06 * t.level) * (0.9 + r() * 0.25) * 2) / 2;
 export const bulkPay = (b) => Math.round(b.price * b.count);
 export function takeBulk(s, no) {
   const i = s.bulk.findIndex((b) => b.no === no); if (i < 0 || waitingRoom(s) < 1) return false;

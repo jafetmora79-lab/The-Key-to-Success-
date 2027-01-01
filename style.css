@@ -148,3 +148,7 @@ button { cursor: pointer; touch-action: manipulation; }
 @media (min-width: 701px) { .has-belt #tray { width: 100%; } .has-belt #actions { position: absolute; right: 2px; bottom: 5px; } .left.has-belt #actions { right: auto; left: 2px; flex-direction: row-reverse; } }
 @media (min-width: 701px) and (max-width: 1180px) { .has-belt #actions { bottom: 78px; } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; animation: none !important; } }
+
+/* Collections and Lot 000 */
+#os .lots.small { grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); } #os .lots.small button { grid-template-columns: 1fr; } #os .lots .unknown img { filter: brightness(0) opacity(.55); } #os .lots .on { border-color: #e0a51c; } #os .lots .black { border-color: #e0a51c; color: #ffd27a; }
+#os .mail > span:has(svg) { grid-row: 1 / 3; }

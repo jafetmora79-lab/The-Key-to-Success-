@@ -35,3 +35,6 @@ test('wholesale is bounded: new each night, nothing extra by waiting, and the ma
   work(s, 1000); assert.equal(s.books.auto, most, 'idling pays nothing');
   const q = shop(['annex', 'semi', 'packer'], 7); line.takeBulk(q, q.bulk[0].no); q.line.jobs[0].count = 500; jobs.endNight(q, mulberry(2)); assert.ok(q.line.jobs[0].made <= line.OVERNIGHT / line.speed(q) + 1 && q.line.jobs[0].made > 5);
 });
+test('an order on the line is never thrown away at the end of the night', () => {
+  const s = shop(), j = ordinary(s, { due: 1 }); s.stock[j.family] = 0; line.assign(s, j.no); const page = jobs.endNight(s, mulberry(1)); assert.deepEqual(page.lost, []); s.stock[j.family] = 50; work(s, 120); assert.equal(jobs.jobOf(s, j.no).status, 'tray'); assert.ok(line.dispatch(s, j.no).pay > 0);
+});

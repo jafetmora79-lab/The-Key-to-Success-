@@ -4,12 +4,13 @@ import { CATALOG, filesOwned, itemById } from './economy.js';
 import { storyById } from './story.js';
 import { stamp, freshNight } from './jobs.js';
 import { LEVELS } from './levels.js';
+import { readShown } from './collection.js';
 import { productById } from './tech.js';
 import { thingById, boxById } from './items.js';
 import { sellerById } from './market.js';
 
 export const SAVE_KEY = 'key-to-success';
-export const VERSION = 3;
+export const VERSION = 4;
 
 export const VOL = { all: 0.8, work: 1, room: 0.7, ui: 0.8 };
 
@@ -28,6 +29,8 @@ export function freshState() {
     market: { night: 0, lots: [] }, crates: [], salvage: [], found: {}, parts: 0, opens: 0, boxNo: 0,
     // the production line: orders queued and finished, and tonight's wholesale
     line: { jobs: [], out: [] }, bulk: [],
+    // behind glass, and the last lot
+    shown: {}, vault: null,
   };
   s.tonight = freshNight(s);
   return s;
@@ -42,6 +45,8 @@ const MIGRATE = {
     const t = Number(raw.t) || 0, lvl = Math.max(1, ...(Array.isArray(raw.tools) ? raw.tools : []).map((id) => itemById(id)?.lvl || 1));
     return { ...raw, v: 3, night: Math.floor(t / 2400) + 1, clock: t % 2400, opened: 0, xp: Math.max(LEVELS[lvl - 1].xp, Math.min(3000, Math.round((Number(raw.done) || 0) * 38))) };
   },
+  // v3 had no back room, collection or vault. Nothing in it changes meaning.
+  3: (raw) => ({ ...raw, v: 4 }),
 };
 
 const num = (v, d, max = 1e9) => (Number.isFinite(v) && v >= 0 ? Math.min(v, max) : d);
@@ -80,7 +85,7 @@ export function readState(text) {
   const lot = (x) => Number.isFinite(x.no) && ALL_TYPES.some((t) => t.id === x.family) && Number.isFinite(x.price) && x.count > 0, run = (x) => lot(x) && (x.bulk || s.jobs.some((j) => j.no === x.no && ['line', 'tray'].includes(j.status)));
   s.bulk = objs(raw.bulk, lot); s.line = { jobs: objs(raw.line?.jobs, run), out: objs(raw.line?.out, run) };
   for (const j of s.jobs) if (['line', 'tray'].includes(j.status) && ![...s.line.jobs, ...s.line.out].some((x) => x.no === j.no && !x.bulk)) j.status = 'bench';
-  s.salvage = objs(raw.salvage, thing); s.found = numbers(raw.found);
+  s.salvage = objs(raw.salvage, thing); s.found = numbers(raw.found); s.shown = readShown(raw.shown); s.vault = raw.vault && Number.isInteger(raw.vault.stage) ? { stage: Math.min(5, Math.max(0, raw.vault.stage)), made: Array.isArray(raw.vault.made) ? raw.vault.made.slice(0, 1) : [] } : null;
   s.later = objs(raw.later, (x) => Number.isFinite(x.at) && ['mail', 'arrive', 'parcel', 'crate'].includes(x.do));
   // Nothing may be lost between two saves: whatever was on its way is sent again
   for (const o of s.orders) if (!o.here && !s.later.some((x) => x.do === 'parcel' && x.no === o.no)) s.later.push({ at: s.t + 3, do: 'parcel', no: o.no });

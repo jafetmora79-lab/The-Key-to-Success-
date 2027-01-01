@@ -22,7 +22,7 @@ test('the cast and the script are complete', () => {
   assert.ok(work.length >= 40, `${work.length} written commissions`);
   assert.ok(new Set(work.map((e) => e.from)).size >= 18);
   assert.equal(new Set(STORY.map((e) => e.id)).size, STORY.length);
-  const flags = new Set(STORY.flatMap((e) => [...(e.ask || []).map((a) => a.flag), ...['took', 'read', 'broke', 'ok', 'bad', 'no'].map((k) => `${k}:${e.id}`)]));
+  const flags = new Set(['end', ...STORY.flatMap((e) => [...(e.ask || []).map((a) => a.flag), ...['took', 'read', 'broke', 'ok', 'bad', 'no'].map((k) => `${k}:${e.id}`)])]);
   for (const e of STORY) {
     assert.ok(clientById(e.from) || SENDERS[e.from], e.id); assert.ok(e.subject && e.body && e.when);
     for (const id of e.when.after || []) assert.ok(storyById(id), `${e.id} follows ${id}`);

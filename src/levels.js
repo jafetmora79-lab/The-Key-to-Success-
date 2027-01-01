@@ -1,5 +1,6 @@
 // Workshop level: what you can do, as opposed to reputation, which is what people think of you.
 // Pure logic. Equipment gets its level from the catalog; this file holds the ladder and the experience.
+import { price, marks, SEEN_LEVEL } from './vault.js';
 import { CATALOG } from './economy.js';
 
 // xp: needed in all to stand here. open: work and activities that start at this level.
@@ -15,7 +16,7 @@ export const LEVELS = [
   { name: 'Automotive Specialist', xp: 6300, open: ['Flip keys and smart fobs', 'Premium fobs'] },
   { name: 'Access Technician', xp: 9000, open: ['Garage remotes and gate controllers', 'Access cards and panels'] },
   { name: 'Security Specialist', xp: 12500, open: ['Vault sequencers and clockwork relays', 'Plant keys for industry'] },
-  { name: 'Master Locksmith', xp: 17000, open: [] },
+  { name: 'Master Locksmith', xp: 17000, open: ['Lot 000, the Black Vault'] },
 ];
 export const MAX = LEVELS.length;
 export const levelAt = (xp) => LEVELS.filter((l) => xp >= l.xp).length;
@@ -35,6 +36,8 @@ export function goals(s, { blocked, owns, pending }) {
   const buy = CATALOG.filter((c) => !owns(s, c.id) && !pending(s, 'tool', c.id) && !blocked(s, c)).sort((a, b) => a.price - b.price), next = buy.find((c) => c.price > s.money) || buy[0];
   if (next) out.push(['Next purchase', `${next.name}, $${next.price.toLocaleString('en-US')}`, s.money / next.price]);
   if (p.next) out.push(['Next level', `${p.next}, ${levelName(p.next)}`, p.k]);
+  if (s.flags.end) { out.push(['After hours', 'There will always be keys to cut', null]); return out; }
+  if (n >= SEEN_LEVEL) { out.push(s.vault ? ['One day', 'Open the Black Vault', s.vault.stage / 5] : ['One day', `The Black Vault, $${price(s).toLocaleString('en-US')}`, Math.min(1, marks(s) * 0.1 + 0.5 * s.money / price(s))]); return out; }
   const far = LANDMARKS.find(([l]) => l > n); if (far) out.push([`Level ${far[0]}`, far[1], null]);
   return out;
 }

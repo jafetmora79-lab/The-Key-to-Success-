@@ -42,10 +42,12 @@ export function makeBackroom(c, scene) {
         if (at === 'hub') say('The back room', !line.has(state) && !tech.length ? 'Empty, for now. Machines are under Workshop on the computer.' : x ? `${x.name}: ${x.made} of ${x.count} done.` : 'Quiet.');
         else say(x ? x.name : 'Nothing queued', x ? line.waitsFor(state, x) || `${x.made} of ${x.count} done. ${q.length > 1 ? `${q.length - 1} more waiting. ` : ''}${dollars(line.expected(x))} when it’s finished.` : 'Give the line an order from the computer.');
         if (line.has(state)) { if (at === 'hub') b.push({ id: 'line', label: 'Production line', kind: 'secondary' }); else b.push({ id: 'orders', label: 'Orders', icon: 'factory' }); if (out()) b.push({ id: 'send', label: `Post ${out()} finished`, icon: 'mail' }); }
+        if (at === 'hub' && state.vault) b.push({ id: 'vault', label: 'The Black Vault', icon: 'lock', kind: state.flags.end ? 'secondary' : 'primary' });
         if (at === 'hub') tech.forEach((j) => b.push({ id: j.no, label: `Start ${j.name.toLowerCase()}` }));
         const h = annex.hits, o = await ask(at === 'hub' ? [...(line.has(state) ? [h.line] : [])] : [annex.parts.tray?.hit].filter(Boolean), b, () => 'back', true);
         if (o === 'news') continue;
         if (o === 'back') { if (at === 'line') { at = 'hub'; continue; } await api.leave(); return null; }
+        if (o === 'vault') return 'vault';
         if (o === 'send' || (annex.parts.tray && o === annex.parts.tray.hit)) { if (out()) api.sendAll(); continue; }
         if (o === 'line' || o === h.line) { at = 'line'; continue; }
         if (o === 'orders') { await api.leave(); await open('line'); await api.enter(); continue; }

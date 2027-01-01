@@ -377,8 +377,8 @@ function furniture(g, fixed) {
   const fr = mat(0x8b8a7c, { roughness: 0.5, wear: { cell: 0.006, grain: 0.6, rust: 0.4, chip: 0.2, under: 0x54524a } }); box(fixed, 0.55, 1.05, 0.55, fr, WEST + 0.3, 0.56, SOUTH - 0.32); box(fixed, 0.02, 0.3, 0.52, fr, WEST + 0.59, 0.9, SOUTH - 0.32); box(fixed, 0.02, 0.66, 0.52, fr, WEST + 0.59, 0.4, SOUTH - 0.32); box(fixed, 0.02, 0.16, 0.02, metal(0x85898c), WEST + 0.612, 0.84, SOUTH - 0.5); box(fixed, 0.02, 0.2, 0.02, metal(0x85898c), WEST + 0.612, 0.6, SOUTH - 0.5);
   box(fixed, 0.3, 0.16, 0.24, mat(0x2b2d30), WEST + 0.3, 1.17, SOUTH - 0.34); cyl(fixed, 0.04, 0.04, 0.12, 10, painted(0x5b4a2c), WEST + 0.5, 1.15, SOUTH - 0.18);
   // Shelves of other people's forgotten things on the east wall
-  const wood = mat(0x3c2b1e, { wear: { cell: 0.005, grain: 0.9 } }); for (const yy of [1.25, 1.62]) box(fixed, 0.2, 0.02, 1.3, wood, EAST - 0.1, yy, 0.75);
-  const things = []; for (let i = 0; i < 15; i++) { const h = 0.08 + Math.random() * 0.18; things.push({ p: [EAST - 0.1, (i % 2 ? 1.26 : 1.63) + h / 2, 0.2 + (i / 15) * 1.15], s: [0.13, h, 0.05 + Math.random() * 0.05], c: pick([0x3a2a20, 0x2e3a34, 0x4a3a26, 0x30343c, 0x53281f, 0x5c5340]) }); } instanced(g, unitBox, plain, things);
+  const wood = mat(0x3c2b1e, { wear: { cell: 0.005, grain: 0.9 } }); const shelf = new THREE.Group(); g.add(shelf); g.userData.shelf = shelf; for (const yy of [1.25, 1.62]) box(shelf, 0.2, 0.02, 1.3, wood, EAST - 0.1, yy, 0.75);
+  const things = []; for (let i = 0; i < 15; i++) { const h = 0.08 + Math.random() * 0.18; things.push({ p: [EAST - 0.1, (i % 2 ? 1.26 : 1.63) + h / 2, 0.2 + (i / 15) * 1.15], s: [0.13, h, 0.05 + Math.random() * 0.05], c: pick([0x3a2a20, 0x2e3a34, 0x4a3a26, 0x30343c, 0x53281f, 0x5c5340]) }); } instanced(shelf, unitBox, plain, things);
   for (const [px, py, pz] of [[EAST - 0.006, 0.3, -0.12], [WEST + 0.006, 0.3, -0.7]]) { box(fixed, 0.012, 0.09, 0.07, mat(0x8a8470), px, py, pz); for (const s of [-1, 1]) box(fixed, 0.014, 0.012, 0.008, black(), px, py, pz + s * 0.014, false); }
 }
 
