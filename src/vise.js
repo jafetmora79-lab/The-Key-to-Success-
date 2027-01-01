@@ -39,12 +39,16 @@ export function makeVise({ precision = false } = {}) {
   const bw = 104, z0 = -44, z1 = 112, zc = (z0 + z1) / 2, bd = z1 - z0;
   const foot = [[-bw / 2 + 10, z0], [bw / 2 - 10, z0], [bw / 2, z0 + 10], [bw / 2, z1 - 10], [bw / 2 - 10, z1], [-bw / 2 + 10, z1], [-bw / 2, z1 - 10], [-bw / 2, z0 + 10]];
   const sx = bw / 2 - 11, slots = [[-sx, z0 + 32], [sx, z0 + 32], [-sx, z1 - 32], [sx, z1 - 32]];
-  slab(g, foot, 10, iron, { plane: 'xz', bevel: 1.6, at: [cx, 5, 0], holes: slots.map(([x, z]) => slotPath(x, z, 9, 34)) });
+  slab(g, foot, 10, iron, { plane: 'xz', bevel: 2.2, round: 3, at: [cx, 5, 0], holes: slots.map(([x, z]) => slotPath(x, z, 9, 34)) });
   for (const [x, z] of slots) {
     cyl(g, 8, 8, 1.6, 16, bright, cx + x, 10.8, z);
     cyl(g, 5.6, 5.6, 5, 6, steel, cx + x, 14, z);
     cyl(g, 3, 3, 3, 10, dark, cx + x, 17.5, z);
   }
+
+  // Raised boss down the middle of the plate, and webs tying the cheeks to it
+  slab(g, [[-30, z0 + 8], [30, z0 + 8], [34, z0 + 18], [34, z1 - 18], [30, z1 - 8], [-30, z1 - 8], [-34, z1 - 18], [-34, z0 + 18]], 5, iron, { plane: 'xz', bevel: 1.5, round: 2, at: [cx, 11.5, 0] });
+  for (const s of [-1, 1]) for (const z of [-14, 62]) slab(g, [[0, 9], [13, 9], [0, 34]].map(([x, y]) => [s * x, y]).sort((a, b) => (s > 0 ? 0 : b[1] - a[1])), 6, iron, { bevel: 1, round: 2, at: [cx + s * (W / 2 + 3), 0, z] });
 
   // Cradle: two cheeks with a scooped seat, holding the round belly of the body
   const seatZ = 22, seatY = 52, R = 33;
@@ -52,10 +56,10 @@ export function makeVise({ precision = false } = {}) {
   cheek.moveTo(-34, 9); cheek.lineTo(82, 9); cheek.lineTo(72, 44); cheek.lineTo(seatZ + R * 0.97, 44);
   cheek.absarc(seatZ, seatY, R, -0.245, Math.PI + 0.245, true);
   cheek.lineTo(-24, 44); cheek.closePath();
-  for (const s of [-1, 1]) slab(g, cheek.clone(), 9, iron, { plane: 'zy', bevel: 1.4, at: [cx + s * (W / 2 - 1), 0, 0] });
+  for (const s of [-1, 1]) slab(g, cheek.clone(), 9, iron, { plane: 'zy', bevel: 2, round: 3, at: [cx + s * (W / 2 - 1), 0, 0] });
   const belly = new THREE.Shape();
   belly.absarc(seatZ, seatY + 2, R - 1.5, Math.PI, Math.PI * 2, false); belly.closePath();
-  slab(g, belly, W - 12, iron, { plane: 'zy', bevel: 1.5, at: [cx, 0, 0] });
+  slab(g, belly, W - 12, iron, { plane: 'zy', bevel: 2, round: 3, at: [cx, 0, 0] });
   // Polished wear band showing round the belly
   const band = add(g, new THREE.TorusGeometry(R - 3, 2.2, 6, 24, Math.PI), steel, cx + W / 2 + 3.2, seatY + 1, seatZ);
   band.rotation.set(Math.PI, -Math.PI / 2, 0);
@@ -71,14 +75,14 @@ export function makeVise({ precision = false } = {}) {
 
   // Bed: side profile runs unbroken from rear jaw to screw housing, like a casting
   const jawY = JAW.top, back = -HALF - 4.5;
-  slab(g, [[-36, 50], [-36, 62], [-31, 66], [104, 66], [104, 50], [94, 42], [-26, 42]], W - 6, iron, { plane: 'zy', bevel: 1.6, at: [cx, 0, 0] });
+  slab(g, [[-36, 50], [-36, 62], [-31, 66], [104, 66], [104, 50], [94, 42], [-26, 42]], W - 6, iron, { plane: 'zy', bevel: 2.2, round: 3, at: [cx, 0, 0] });
   // Guide rails, ground bright
   for (const s of [-1, 1]) box(g, 8, 3, 92, steel, cx + s * 17, 67, 44);
   box(g, 20, 1, 92, mat(0x1b1c1e), cx, 66.3, 44, false);
 
   // Rear (fixed) jaw with shoulders cut at 45 degrees, buttressed behind
   const jawFace = (top, cut) => [[-W / 2, 64], [W / 2, 64], [W / 2, top - cut], [W / 2 - cut, top], [-W / 2 + cut, top], [-W / 2, top - cut]];
-  slab(g, jawFace(jawY - 2, 7), 20, iron, { bevel: 1.5, at: [cx, 0, back - 10] });
+  slab(g, jawFace(jawY - 2, 7), 20, iron, { bevel: 2, round: 3, at: [cx, 0, back - 10] });
   for (const s of [-1, 1]) slab(g, [[back - 19, 64], [back - 19, 86], [-37, 64]], 9, iron, { plane: 'zy', bevel: 1, at: [cx + s * 16, 0, 0] });
 
   // Replaceable steel jaw plates: proud of the casting, with a shallow cross groove and two screws
@@ -89,8 +93,13 @@ export function makeVise({ precision = false } = {}) {
   };
   plate(g, -HALF - 2.25, 1);
 
+  // Paint worn through to bright iron along the top edges that hands and files catch
+  const worn = metal(0x7d8287, 0.5);
+  for (const s of [-1, 1]) box(g, 0.8, 0.8, 40, worn, cx + s * (W / 2 - 4.2), 65.75, 62, false);
+  box(g, W - 22, 0.9, 0.9, worn, cx, jawY - 2.3, back - 19.1, false);
+
   // Screw housing at the front, lower than the jaws so the file has room
-  slab(g, [[-W / 2 + 2, 50], [W / 2 - 2, 50], [W / 2 - 2, 74], [W / 2 - 9, 81], [-W / 2 + 9, 81], [-W / 2 + 2, 74]], 20, iron, { bevel: 1.8, at: [cx, 0, 95] });
+  slab(g, [[-W / 2 + 2, 50], [W / 2 - 2, 50], [W / 2 - 2, 74], [W / 2 - 9, 81], [-W / 2 + 9, 81], [-W / 2 + 2, 74]], 20, iron, { bevel: 2.6, round: 3, at: [cx, 0, 95] });
   rod(g, 11, 13, 7, 20, iron, cx, 70, 108);
   rod(g, 9, 9, 2.5, 20, steel, cx, 70, 112);
   for (const s of [-1, 1]) cyl(g, 2.6, 2.6, 2, 8, steel, cx + s * 19, 79.2, 95);
@@ -101,9 +110,9 @@ export function makeVise({ precision = false } = {}) {
   jaw.userData.live = true;
   g.add(jaw);
   const fz = HALF + 4.5;
-  slab(jaw, jawFace(jawY - 2, 7), 16, iron, { bevel: 1.5, at: [cx, 0, fz + 8] });
+  slab(jaw, jawFace(jawY - 2, 7), 16, iron, { bevel: 2, round: 3, at: [cx, 0, fz + 8] });
   plate(jaw, HALF + 2.25, -1);
-  slab(jaw, [[-13, 69], [13, 69], [13, 76], [7, 84], [-7, 84], [-13, 76]], 13, iron, { bevel: 1.6, at: [cx, 0, fz + 21] });
+  slab(jaw, [[-13, 69], [13, 69], [13, 76], [7, 84], [-7, 84], [-13, 76]], 13, iron, { bevel: 2.2, round: 3, at: [cx, 0, fz + 21] });
   rod(jaw, 9, 10, 4, 18, steel, cx, 70, fz + 29);
   for (const s of [-1, 1]) slab(jaw, [[fz + 15, 68], [fz + 15, 84], [fz + 29, 68]], 6, iron, { plane: 'zy', bevel: 0.8, at: [cx + s * 20, 0, 0] });
 
@@ -118,7 +127,8 @@ export function makeVise({ precision = false } = {}) {
   rod(screw, 8.6, 8.6, 2, 18, bright, 0, 0, 92);
   rod(screw, 6.5, 8, 2, 18, bright, 0, 0, 112.5);
   rod(screw, 3, 3, 68, 12, bright, 5, 0, 102, 'x');
-  for (const s of [-1, 1]) add(screw, new THREE.SphereGeometry(5.4, 14, 10), bright, 5 + 34 * s, 0, 102);
+  for (const s of [-1, 1]) { add(screw, new THREE.SphereGeometry(5.2, 18, 12), bright, 5 + 34 * s, 0, 102); rod(screw, 4, 4, 3, 14, bright, 5 + 28.5 * s, 0, 102, 'x'); }
+  rod(screw, 7.2, 7.2, 1.2, 20, dark, 0, 0, 97); rod(screw, 7.2, 7.2, 1.2, 20, dark, 0, 0, 107.5); // turned grooves
 
   // Reference holder: a steel upright bolted to the fixed jaw, with a spring clip for the customer's key
   const hx = -15;
@@ -156,4 +166,4 @@ export const LIFT = 0.7, SKEW = 0.58;
 // The original hangs just behind and above the blank, moved along the line of sight so the shoulders line up.
 // Files pass underneath it. Key units, relative to the blank.
 const BEHIND = 1.45;
-export const ORIGINAL = new THREE.Vector3(BEHIND * SKEW, 4.25, -BEHIND);
+export const ORIGINAL = new THREE.Vector3(BEHIND * SKEW, 4.36, -BEHIND);

@@ -1,7 +1,7 @@
 // Key models: a procedural head (outline, hole, rim, stamp) joined to a blade that is rebuilt live as it is filed.
 import * as THREE from '../vendor/three.module.js';
 import { BLADE, HeightProfile, baseBottom } from './profile.js';
-import { canvasTexture, mergeGeometries } from './build.js';
+import { brushed, mergeGeometries } from './build.js';
 import { FINISHES } from './keytypes.js';
 
 const T = BLADE.thickness / 2;
@@ -158,23 +158,12 @@ export function headGeometry(type) {
 }
 
 // ---------- materials ----------
-// Fine brushed streaks and handling wear; head UVs are in key units.
-let wear;
-const wearMap = () => (wear ??= canvasTexture(128, 128, (g) => {
-  g.fillStyle = '#c9c9c9'; g.fillRect(0, 0, 128, 128);
-  for (let i = 0; i < 260; i++) {
-    const v = 120 + Math.random() * 135;
-    g.strokeStyle = `rgba(${v},${v},${v},.35)`;
-    const y = Math.random() * 128, x = Math.random() * 128, l = 10 + Math.random() * 60;
-    g.beginPath(); g.moveTo(x, y); g.lineTo(x + l, y + (Math.random() - 0.5) * 6); g.stroke();
-  }
-}, { repeat: [0.16, 0.16], srgb: false }));
-
+const GRAIN = 16; // streaks per key unit: satin brass and nickel, drawn along the blade
 const matCache = new Map();
 export function keyMaterial(finish) {
   if (!matCache.has(finish)) {
     const f = FINISHES[finish];
-    matCache.set(finish, new THREE.MeshStandardMaterial({ color: f.color, metalness: f.metal, roughness: f.rough * 1.25, roughnessMap: wearMap(), flatShading: true }));
+    matCache.set(finish, brushed(new THREE.MeshStandardMaterial({ color: f.color, metalness: f.metal, roughness: f.rough, flatShading: true }), GRAIN));
   }
   return matCache.get(finish);
 }
@@ -186,10 +175,10 @@ function bladeMaterial(finish) {
     const f = FINISHES[finish];
     const m = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: f.metal, roughness: f.rough });
     // Freshly cut metal has its own sheen: `cut` is 0 on old metal, else 0.5 (polished) to 1 (torn)
-    m.onBeforeCompile = (s) => {
+    brushed(m, GRAIN, 1, (s) => {
       s.vertexShader = `attribute float cut; varying float vCut;\n${s.vertexShader}`.replace('#include <begin_vertex>', '#include <begin_vertex>\nvCut = cut;');
       s.fragmentShader = `varying float vCut;\n${s.fragmentShader}`.replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nif (vCut > 0.1) roughnessFactor = mix(0.16, 0.5, vCut * 2.0 - 1.0);');
-    };
+    });
     bladeCache.set(finish, m);
   }
   return bladeCache.get(finish);
@@ -322,9 +311,9 @@ export class Key extends THREE.Group {
     }
     if (original) {
       // The customer's key wears a dab of red nail varnish, so it is never confused with the copy.
-      const dot = new THREE.Mesh(new THREE.CylinderGeometry(0.44, 0.44, 0.1, 14), plasticMaterial(0xcf352f));
+      const dot = new THREE.Mesh(new THREE.CylinderGeometry(0.27, 0.27, 0.07, 18), plasticMaterial(0xcf352f));
       dot.rotation.x = Math.PI / 2;
-      dot.position.set(-1.9, CY, type.plastic ? 0.9 : 0.44);
+      dot.position.set(-1.0, CY + 0.9, type.plastic ? 0.9 : 0.44);
       this.bow.add(dot);
     }
   }

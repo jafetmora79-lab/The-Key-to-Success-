@@ -83,7 +83,7 @@ const FILES = {
   premium: { pts: tri(3.6, 0.35), tip: 0.7, wood: 4, coarse: 0.5, tint: 0xc4ccd4, collar: 0xd9b366, ...ROCK },
   coarse:  { pts: tri(4.2, 0.35), tip: 0.84, wood: 4, coarse: 1.7, tint: 0x848a90, r: 9.5, ...ROCK },
 };
-const FRONT = 30, LENGTH = 106;
+const FRONT = 22, LENGTH = 106;
 
 export function makeFile(kind) {
   const f = FILES[kind], g = new THREE.Group();
@@ -113,11 +113,11 @@ export function makeChisel() {
   }
   geo.computeVertexNormals();
   add(g, geo, metal(0xc6ccd1, 0.24));
-  rod(g, 1.9, 1.7, 14, 10, steel, 0, 0, 21);
-  handle(g, 3, { z: 26, r: 6, length: 40, collar: 0xd9b366 });
-  rod(g, 3.6, 4, 4, 14, smoothMetal(0xc2c8cd, 0.3), 0, 0, 67); // steel striking cap, mushroomed by use
+  add(g, new THREE.CylinderGeometry(2.3, 2.3, 32, 20), steel, 0, 0, 30).rotation.x = Math.PI / 2;
+  for (let i = 0; i < 5; i++) rod(g, 2.75, 2.75, 1.1, 24, smoothMetal(0x6d747b, 0.5), 0, 0, 27 + i * 2.6); // knurled grip
+  rod(g, 2.3, 1.9, 3, 12, steel, 0, 0, 47.5); rod(g, 2.9, 3.1, 3, 14, smoothMetal(0xc9ced2, 0.28), 0, 0, 50.5); // cap, mushroomed by use
   bake(g);
-  g.userData.cap = 69;
+  g.userData.cap = 52;
   return seeThrough(g);
 }
 

@@ -4,11 +4,11 @@
 const even = (n, start, step) => Array.from({ length: n }, (_, i) => start + i * step);
 
 export const FINISHES = {
-  satinBrass:    { color: 0xbfa878, rough: 0.46, metal: 0.72, cut: 0xffe6a6 },
-  polishedBrass: { color: 0xd2ba80, rough: 0.27, metal: 0.8,  cut: 0xfff0bd },
-  nickel:        { color: 0xc3c9cc, rough: 0.34, metal: 0.75, cut: 0xffdf98 },
-  steel:         { color: 0x98a1a9, rough: 0.5,  metal: 0.72, cut: 0xeef3f6 },
-  agedBrass:     { color: 0x8f7d5c, rough: 0.55, metal: 0.65, cut: 0xffdf98 },
+  satinBrass:    { color: 0xc9a25c, rough: 0.42, metal: 0.8, cut: 0xffdf95 },
+  polishedBrass: { color: 0xdcb566, rough: 0.26, metal: 0.86,  cut: 0xffe7a8 },
+  nickel:        { color: 0xc6cbce, rough: 0.32, metal: 0.82, cut: 0xf7cf80 },
+  steel:         { color: 0x9ba4ac, rough: 0.45, metal: 0.78, cut: 0xeef3f6 },
+  agedBrass:     { color: 0x94794a, rough: 0.52, metal: 0.74, cut: 0xf7cf80 },
   darkWorn:      { color: 0x6b655c, rough: 0.58, metal: 0.62, cut: 0xf3e2b4 },
 };
 

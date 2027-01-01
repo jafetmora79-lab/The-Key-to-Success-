@@ -12,8 +12,51 @@ export function mat(color, opts = {}) {
   }
   return mats.get(key);
 }
-export const metal = (color, roughness = 0.38) => mat(color, { metalness: 0.8, roughness });
-export const smoothMetal = (color, roughness = 0.3) => mat(color, { metalness: 0.8, roughness, flatShading: false });
+// Brushed grain, worked out in the shader from the model's own coordinates: fine streaks along x that tint the metal,
+// vary its sheen and tip the normal a little, so a flat face catches the light in lines and not as one grey slab.
+// fine: streaks per modelling unit. chain: an earlier onBeforeCompile to keep.
+export function brushed(m, fine = 2.2, strength = 1, chain) {
+  m.onBeforeCompile = (s) => {
+    chain?.(s);
+    s.vertexShader = `varying vec3 vGrain;\n${s.vertexShader}`.replace('#include <begin_vertex>', '#include <begin_vertex>\nvGrain = position;');
+    s.fragmentShader = `varying vec3 vGrain;
+      float gHash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+      float gNoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(gHash(i), gHash(i + vec2(1, 0)), f.x), mix(gHash(i + vec2(0, 1)), gHash(i + vec2(1, 1)), f.x), f.y); }
+      ${s.fragmentShader}`
+      .replace('#include <map_fragment>', `#include <map_fragment>
+        vec2 gp = vec2(vGrain.x * ${(fine * 0.05).toFixed(4)}, (vGrain.y + vGrain.z * 0.83) * ${fine.toFixed(3)});
+        float grain = (gNoise(gp) * 0.5 + gNoise(gp * vec2(1.7, 3.1)) * 0.5 - 0.5) * ${strength.toFixed(2)};
+        grain *= 1.0 - smoothstep(0.35, 1.1, fwidth(gp.y)); // no shimmer from afar
+        float smudge = gNoise(vGrain.xy * ${(fine * 0.07).toFixed(4)} + 9.0) - 0.5;
+        diffuseColor.rgb *= 1.0 + grain * 0.085 + smudge * 0.03;`)
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = clamp(roughnessFactor + grain * 0.13 + smudge * 0.12, 0.08, 1.0);')
+      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize(normal + vec3(0.0, grain * 0.07, 0.0));');
+  };
+  m.customProgramCacheKey = () => `brushed${fine}/${strength}/${!!chain}`;
+  return m;
+}
+const steelOnce = (m) => (m.userData.brushed ? m : ((m.userData.brushed = true), brushed(m, 2.2, 0.8)));
+export const metal = (color, roughness = 0.38) => steelOnce(mat(color, { metalness: 0.82, roughness }));
+export const smoothMetal = (color, roughness = 0.3) => steelOnce(mat(color, { metalness: 0.82, roughness, flatShading: false }));
+
+// Soft dark pools where things stand on a surface: cheap ambient occlusion, all in one draw call per batch.
+// spots: [x, y, z, width, depth, strength?]. wall: lay them upright instead of flat.
+let blob;
+export function contactShadows(parent, spots, { wall = false, opacity = wall ? 0.26 : 0.5 } = {}) {
+  blob ??= canvasTexture(64, 64, (g) => {
+    const px = g.createImageData?.(64, 64);
+    if (!px?.data) return;
+    const edge = (v) => { const t = Math.min(1, (1 - Math.abs(v / 31.5 - 1)) / 0.42); return t * t * (3 - 2 * t); };
+    for (let y = 0; y < 64; y++) for (let x = 0; x < 64; x++) px.data.set([255, 255, 255, 255 * edge(x) * edge(y)], (y * 64 + x) * 4);
+    g.putImageData(px, 0, 0);
+  });
+  const geo = new THREE.PlaneGeometry(1, 1);
+  if (!wall) geo.rotateX(-Math.PI / 2);
+  const mesh = instanced(parent, geo, new THREE.MeshBasicMaterial({ map: blob, color: 0x2a1509, transparent: true, opacity, depthWrite: false, toneMapped: false }),
+    spots.map(([x, y, z, w, d]) => ({ p: [x, y, z], s: wall ? [w, d, 1] : [w, 1, d] })), false);
+  mesh.renderOrder = -1;
+  return mesh;
+}
 export const unseen = new THREE.MeshBasicMaterial({ visible: false });
 
 export function add(parent, geo, material, x = 0, y = 0, z = 0, shadow = true) {
@@ -36,11 +79,11 @@ export function rod(parent, r1, r2, h, seg, material, x, y, z, axis = 'z') {
 
 // Chamfered slab: a polygon extruded with a small bevel. plane says where the polygon lives:
 // 'xy' extrudes along z, 'zy' (a side profile, points are [z, y]) along x, 'xz' (a footprint) along y.
-export function slab(parent, points, depth, material, { plane = 'xy', bevel = 1, at = [0, 0, 0], holes = [] } = {}) {
+export function slab(parent, points, depth, material, { plane = 'xy', bevel = 1, round = 1, at = [0, 0, 0], holes = [] } = {}) {
   const shape = points instanceof THREE.Shape ? points : new THREE.Shape(points.map(([x, y]) => new THREE.Vector2(x, y)));
   for (const h of holes) shape.holes.push(h instanceof THREE.Path ? h : new THREE.Path(h.map(([x, y]) => new THREE.Vector2(x, y))));
   const g = new THREE.ExtrudeGeometry(shape, {
-    depth: depth - 2 * bevel, bevelEnabled: bevel > 0, bevelSize: bevel, bevelOffset: -bevel, bevelThickness: bevel, bevelSegments: 1, curveSegments: 10,
+    depth: depth - 2 * bevel, bevelEnabled: bevel > 0, bevelSize: bevel, bevelOffset: -bevel, bevelThickness: bevel, bevelSegments: round, curveSegments: 12,
   });
   g.translate(0, 0, bevel - depth / 2);
   if (plane === 'zy') g.applyMatrix4(new THREE.Matrix4().makeBasis(new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, 1, 0), new THREE.Vector3(-1, 0, 0)));

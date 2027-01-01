@@ -9,11 +9,12 @@ function thin(material) {
     const m = material.clone();
     m.transparent = true; m.depthWrite = true;
     m.onBeforeCompile = (s) => {
+      material.onBeforeCompile(s);
       Object.assign(s.uniforms, u);
       s.fragmentShader = `uniform vec2 uSeeAt; uniform vec2 uSeeR; uniform float uSee;\n${s.fragmentShader}`.replace('#include <map_fragment>', `#include <map_fragment>
         diffuseColor.a *= mix(1.0, mix(0.34, 1.0, smoothstep(0.3, 1.0, length((gl_FragCoord.xy - uSeeAt) / uSeeR))), uSee);`);
     };
-    m.customProgramCacheKey = () => 'see';
+    m.customProgramCacheKey = () => `see${material.customProgramCacheKey()}`;
     patched.set(material, m);
   }
   return patched.get(material);
