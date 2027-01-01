@@ -3,12 +3,12 @@ import { KEY_TYPES, typeById } from './keytypes.js';
 
 // Every entry does something you can see or feel; `app` is where the computer lists it.
 export const CATALOG = [
-  { id: 'tri', tier: 1, price: 20, name: 'Triangular file', text: 'Sharp teeth. Cuts about half again as fast as your worn one.' },
-  { id: 'needle', tier: 1, price: 35, name: 'Needle file', text: 'Slim and gentle. Tidies corners and leaves a smooth surface.' },
-  { id: 'flat', tier: 1, price: 45, name: 'Flat file', text: 'A broad edge that levels a notch floor quickly.' },
-  { id: 'half', tier: 1, price: 55, name: 'Half-round file', text: 'A curved belly that blends slopes without leaving corners.' },
+  { id: 'tri', tier: 1, price: 20, name: 'Triangular file', text: 'The all-rounder. Cuts about half again as fast as your worn one.' },
+  { id: 'needle', tier: 1, price: 35, name: 'Needle file', text: 'For the last few strokes. Slow and hard to overdo, and leaves the notch smooth.' },
+  { id: 'flat', tier: 1, price: 45, name: 'Flat file', text: 'For the first strokes. Removes metal fast and leaves it rough.' },
+  { id: 'half', tier: 1, price: 55, name: 'Half-round file', text: 'Cuts on the way back as well as forward, so half the rubbing.' },
   { id: 'caliper', tier: 1, price: 90, name: 'Caliper', text: 'Shows how deep a notch is on both keys while you file.' },
-  { id: 'jig', tier: 1, price: 130, name: 'Marking jig', text: 'A feeler that settles the chisel under the nearest notch.' },
+  { id: 'jig', tier: 1, price: 130, name: 'Marking jig', text: 'Reads the original. Each mark also gets a line showing how deep to file.' },
   { id: 'premium', tier: 1, price: 220, name: 'Premium file set', text: 'A fine-cut file that bites both ways, and a coarse one for fast removal.' },
   { id: 'maglamp', tier: 2, price: 70, name: 'Magnifying arm', text: 'Clamps to the bench and lets you lean in much closer.' },
   { id: 'vac', tier: 2, price: 110, name: 'Shavings extractor', text: 'Pulls filings off the vise as you work. No more brushing.' },
@@ -17,7 +17,7 @@ export const CATALOG = [
   { id: 'organizer', tier: 2, price: 190, name: 'Automatic organizer', text: 'Lamps under the rack point out the two likeliest families for the key in your hand.' },
   { id: 'polisher', tier: 3, price: 165, name: 'Polishing wheel', text: 'Buffs a finished key to a shine. Picky clients notice.' },
   { id: 'rotary', tier: 3, price: 290, name: 'Rotary tool', text: 'Hold it on the metal and it grinds by itself. You steer.' },
-  { id: 'mpress', tier: 3, price: 420, name: 'Marking press', text: 'Pull the lever once to mark every notch.' },
+  { id: 'mpress', tier: 3, price: 420, name: 'Marking press', text: 'Pull the lever once: every notch marked, with a line for its depth.' },
   { id: 'deburr', tier: 3, price: 480, name: 'Deburring wheel', text: 'Strips burrs and debris in seconds.' },
   { id: 'assist', tier: 3, price: 900, name: 'Assisted filing head', text: 'A powered head that stops at the depth of the original.' },
   { id: 'duplicator', tier: 3, price: 1250, name: 'Key duplicator', text: 'Clamp both keys, switch on, guide the carriage. A copy in under a minute.' },
@@ -35,6 +35,9 @@ export const itemById = (id) => CATALOG.find((i) => i.id === id);
 export const TIERS = { 1: 'Hand tools', 2: 'Workspace', 3: 'Machines', 4: 'Business', 5: 'Locked objects' };
 // What each purchase puts in your hand during filing
 export const FILES_FROM = { worn: ['worn'], tri: ['tri'], needle: ['needle'], flat: ['flat'], half: ['half'], premium: ['premium', 'coarse'], rotary: ['rotary'], assist: ['assist'] };
+export const FILE_ROLES = { worn: 'slow', tri: 'all-round', needle: 'finish smooth', flat: 'fast, rough', half: 'cuts both ways', premium: 'fast and smooth', coarse: 'fastest, rough', rotary: 'hold, no rubbing', assist: 'stops at depth' };
+// Starting a key again costs the blank and a little money
+export const scrapFee = (order) => Math.max(2, Math.min(10, Math.round(order.price * 0.1)));
 export const FILE_NAMES = { worn: 'Worn file', tri: 'Triangular', needle: 'Needle', flat: 'Flat', half: 'Half-round', premium: 'Fine-cut', coarse: 'Coarse', rotary: 'Rotary tool', assist: 'Assisted' };
 
 export const PACK = { size: 24, price: 8 };

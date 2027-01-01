@@ -104,7 +104,7 @@ button:disabled { opacity: .45; cursor: default; }
 
 /* Precision work: nothing over the blades */
 .precise #heat-plate, .precise #slip:not(.rush), .precise #slip-pic { display: none; }
-.precise #task { position: fixed; left: 190px; top: 14px; max-width: 320px; text-align: left; padding: 6px 16px 7px; } .precise #task h2 { font-size: 13px; } .precise #task p { font-size: 18px; line-height: 1; }
+.precise #task { position: fixed; left: 190px; top: 14px; max-width: 216px; text-align: left; padding: 6px 16px 7px; } .precise #task h2 { font-size: 13px; } .precise #task p { font-size: 18px; line-height: 1; }
 .left #lens { left: auto; right: 14px; } .left #chips { right: auto; left: 14px; }
 .at-crt #hud { display: none; }
 
@@ -118,8 +118,11 @@ button:disabled { opacity: .45; cursor: default; }
   #lens, #lens-glass { width: 142px; } #lens-glass { height: 142px; border-width: 8px; }
 }
 @media (max-width: 700px) {
-  #chips { left: 10px; right: 10px; top: auto; bottom: 74px; flex-direction: row; } #readout { top: auto; bottom: 236px; }
-  .precise #task { left: 12px; top: 62px; max-width: 200px; } #lens { bottom: 200px; }
+  #chips { left: 0; right: 0; padding: 0 10px; top: auto; bottom: 118px; flex-flow: row nowrap; justify-content: safe center; overflow-x: auto; scrollbar-width: none; touch-action: pan-x; } #chips button { flex: none; } #readout { top: auto; bottom: 236px; }
+  .precise #task { left: 12px; top: 62px; max-width: 200px; } #lens { bottom: 182px; } #lens-toggle { left: 150px; bottom: 0; } .left #lens-toggle { left: auto; right: 150px; }
+  .precise #toast { position: fixed; right: 10px; bottom: 236px; max-width: calc(100vw - 186px); } .left.precise #toast { right: auto; left: 10px; } .precise #readout { top: 176px; bottom: auto; }
 }
 @media (min-width: 701px) { .os-back { display: none; } }
 @media (max-height: 620px) and (min-width: 701px) { #chips { flex-wrap: wrap-reverse; top: 120px; bottom: 76px; max-width: 280px; } }
+
+#chips button small { display: block; font-size: 14px; line-height: 1; letter-spacing: 0; text-transform: none; font-family: 'VT323', monospace; opacity: .75; }

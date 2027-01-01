@@ -79,9 +79,9 @@ const ROCK = { rock: 0.133, shift: 0.34 };
 const FILES = {
   worn:    { pts: tri(4, 0.35), tip: 0.8, wood: 2, coarse: 1, tint: 0x8b8375, ...ROCK },
   tri:     { pts: tri(3.7, 0.35), tip: 0.74, wood: 0, coarse: 0.85, tint: 0xa3abb2, ...ROCK },
-  needle:  { pts: tri(2.4, 0.12), tip: 0.5, wood: 1, coarse: 0.45, tint: 0xb6bdc4, r: 7, hl: 80, rock: 0.133, shift: 0.12 },
-  flat:    { pts: [[-1.95, 0], [1.95, 0], [2.3, 2.6], [2.3, 3.7], [2, 4], [-2, 4], [-2.3, 3.7], [-2.3, 2.6]], tip: 0.86, wood: 3, coarse: 0.9, tint: 0x9ba3aa },
-  half:    { pts: [...Array.from({ length: 11 }, (_, i) => { const x = ((i - 5) / 5) * 2.55; return [x, (x * x) / 3.3]; }), [2.1, 2.7], [-2.1, 2.7]], tip: 0.72, wood: 0, coarse: 0.9, tint: 0x9ca4ab },
+  needle:  { pts: tri(3.6, 0.35), tip: 0.5, wood: 1, coarse: 0.45, tint: 0xb6bdc4, r: 7, hl: 80, ...ROCK },
+  flat:    { pts: [[-0.69, 0], [0.69, 0], [2.6, 2.48], [2.6, 3.7], [2.3, 4], [-2.3, 4], [-2.6, 3.7], [-2.6, 2.48]], tip: 0.86, wood: 3, coarse: 0.9, tint: 0x9ba3aa },
+  half:    { pts: [...Array.from({ length: 11 }, (_, i) => { const x = ((i - 5) / 5) * 2.55; return [x, (x * x) / 2.4]; }), [2.1, 3.1], [-2.1, 3.1]], tip: 0.72, wood: 0, coarse: 0.9, tint: 0x9ca4ab },
   premium: { pts: tri(3.6, 0.35), tip: 0.7, wood: 4, coarse: 0.5, tint: 0xc4ccd4, collar: 0xd9b366, ...ROCK },
   coarse:  { pts: tri(4.2, 0.35), tip: 0.84, wood: 4, coarse: 1.7, tint: 0x848a90, r: 9.5, ...ROCK },
 };

@@ -27,8 +27,17 @@ test('each file behaves differently', () => {
   assert.ok(m.coarse > m.tri && m.needle < m.worn);
   assert.ok(cut.needle.finish() > cut.worn.finish() + 0.25 && cut.premium.finish() > cut.coarse.finish() + 0.4);
   assert.ok(TOOLS.premium.pull / TOOLS.premium.push > TOOLS.worn.pull / TOOLS.worn.push, 'the premium file bites on the way back too');
-  const width = (p) => p.h.filter((h, i) => p.base[i] - h > 0.05).length;
-  assert.ok(width(cut.flat) > width(cut.needle), 'a flat file cuts wider than a needle file');
+  // Any file, used to the right depth, makes a notch that scores full marks for shape: none is a trap
+  const t = typeById('penny'), depths = [1.2, 0.7, 1.2, 0.95, 1.2], target = cutProfile(t, depths);
+  for (const [k, tool] of Object.entries(TOOLS)) {
+    const p = new HeightProfile(BLADE.n, t.blade);
+    t.cuts.forEach((x) => { for (let n = 0; n < 5000 && p.heightAt(x) > target.heightAt(x) + 0.02; n++) p.file(x, 0.01, tool); });
+    assert.ok(scoreKey(t, target, p).match >= 97, `${k} ${scoreKey(t, target, p).match}`);
+  }
+  // ...and a few strokes of the needle file make a rough notch smooth without really deepening it
+  const q = new HeightProfile(BLADE.n, t.blade); for (let n = 0; n < 40; n++) q.file(t.cuts[1], 0.02, TOOLS.flat);
+  const rough = q.finish(), deep = q.heightAt(t.cuts[1]); for (let n = 0; n < 12; n++) q.file(t.cuts[1], 0.006, TOOLS.needle);
+  assert.ok(q.finish() > rough + 0.4 && deep - q.heightAt(t.cuts[1]) < 0.1, `${rough} ${q.finish()} ${deep - q.heightAt(t.cuts[1])}`);
 });
 
 test('the assisted filer stops at the original depth, other tools do not', () => {

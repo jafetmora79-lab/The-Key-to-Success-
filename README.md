@@ -20,7 +20,7 @@ Open <http://localhost:8080>. The terminal also prints an address for a phone on
 | Turn a key over | Drag | Drag |
 | Place the blank | Drag it to the jaws, or click it | Same |
 | Tighten or open the vise | Drag around the T-handle, or click it a few times | Same |
-| Mark | Click below each notch | Tap |
+| Mark | Click each notch in the key above, or the blank below it | Tap |
 | File | Hold on a mark and rub up and down | Same |
 | Look closer | Mouse wheel | **Look closer** button |
 | Return to the normal view, step back, or leave the computer | Right-click | **Step back** or **LEAVE** |
@@ -32,7 +32,9 @@ Open <http://localhost:8080>. The terminal also prints an address for a phone on
 
 **Heat** rises with suspicious jobs and with what you keep or read. At four, the shadier clients stop writing until ordinary work cools it.
 
-Let go of the file at any time to compare with the original above. Metal never grows back, but a spoiled blank only costs you a blank.
+Let go of the file at any time to compare with the original above. Metal never grows back. **Start again** bins the blank, charges a few dollars and gives you a fresh one.
+
+**Files** all cut the same shape, so none is ever the wrong one. They differ in speed and finish: flat or coarse to remove metal fast, needle for the last few strokes to leave it smooth, triangular or fine-cut for everything. Each button says what its file is for.
 
 While you file, the tool thins out where it touches the key and the magnifier shows the same spot without the tool. The camera never moves during a stroke.
 

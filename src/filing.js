@@ -1,6 +1,7 @@
 // Hands-on work at the vise: placing, clamping, marking, filing, brushing. In work space (key units),
 // whose origin is the blank's shoulder. Every controller has down/move/up/update/dispose.
 import * as THREE from '../vendor/three.module.js';
+import { SKEW } from './vise.js';
 import { BLADE, TOOLS } from './profile.js';
 import { KEY, MM, MM_IN_KEY } from './dims.js';
 import { mat } from './build.js';
@@ -52,16 +53,18 @@ export class Workpiece {
   constructor(key) { this.key = key; this.profile = key.profile; this.marks = []; this.nicked = false; }
   get x1() { return this.profile.x1; }
   clampX(x) { return Math.min(this.x1 - 0.9, Math.max(0.45, x)); }
-  addMark(x) {
+  // y: height the notch should reach, if something has measured it
+  addMark(x, y) {
     if (this.marks.some((m) => Math.abs(m.x - x) < 0.3)) return false;
     const mesh = new THREE.Mesh(new THREE.BoxGeometry(0.07, 1, 0.02), mat(0x2b1a12, { roughness: 1 }));
     mesh.position.set(x, 0, BLADE.thickness / 2 + 0.006);
     this.key.add(mesh);
+    if (y < BLADE.height - 0.15) { const line = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.05, 0.02), mat(0xff9a1f, { emissive: 0xb35a00 })); line.position.set(x, y - 0.03, BLADE.thickness / 2 + 0.012); this.key.add(line); mesh.userData.line = line; }
     this.marks.push({ x, mesh });
     this.refresh();
     return true;
   }
-  undoMark() { const m = this.marks.pop(); if (m) this.key.remove(m.mesh); }
+  undoMark() { const m = this.marks.pop(); if (m) { this.key.remove(m.mesh); m.mesh.userData.line?.removeFromParent(); } }
   refresh() {
     for (const { x, mesh } of this.marks) {
       const top = this.profile.heightAt(x) - 0.04, bottom = 1.1;
@@ -179,8 +182,11 @@ export class Clamping {
 
 // ---------- chisel marks ----------
 export class Marking {
-  constructor({ space, rig, tools, cuts, jig }, work, onChange) {
-    Object.assign(this, { rig, space, work, onChange, cuts: jig ? cuts : null });
+  constructor({ space, rig, tools, cuts, depth }, work, onChange) {
+    Object.assign(this, { rig, space, work, onChange, cuts, depth });
+    // A line of light from the notch in the original down to the blank
+    this.guide = new THREE.Mesh(new THREE.BoxGeometry(0.07, 8, 0.01), new THREE.MeshBasicMaterial({ color: 0xffb52e, transparent: true, opacity: 0.75, depthTest: false }));
+    this.guide.renderOrder = 9; this.guide.visible = false; space.add(this.guide);
     this.chisel = new Held(space, tools.chisel);
     this.hammer = new Held(space, tools.hammer);
     this.q = new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.31, -0.2 * rig.hand, 0, 'YXZ'));
@@ -191,10 +197,11 @@ export class Marking {
   #aim(e) {
     const p = onBlade(this.rig, this.space, e);
     if (!p) return;
-    this.want = this.work.clampX(p.x);
-    if (this.cuts) { // the jig's feeler drops into the original's notch
+    // You aim at the near face, which the slanted view draws a little to the side of the blade's middle
+    this.want = this.work.clampX(p.x - SKEW * this.rig.hand * BLADE.thickness / 2);
+    { // tap the notch in the original or the blank below it: near enough finds the middle
       const c = this.cuts.reduce((a, b) => (Math.abs(b - this.want) < Math.abs(a - this.want) ? b : a));
-      if (Math.abs(c - this.want) < 0.5) this.want = c;
+      this.on = Math.abs(c - this.want) < 0.7; if (this.on) this.want = c;
     }
   }
   move(e) { this.#aim(e); }
@@ -207,7 +214,7 @@ export class Marking {
     this.busy = true;
     await tween(0.06, (k) => { this.gap = 1.2 * (1 - k); }, easeOut);
     await tween(0.07, (k) => { this.swing = 1 - k; }, (t) => t * t);
-    const ok = this.work.addMark(this.x);
+    const ok = this.work.addMark(this.x, this.depth?.(this.x));
     if (ok) { sfx.tap(); this.rig.shake = 0.012; navigator.vibrate?.(12); } else sfx.click();
     this.onChange(ok);
     this.busy = false; // the next tap may land while the hammer is still drawing back
@@ -215,13 +222,14 @@ export class Marking {
   }
   update(dt) {
     if (!this.busy) this.x = damp(this.x, this.want, 30, dt);
+    this.guide.visible = !!this.on; this.guide.position.set(this.want, 4.2, BLADE.thickness / 2);
     const tip = V(this.x, 2.1, BLADE.thickness / 2).addScaledVector(this.out, this.gap * 0.9);
     see.at(this.space.localToWorld(V(this.x, 2.1, BLADE.thickness / 2)), 2 * KEY, 2.2 * KEY, this.gap < 1 ? 1 : 0.55);
     this.chisel.pose(tip, this.q, dt);
     const cap = tip.clone().addScaledVector(this.out, 52 * MM_IN_KEY + this.swing * 5);
     this.hammer.pose(cap, this.q, dt);
   }
-  dispose() { this.chisel.release(); this.hammer.release(); }
+  dispose() { this.guide.removeFromParent(); this.chisel.release(); this.hammer.release(); }
 }
 
 // ---------- filing ----------
@@ -273,7 +281,7 @@ export class Filing {
     sfx.click();
     if (this.spec.power) motor('hand', true, this.spec.pitch);
   }
-  up() { if (this.pressed && this.spec.power) motor('hand', false); this.pressed = false; }
+  up() { if (this.pressed && this.spec.power) motor('hand', false); if (this.pressed) this.lifted?.(this.x); this.pressed = false; }
   move(e) {
     if (!this.pressed) { this.#aim(e); return; }
     const upp = this.rig.viewHeight() / KEY / innerHeight;

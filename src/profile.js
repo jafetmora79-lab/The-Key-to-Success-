@@ -3,18 +3,19 @@
 
 export const BLADE = { x0: -1, x1: 10, n: 221, height: 3, thickness: 0.9, floor: 1.05 };
 
-// Cutting tools. Cross-section along the stroke: a flat edge with sloped sides, or a round belly.
+// Cutting tools. All of them cut the shape a notch should have, so no file can spoil one by being the wrong file.
+// What differs is speed, the surface left behind, and how the hand works it.
 //   push/pull  metal removed per unit of rubbing on each stroke    rough  surface left behind, 0 smooth .. 1 torn
 //   sink       deepest single bite                                 power  cuts by itself while held down
 export const TOOLS = {
   worn:    { flat: 0.46, slope: 1.3, reach: 0.95, push: 0.0068, pull: 0.0036, sink: 0.05, rough: 0.55, pitch: 0.9 },
   tri:     { flat: 0.46, slope: 1.3, reach: 0.95, push: 0.0105, pull: 0.0058, sink: 0.06, rough: 0.42, pitch: 1 },
-  needle:  { flat: 0.16, slope: 1.3, reach: 0.6,  push: 0.0048, pull: 0.0034, sink: 0.03, rough: 0.14, pitch: 1.45 },
-  flat:    { flat: 1.3,  slope: 7,   reach: 0.78, push: 0.0155, pull: 0.0070, sink: 0.05, rough: 0.34, pitch: 0.82 },
-  half:    { round: 0.55, reach: 0.85,            push: 0.0120, pull: 0.0064, sink: 0.05, rough: 0.34, pitch: 0.92 },
+  needle:  { flat: 0.46, slope: 1.3, reach: 0.95, push: 0.0044, pull: 0.0036, sink: 0.025, rough: 0.06, pitch: 1.45 },
+  flat:    { flat: 0.46, slope: 1.3, reach: 0.95, push: 0.0180, pull: 0.0070, sink: 0.07, rough: 0.72, pitch: 0.82 },
+  half:    { flat: 0.46, slope: 1.3, reach: 0.95, push: 0.0110, pull: 0.0110, sink: 0.05, rough: 0.32, pitch: 0.92 },
   premium: { flat: 0.46, slope: 1.3, reach: 0.95, push: 0.0125, pull: 0.0110, sink: 0.05, rough: 0.12, pitch: 1.2 },
   coarse:  { flat: 0.46, slope: 1.3, reach: 0.95, push: 0.0240, pull: 0.0100, sink: 0.1,  rough: 0.85, pitch: 0.66 },
-  rotary:  { round: 0.45, reach: 0.7,             push: 0.0125, pull: 0.0125, sink: 0.05, rough: 0.3,  pitch: 1.7, power: 62 },
+  rotary:  { flat: 0.46, slope: 1.3, reach: 0.95, push: 0.0125, pull: 0.0125, sink: 0.05, rough: 0.3,  pitch: 1.7, power: 62 },
   assist:  { flat: 0.46, slope: 1.3, reach: 0.95, push: 0.0140, pull: 0.0140, sink: 0.05, rough: 0.25, pitch: 1.1, power: 78, guided: true },
 };
 export const FILE_TOOL = TOOLS.tri;

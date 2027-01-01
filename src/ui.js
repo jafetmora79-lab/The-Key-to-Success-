@@ -61,11 +61,13 @@ export const ui = {
     $('chips').replaceChildren(...(files.length > 1 ? files : []).map((f) => {
       const el = document.createElement('button');
       el.textContent = f.name;
+      if (f.role) { const r = document.createElement('small'); r.textContent = f.role; el.append(r); }
       el.setAttribute('role', 'radio');
       el.setAttribute('aria-checked', f.id === current);
       el.onclick = () => { pick(f.id); this.chips(files, f.id, pick); };
       return el;
     }));
+    $('chips').querySelector('[aria-checked="true"]')?.scrollIntoView({ inline: 'center', block: 'nearest' });
   },
   readout(text) { $('readout').hidden = !text; if (text && $('readout').textContent !== text) $('readout').textContent = text; },
 

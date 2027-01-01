@@ -104,9 +104,14 @@ function applyState() {
 }
 // What the monitor shows while you are across the room
 function paintTube() {
-  const unread = state.mail.filter((m) => !m.read), m = unread[0], cut = (t, n) => (t.length > n ? `${t.slice(0, n - 1)}.` : t);
-  const lines = m ? [[`INBOX / ${String(unread.length).padStart(3, '0')}`, 12, 30, 30], ['-', 12, 38, 200, '#2b9a48'], [`FROM: ${cut(senderOf(m.from).name.toUpperCase(), 17)}`, 12, 62, 22], [cut(m.subject, 23), 12, 92, 22]] : [['HOLLOW/OS', 12, 30, 30], ['-', 12, 38, 200, '#2b9a48'], ['NO NEW MAIL', 12, 64, 22, '#37c25a']];
-  const j = m?.job && jobs.jobOf(state, m.job); if (j) lines.push([`$${j.price * j.copies}`, 12, 128, 34]);
+  const list = state.mail.filter((x) => !x.gone), m = list.find((x) => !x.read), unread = list.filter((x) => !x.read).length, cut = (t, n) => (t.length > n ? `${t.slice(0, n - 1)}.` : t);
+  const lines = [['-', 0, 0, 384, '#1f7a38', 44], ['MAIL', 16, 33, 40, '#d6ffdf'], [unread ? `${unread} NEW` : 'NO NEW', 368, 33, 40, '#d6ffdf', true]];
+  list.slice(0, 5).forEach((x, i) => {
+    const y = 86 + i * 44, c = x.read ? '#2b9a48' : '#8dffa4', j = x.job && jobs.jobOf(state, x.job);
+    if (!x.read) lines.push(['-', 16, y - 17, 10, c, 10]);
+    lines.push([cut(senderOf(x.from).name, 15), 38, y, 36, c]);
+    if (j?.status === 'offered') lines.push([`$${j.price * j.copies}`, 368, y, 36, c, true]);
+  });
   room.crt.show(lines, !!m);
 }
 const persist = () => saves.save(state);
@@ -136,7 +141,7 @@ const STATIONS = {
   vise: view(atBench(-0.06, 0.01, 0), atBench(0.1, 0.12, 0.13), -0.42, 0.3, 28, 0.3, 1.2),
   // Precision: the blade fills two thirds of the width, the original right above it
   work: { ...precise(-2.6, 11.8, -0.6, 8.7, 1), from: TASK },
-  mark: { ...precise(-4.5, 15.5, -5.2, 8.6, 1), from: TASK },
+  mark: { ...precise(-4.5, 15.5, -5.2, 9.3, 1), from: TASK },
   sweep: { ...precise(-6, 19, -6, 9, 1), from: TASK },
   // Workbench: step back from the same place to see the vise and the files around it
   around: view(atBench(-0.24, -0.08, -0.1), atBench(0.25, 0.23, 0.14), -0.12, 0.38, 32, 0.45),
@@ -651,13 +656,27 @@ async function carryOriginal(original, seconds = 0.8) {
 
 // Returns { key, right } for a finished copy, or null if the player gives the order up.
 async function cutOne(order, original) {
+  game.order = order;
+  let blank = await pickBlank(order, original), swap = false;
   for (;;) {
-    const blank = await pickBlank(order, original);
     if (!blank) return null;
-    const out = await workOn(order, original, blank);
-    if (out === 'restart') { blank.dispose(); continue; }
-    return out;
+    const out = await workOn(order, original, blank, swap);
+    if (out !== 'restart') return out;
+    scrap();
+    const type = blank.type;
+    gear.vise.set(0); blank.dispose();
+    // The right family is already known, so nobody has to walk to the wall again
+    swap = type === original.type && state.stock[type.id] > 0;
+    if (!swap) { ui.toast(type === original.type ? 'That was the last blank.' : 'Find the right blank this time.'); blank = await pickBlank(order, original); continue; }
+    state.stock[type.id]--; applyState(); persist();
+    blank = withGrab(new Key(type)); blank.scale.setScalar(KEY); world.add(blank); blank.position.copy(room.blankSpot.p).add(V(0, 0.08, 0));
   }
+}
+// Easier to grab than a real 8 mm blade
+function withGrab(blank) {
+  const grab = new THREE.Mesh(new THREE.BoxGeometry(24, 12, 9), new THREE.MeshBasicMaterial({ visible: false }));
+  grab.position.set(1, 1.5, 0); blank.add(grab); blank.userData.grab = grab;
+  return blank;
 }
 
 // A dark plate behind the key being matched, so nothing behind it confuses the outline
@@ -728,11 +747,7 @@ async function pickBlank(order, original) {
       persist();
       sfx.clink();
       await flyTo(blank, world, { p: from.p.clone().add(V(0, 0.004, 0.06)), r: E(0, 0, -Math.PI / 2), s: KEY, seconds: 0.35 });
-      // Easier to grab than a real 8 mm blade
-      const grab = new THREE.Mesh(new THREE.BoxGeometry(24, 12, 9), new THREE.MeshBasicMaterial({ visible: false }));
-      grab.position.set(1, 1.5, 0);
-      blank.add(grab);
-      blank.userData.grab = grab;
+      withGrab(blank);
       if (narrow) hold.position.z = -0.2;
       return blank;
     }
@@ -742,7 +757,7 @@ async function pickBlank(order, original) {
 const toTray = (key, seconds = 0.8) => flyTo(key, world, { p: room.blankSpot.p, r: room.blankSpot.r, s: KEY, arc: 0.03, seconds });
 const toHolder = (original, seconds = 0.9) => flyTo(original, work, { p: V(ORIGINAL.x * rig.hand, ORIGINAL.y, ORIGINAL.z), arc: 0.03, seconds });
 
-async function workOn(order, original, blank) {
+async function workOn(order, original, blank, swap = false) {
   const piece = (game.work = new Workpiece(blank));
   if (blank.userData.recut) piece.filed = 1; // already cut once: no marking again
   inLens(blank);
@@ -754,6 +769,12 @@ async function workOn(order, original, blank) {
   await goTo('bench', 0.9);
   sfx.clink();
   let route = 'vise', stage = 'place';
+  if (swap && !has('duplicator') && !has('mpress')) { // a fresh blank straight into the jaws
+    await flyTo(blank, work, { p: V(0, 0, 0), arc: 0.03, seconds: 0.5 });
+    await tween(0.35, (k) => gear.vise.set(k, 0.45)); sfx.clunk();
+    if (await mark(original, piece) === 'restart') return 'restart';
+    stage = 'file';
+  }
   if (has('duplicator') || has('mpress')) {
     say('Choose how to cut it', 'By hand in the vise, or use a machine you own.');
     const b = [{ id: 'vise', label: 'Use the vise', kind: 'secondary' }];
@@ -767,12 +788,13 @@ async function workOn(order, original, blank) {
   for (;;) {
     if (stage === 'place') {
       await clampIn(original, blank);
-      if (!piece.marks.length && !piece.filed) await mark(original, piece);
+      if (!piece.marks.length && !piece.filed && await mark(original, piece) === 'restart') return 'restart';
       stage = 'file';
     }
     if (stage === 'file') {
       const r = await file(original, piece);
-      if (r === 'marks') { await mark(original, piece); continue; }
+      if (r === 'restart') return r;
+      if (r === 'marks') { if (await mark(original, piece) === 'restart') return 'restart'; continue; }
       await brush(piece);
       await openVise(blank);
       piece.clearMarks();
@@ -812,18 +834,29 @@ async function clampIn(original, blank) {
   pointAt(null);
 }
 
+// Spoiled it? Bin the blank and take another, for a small fee
+const startAgain = (done) => ({ label: `Start again (-$${eco.scrapFee(game.order)})`, kind: 'secondary', onClick: async () => {
+  const yes = await ui.note('Start this key again?', `The blank goes in the scrap tin and $${eco.scrapFee(game.order)} goes with it. You get a fresh one, ready to mark.`, [{ id: 'no', label: 'Keep going', kind: 'secondary' }, { id: 'yes', label: 'Start again' }]) === 'yes';
+  if (yes) done('restart');
+} });
+function scrap() { state.money = Math.max(0, state.money - eco.scrapFee(game.order)); sfx.clunk(); shavings.clear(); applyMoney(); persist(); }
+
 // 5. Chisel marks by eye
 async function mark(original, piece) {
   game.step = 'mark';
-  teach('Mark the notches', 'Look at the key above. Tap the blank right below each notch to chisel a line.', 'Chisel a line below each notch.');
+  teach('Mark the notches', 'Tap each notch in the key above. The yellow line shows where the chisel will strike the blank.', 'Tap each notch in the key above.');
   goTo('mark', 0.6);
-  const jig = eco.owns(state, 'jig');
+  const depth = eco.owns(state, 'jig') ? (x) => original.profile.heightAt(x) : null, count = () => ui.readout(`Marks: ${piece.marks.length} of ${original.type.cuts.length}`);
+  count();
   let redraw = () => {};
-  await hands(() => new Marking({ space: work, rig, tools: gear.tools, cuts: original.type.cuts, jig }, piece, (ok) => { if (!ok) ui.toast('There’s already a mark there.'); redraw(); }),
+  const out = await hands(() => new Marking({ space: work, rig, tools: gear.tools, cuts: original.type.cuts, depth }, piece, (ok) => { if (!ok) ui.toast('There’s already a mark there.'); count(); redraw(); }),
     (done, ctrl, again) => { redraw = again; return [
-      { label: 'Undo mark', kind: 'secondary', disabled: !piece.marks.length, onClick: () => { piece.undoMark(); sfx.click(); again(); } },
-      { label: 'Start filing', disabled: !piece.marks.length, onClick: done },
+      startAgain(done),
+      { label: 'Undo mark', kind: 'secondary', disabled: !piece.marks.length, onClick: () => { piece.undoMark(); sfx.click(); count(); again(); } },
+      { label: 'Start filing', disabled: !piece.marks.length, onClick: () => done('ok') },
     ]; });
+  ui.readout('');
+  if (out === 'restart') return out;
   for (const m of piece.marks) if (!m.nicked) { m.nicked = true; piece.profile.nick(m.x); }
   piece.key.blade.refresh();
   piece.refresh();
@@ -841,10 +874,18 @@ async function file(original, piece) {
   const out = await hands(() => {
     const f = new Filing({ space: work, rig, tools: gear.tools, shavings, steady: gear.precision, magnify: eco.owns(state, 'maglamp') }, piece, original.profile, state.equipped);
     secondary = () => (f.close < 1 ? f.look() : stepBack());
-    ui.chips(own.map((id) => ({ id, name: eco.FILE_NAMES[id] })), f.kind, (id) => { f.setTool(id); state.equipped = id; sfx.click(); persist(); });
+    ui.chips(own.map((id) => ({ id, name: eco.FILE_NAMES[id], role: eco.FILE_ROLES[id] })), f.kind, (id) => { f.setTool(id); state.equipped = id; sfx.click(); persist(); });
     if (caliper) f.tick = () => { const mm = (p) => ((BLADE.height - p.heightAt(f.x)) * 3).toFixed(1); ui.readout(`Depth here: original ${mm(original.profile)} mm, yours ${mm(piece.profile)} mm`); };
+    // Each time you lift the file: how that notch is coming along
+    f.lifted = (x) => {
+      const cuts = original.type.cuts, i = cuts.reduce((a, c, k) => (Math.abs(c - x) < Math.abs(cuts[a] - x) ? k : a), 0), goal = original.profile.heightAt(cuts[i]);
+      if (Math.abs(cuts[i] - x) > 0.6 || goal > BLADE.height - 0.2) return ui.toast(Math.abs(cuts[i] - x) > 0.6 ? 'You’re between notches here.' : 'The pattern doesn’t show this one.');
+      const d = piece.profile.heightAt(cuts[i]) - goal, rough = piece.profile.rough[piece.profile.index(cuts[i])];
+      ui.toast(`Notch ${i + 1}: ${d > 0.45 ? 'keep going' : d > 0.12 ? 'nearly there, go gently' : d > -0.16 ? `that matches${rough > 0.25 && own.includes('needle') ? '. A few strokes with the needle file will smooth it' : ''}` : 'deeper than the original'}.`);
+    };
     return f;
   }, (done, f, again) => { redraw = again; return [
+    startAgain(done),
     { label: 'Marks', kind: 'secondary', onClick: () => { piece.filed = (piece.filed || 0) + f.removed; f.removed = 0; done('marks'); } },
     { label: away ? 'Lean in' : 'Step back', kind: 'secondary', onClick: stepBack },
     ...(away ? [] : [{ label: 'Look closer', kind: 'secondary', onClick: () => f.look() }]),
@@ -905,7 +946,7 @@ async function lookOver(original, blank) {
   await Promise.all([holdUp(original, { y: 0.0255, seconds: 0.5 }), holdUp(blank, { y: -0.0055, seconds: 0.5 })]);
   teach('Check your work', 'The original is on top, with the red dot. Drag to turn them. Happy with the copy?', 'Original on top. Happy with it?');
   return hands(() => new Inspecting(pivot, { yaw: 0, pitch: 0 }), (done) => [
-    { label: 'New blank', kind: 'secondary', onClick: () => done('restart') },
+    startAgain(done),
     { label: 'Back to the vise', kind: 'secondary', onClick: () => done('again') },
     { label: 'It’s ready', onClick: () => done('ok') },
   ]);
@@ -922,7 +963,7 @@ async function pressMarks(original, blank, piece) {
   await ask([m.group]);
   await tween(0.3, (k) => m.set(k), (t) => t * t);
   sfx.clunk(); sfx.tap(); rig.shake = 0.02;
-  for (const x of original.type.cuts) if (x < blank.profile.x1 - 0.5) piece.addMark(x);
+  for (const x of original.type.cuts) if (x < blank.profile.x1 - 0.5) piece.addMark(x, original.profile.heightAt(x));
   for (const k of piece.marks) { k.nicked = true; piece.profile.nick(k.x); }
   blank.blade.refresh(); piece.refresh();
   await tween(0.4, (k) => m.set(1 - k));
@@ -1048,7 +1089,7 @@ const lensAt = V(0, 0, 0);
 setMuted(state.settings.muted); setVolumes(state.settings.vol);
 const table = makeTable({
   world, room, state, rig, camera, game, mood, goTo, view, ask, hands, say, teach, tween, wait, flyTo, persist, hold, pivot, sizeHold, Inspecting, apply: applyState,
-  cutKey: cutOne, recut(job, original, key) { const grab = new THREE.Group(); key.add(grab); key.userData.grab = grab; key.userData.recut = true; return workOn(job, original, key).then((o) => (o === 'restart' ? (key.dispose(), cutOne(job, original)) : o)); },
+  cutKey: cutOne, recut(job, original, key) { const grab = new THREE.Group(); key.add(grab); key.userData.grab = grab; key.userData.recut = true; return workOn(job, original, key).then((o) => (o === 'restart' ? (scrap(), gear.vise.set(0), key.dispose(), cutOne(job, original)) : o)); },
 });
 applyState(); layOut(); table.lay();
 applySettings();

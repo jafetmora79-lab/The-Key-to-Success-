@@ -156,10 +156,11 @@ function workbench(g, fixed) {
 }
 
 // ---------- computer ----------
-export const CRT = { x: 0.66, z: -1.57, yaw: -0.36, w: 0.285, h: 0.212, y: 0.205 };
+const TUBE = { w: 0.285, h: 0.212, y: 0.205, scale: 0.78 }; // modelled large, then brought down to desk size
+export const CRT = { x: 0.68, z: -1.57, yaw: -0.36, w: TUBE.w * TUBE.scale, h: TUBE.h * TUBE.scale };
 function computer(g, fixed) {
   const c = new THREE.Group(); c.position.set(CRT.x, TOP, CRT.z); c.rotation.y = CRT.yaw; g.add(c);
-  const s = beige(), dark = black(), { w, h, y } = CRT, F = 0.17;
+  const s = beige(), dark = black(), { w, h, y } = TUBE, F = 0.17;
   const bez = [[-0.195, 0.045], [0.195, 0.045], [0.205, 0.06], [0.2, 0.355], [0.185, 0.365], [-0.185, 0.365], [-0.2, 0.355], [-0.205, 0.06]], sy = y + 0.012;
   const win = (gw, gh) => [[-gw, sy - gh], [gw, sy - gh], [gw, sy + gh], [-gw, sy + gh]];
   slab(c, bez, 0.05, s, { bevel: 0.006, at: [0, 0, F - 0.025], holes: [win(w / 2 + 0.006, h / 2 + 0.006)] });
@@ -171,7 +172,7 @@ function computer(g, fixed) {
   const sw = live(c, 0.15, 0.076, F + 0.003); box(sw, 0.026, 0.016, 0.008, mat(0x6b6350), 0, 0, 0);
   const led = add(c, new THREE.BoxGeometry(0.009, 0.009, 0.004), new THREE.MeshBasicMaterial({ color: 0x6dff5a }), 0.118, 0.076, F + 0.002, false); led.userData.keep = true;
   // Curved glass with the picture on it
-  const cv = document.createElement('canvas'); cv.width = 224; cv.height = 168;
+  const cv = document.createElement('canvas'); cv.width = 384; cv.height = 288;
   const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.magFilter = THREE.NearestFilter; tex.generateMipmaps = false; tex.minFilter = THREE.LinearFilter;
   const sg = new THREE.PlaneGeometry(w, h, 10, 8), p = sg.attributes.position;
   for (let i = 0; i < p.count; i++) p.setZ(i, -((p.getX(i) / w) ** 2 + (p.getY(i) / h) ** 2) * 0.03);
@@ -201,20 +202,20 @@ function computer(g, fixed) {
   cyl(fixed, 0.028, 0.03, 0.14, 8, mat(0x3a1c10, { roughness: 0.25 }), 1.22, 1.94, WALL_Z + 0.09); cyl(fixed, 0.01, 0.014, 0.05, 8, mat(0x3a1c10, { roughness: 0.25 }), 1.22, 2.035, WALL_Z + 0.09);
   box(fixed, 0.2, 0.12, 0.09, mat(0x30343a), 1.45, 1.93, WALL_Z + 0.1); rod(fixed, 0.035, 0.035, 0.004, 10, dark, 1.41, 1.93, WALL_Z + 0.147); box(fixed, 0.06, 0.03, 0.004, mat(0x6f6a50), 1.5, 1.95, WALL_Z + 0.147);
   for (const [x, c1] of [[1.63, 0x46543f], [1.72, 0x5b4a2c], [1.79, 0x44484c]]) cyl(fixed, 0.036, 0.036, 0.1, 10, painted(c1), x, 1.92, WALL_Z + 0.09);
-  bake(c);
+  bake(c); c.scale.setScalar(TUBE.scale);
   const lit = 1;
   let text = [];
   const glowing = new THREE.PointLight(0x58ff7a, 0.1, 1.5, 1.6); glowing.position.set(0, 0.16, 0.5); c.add(glowing);
   const paint = (flash) => {
-    const q = cv.getContext('2d'); q.fillStyle = '#03170a'; q.fillRect(0, 0, 224, 168);
-    for (const [t, x, yy, size = 20, col = '#5dff7c', right] of text) { q.font = `${size}px "VT323", monospace`; q.textAlign = right ? 'right' : 'left'; q.fillStyle = col; if (t === '-') q.fillRect(x, yy, size, 2); else q.fillText(t, x, yy); }
-    if (flash) { q.fillStyle = '#5dff7c'; q.fillRect(200, 148, 12, 12); }
-    q.fillStyle = 'rgba(0,0,0,.25)'; for (let i = 0; i < 168; i += 4) q.fillRect(0, i, 224, 1);
+    const q = cv.getContext('2d'); q.fillStyle = '#03170a'; q.fillRect(0, 0, 384, 288);
+    for (const [t, x, yy, size = 20, col = '#5dff7c', right] of text) { q.font = `${size}px "VT323", monospace`; q.textAlign = right ? 'right' : 'left'; q.fillStyle = col; if (t === '-') q.fillRect(x, yy, size, right || 1); else q.fillText(t, x, yy); }
+    if (flash) { q.fillStyle = '#5dff7c'; q.fillRect(14, 262, 8, 12); }
+    q.fillStyle = 'rgba(0,0,0,.22)'; for (let k = 0; k < 288; k += 3) q.fillRect(0, k, 384, 1);
     tex.needsUpdate = true;
   };
   let blink = -1;
   return {
-    group: c, hit, screen, led, light: glowing, center: V(0, sy, F).applyEuler(c.rotation).add(c.position), yaw: CRT.yaw,
+    group: c, hit, screen, led, light: glowing, center: V(0, sy, F).multiplyScalar(TUBE.scale).applyEuler(c.rotation).add(c.position), yaw: CRT.yaw,
     show(lines, alert) { text = lines; this.alert = alert; blink = -1; },
     update(dt, t) { const b = Math.floor(t * (this.alert ? 3 : 1.2)) % 2; if (b !== blink) { blink = b; paint(b); led.material.color.set(this.alert && b ? 0xffb52e : 0x6dff5a); } glowing.intensity = 0.1 * lit + (this.alert && b ? 0.06 : 0); },
   };

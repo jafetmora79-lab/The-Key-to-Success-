@@ -106,7 +106,7 @@ export function accept(s, no) {
   if (j.box && active(s).some((x) => x.box)) return false; // one table, one object
   j.status = 'coming';
   if (j.heat) raise(s, j.heat);
-  later(s, j.box ? 9 : s.done < 1 ? 2.5 : 5, { do: 'arrive', no });
+  later(s, j.box ? 2 : 0, { do: 'arrive', no });
   return true;
 }
 export function decline(s, no) {
