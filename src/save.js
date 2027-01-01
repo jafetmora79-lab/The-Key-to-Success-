@@ -1,5 +1,5 @@
 // Versioned progress in localStorage. Anything unreadable falls back to a fresh start, never a crash.
-import { KEY_TYPES, typeById } from './keytypes.js';
+import { KEY_TYPES, ALL_TYPES, typeById } from './keytypes.js';
 import { CATALOG, filesOwned, itemById } from './economy.js';
 import { storyById } from './story.js';
 import { stamp, freshNight } from './jobs.js';
@@ -25,6 +25,8 @@ export function freshState() {
     night: 1, clock: 0, opened: 0, xp: 0, books: {}, history: [], page: null,
     // salvage: tonight's listings, containers you own, what came out of them, and every kind of thing you have ever found
     market: { night: 0, lots: [] }, crates: [], salvage: [], found: {}, parts: 0, opens: 0, boxNo: 0,
+    // the production line: orders queued and finished, and tonight's wholesale
+    line: { jobs: [], out: [] }, bulk: [],
   };
   s.tonight = freshNight(s);
   return s;
@@ -62,7 +64,7 @@ export function readState(text) {
   const strings = (a) => (Array.isArray(a) ? [...new Set(a.filter((x) => typeof x === 'string'))] : []);
   s.used = strings(raw.used); s.finished = strings(raw.finished); s.recent = strings(raw.recent); s.booted = !!raw.booted;
   s.rel = map(raw.rel, Number.isFinite); s.flags = map(raw.flags, Boolean);
-  s.jobs = objs(raw.jobs, (j) => Number.isInteger(j.no) && s.families.includes(j.family) && typeof j.status === 'string' && Array.isArray(j.depths) && Number.isFinite(j.price) && (!j.ref || storyById(j.ref)))
+  s.jobs = objs(raw.jobs, (j) => Number.isInteger(j.no) && (s.families.includes(j.family) || (j.tech && typeById(j.family))) && typeof j.status === 'string' && Array.isArray(j.depths) && Number.isFinite(j.price) && (!j.ref || storyById(j.ref)))
     .map((j) => ({ ...j, copies: Math.max(1, j.copies | 0), made: Array.isArray(j.made) ? j.made.slice(0, j.copies) : [] }));
   s.mail = objs(raw.mail, (m) => typeof m.subject === 'string' && typeof m.body === 'string' && typeof m.from === 'string').map((m) => (typeof m.at === 'number' ? { ...m, night: Math.floor(m.at / 2400) + 1, at: stamp({ clock: m.at % 2400 }) } : m));
   s.night = Math.max(1, s.night);
@@ -74,6 +76,9 @@ export function readState(text) {
   const lotOk = (l) => Number.isInteger(l.no) && boxById(l.kind) && sellerById(l.seller) && Number.isFinite(l.price);
   s.market = { night: num(raw.market?.night, 0), lots: objs(raw.market?.lots, (l) => lotOk(l) && Number.isInteger(l.seed)) };
   s.crates = objs(raw.crates, (x) => lotOk(x) && ['coming', 'here', 'table'].includes(x.at) && Array.isArray(x.items)).map((x) => ({ ...x, items: objs(x.items, thing), took: objs(x.took, (t) => thingById(t.id)) }));
+  const lot = (x) => Number.isFinite(x.no) && ALL_TYPES.some((t) => t.id === x.family) && Number.isFinite(x.price) && x.count > 0, run = (x) => lot(x) && (x.bulk || s.jobs.some((j) => j.no === x.no && ['line', 'tray'].includes(j.status)));
+  s.bulk = objs(raw.bulk, lot); s.line = { jobs: objs(raw.line?.jobs, run), out: objs(raw.line?.out, run) };
+  for (const j of s.jobs) if (['line', 'tray'].includes(j.status) && ![...s.line.jobs, ...s.line.out].some((x) => x.no === j.no && !x.bulk)) j.status = 'bench';
   s.salvage = objs(raw.salvage, thing); s.found = numbers(raw.found);
   s.later = objs(raw.later, (x) => Number.isFinite(x.at) && ['mail', 'arrive', 'parcel', 'crate'].includes(x.do));
   // Nothing may be lost between two saves: whatever was on its way is sent again

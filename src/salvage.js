@@ -18,7 +18,7 @@ const TEXT = {
   dial: ['Find the dead spots', 'Turn the dial. The gauge climbs as you get close. Let go when it turns green.', 'Turn, and let go on green.'],
   sliders: ['Clear the channel', 'Slide the bars until every gap is in the middle. Each bar drags the one below it. Start at the top.', 'Gaps to the middle. Top bar first.'],
 };
-const SPOTS = [[-1.2, 1.4, 0.25], [-1.2, 0.82, -0.1], [0.98, 1.4, 0.2]];
+const SPOTS = [[-1.2, 1.4, 0.25], [-1.2, 0.82, -0.1], [-1.78, 0.98, 0.3], [0.62, 1.42, 0.2]];
 const mute = new Proxy({}, { get: () => () => {} });
 
 // Dust from under a lid nobody has lifted for years
@@ -49,7 +49,7 @@ export function makeSalvage(c, table) {
   const unhide = (b) => { for (const o of b.group.children) if (o !== b.wrap && o.userData.was !== undefined) o.visible = o.userData.was; };
   const here = () => state.crates.filter((x) => x.at === 'here'), onTable = () => state.crates.find((x) => x.at === 'table');
   const busy = () => !!onTable() || state.jobs.some((j) => j.status === 'table');
-  function stand() { here().forEach((x, i) => { const b = boxOf(x), [px, pz, a] = SPOTS[i % 3]; world.attach(b.group); b.group.position.set(px, 0, pz); b.group.rotation.set(0, Math.PI + a, 0); b.group.scale.setScalar(1); }); }
+  function stand() { here().forEach((x, i) => { const b = boxOf(x), [px, pz, a] = SPOTS[i % 4]; world.attach(b.group); b.group.position.set(px, 0, pz); b.group.rotation.set(0, Math.PI + a, 0); b.group.scale.setScalar(1); }); }
   const scar = (b) => { if (!b.scarred) { b.scarred = true; b.plate.rotation.z = -0.34; b.plate.position.y -= 0.008; b.plate.rotation.x = 0.16; } };
   const front = (x) => !!boxOf(x).lid && ['hotel', 'oldsafe', 'private', 'safe'].includes(x.kind);
 

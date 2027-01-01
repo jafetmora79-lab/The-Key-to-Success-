@@ -96,13 +96,13 @@ export function stockMarket(s, r = Math.random) {
   s.market = { night: s.night, lots: lots.sort((a, b) => a.price - b.price) };
   return true;
 }
-export const ROOM = 2; // unopened containers that fit inside the door
+export const room = (s) => 2 + owns(s, 'fitout') + owns(s, 'fitout2'); // unopened containers that fit inside the door
 export const waiting = (s) => s.crates.filter((c) => ['coming', 'here'].includes(c.at));
 export function lotBlocked(s, lot) {
   const type = boxById(lot.kind);
   if (lot.sold) return 'Sold'; if ((TOP[levelOf(s)] || 1e9) < type.cost) return `Level ${Object.keys(TOP).find((l) => TOP[l] >= type.cost) || 10}`;
   if (type.needs && !owns(s, type.needs)) return `Needs ${itemById(type.needs).name.toLowerCase()}`;
-  return waiting(s).length >= ROOM ? 'No room by the door' : null;
+  return waiting(s).length >= room(s) ? 'No room by the door' : null;
 }
 // Money, listing and contents change together, in one save
 export function buyLot(s, no) {

@@ -29,6 +29,8 @@ import { OS } from './os.js';
 import { levelOf, levelName, progress, goals, unlocksAt } from './levels.js';
 import { showSummary } from './summary.js';
 import { makeSalvage } from './salvage.js';
+import { makeBackroom } from './backroom.js';
+import * as line from './line.js';
 import * as market from './market.js';
 import { thingById, boxById } from './items.js';
 import { makeContainer, makeItem } from './containers.js';
@@ -109,6 +111,7 @@ function applyState() {
   inLens(gear.vise.group);
   for (const b of room.boards) b.setStock(state.families.includes(b.type.id) ? state.stock[b.type.id] || 0 : null);
   for (const [id, o] of Object.entries(room.extras)) o.visible = eco.owns(state, id);
+  back.sync(); scene.environmentIntensity = 0.62 + 0.12 * eco.owns(state, 'fitout') + 0.12 * eco.owns(state, 'fitout2');
   room.door.setHatch(eco.owns(state, 'hatch'));
   applyMoney();
   paintTube();
@@ -123,6 +126,7 @@ function itemPic(id) {
   if (id === 'vise2') return shot(id, () => makeVise({ precision: true }).group, at);
   if (MODELS[id]) return shot(id, () => MODELS[id]().group, at);
   if (room.extras[id]) return shot(id, () => { const o = room.extras[id].clone(); o.visible = true; return o; }, { ...at, yaw: ['cabinet', 'picks', 'stand', 'heavy'].includes(id) ? 2 : id === 'express' ? 3.5 : 0.4 });
+  if (LINE_SPOT[id] && !['autobench', 'elecbench', 'assembly'].includes(id)) return icon('factory', 44);
   return icon('door', 44);
 }
 // What the monitor shows while you are across the room
@@ -482,6 +486,7 @@ function layOut() { // put everything the save says is here where it belongs
 }
 
 function news(e) {
+  if (e.line) { if (e.line.made || e.line.blank) { if (!e.line.made && game.step !== 'pick') for (const b of room.boards) if (b.type.id === e.line.blank.family) b.setStock(state.stock[b.type.id]); return back.event(e.line); } back.event(e.line); applyMoney(); persist(); if (['home', 'annex', 'line'].includes(game.step)) game.news?.(); return; }
   if (e.mail) { sfx.mail(); paintTube(); if (os.open) os.draw(); else if (game.step === 'home') ui.toast(`Mail from ${senderOf(e.mail.from).name}`); }
   if (e.slot) dropIn(envOf(e.slot), withStatus('slot').length - 1);
   if (e.parcel) { sfx.knock(2); setTimeout(() => sfx.thump(), 900); layOut(); ui.toast('A delivery, inside your door.'); }
@@ -493,11 +498,13 @@ function news(e) {
 function applyMoney() { ui.setMoney(state.money, !game.living); ui.setHeat(state.heat); ui.setRep(state.rep); ui.setLevel(levelOf(state), levelName(levelOf(state)), progress(state).k); ui.setNight(state.night, jobs.stamp(state), state.orders.filter((o) => !o.here).length); }
 
 const os = new OS({
-  accept(no) { const ok = jobs.accept(state, no); if (ok) { sfx.click(); applyMoney(); persist(); if (jobs.active(state).length >= jobs.slots(state) || !jobs.offers(state).length) setTimeout(() => game.leave?.(), 650); } else sfx.wrong(); return ok; },
+  accept(no) { const ok = jobs.accept(state, no); if (ok) { sfx.click(); applyMoney(); persist(); if (jobs.inHand(state).length >= jobs.slots(state) || !jobs.offers(state).length) setTimeout(() => game.leave?.(), 650); } else sfx.wrong(); return ok; },
   decline(no) { jobs.decline(state, no); sfx.key(); persist(); },
   answer(id, i) { const ok = jobs.answer(state, id, i); if (ok) { sfx.key(); applyMoney(); persist(); } else sfx.wrong(); return ok; },
   order(kind, id) { const o = eco.order(state, kind, id); if (o) { jobs.ship(state, o); sfx.buy(); applyMoney(); persist(); } else sfx.wrong(); return o; },
   full() { state.settings.full = !state.settings.full; persist(); os.place(); },
+  // The production line: send, take back, take on wholesale, post what is finished
+  line(what, no) { const r = what === 'send' ? back.sendAll() ?? true : line[what](state, no); if (r) { if (what !== 'send') sfx.clunk(); for (const [n, e] of envs) if (!withStatus('slot', 'bench').some((j) => j.no === n)) { e.removeFromParent(); envs.delete(n); } layOut(); applyState(); persist(); } else sfx.wrong(); return !!r; },
   bid(no) { const c = market.buyLot(state, no); if (c) { jobs.shipCrate(state, c); sfx.buy(); applyMoney(); persist(); } else sfx.wrong(); return !!c; },
   // Anything done to things you own: sell, appraise, mend, use, keep. fn changes the state and says whether it worked.
   salvage(fn, sound = 'click') { const r = fn(); if (r) { sfx[sound](); applyState(); persist(); } else sfx.wrong(); return r; },
@@ -546,6 +553,7 @@ function prompt() {
   if (salvage.here().length && !salvage.busy()) return [boxById(salvage.here()[0].kind).name, 'It’s by the door. Haul it to the side table when you like.'];
   if (salvage.onTable()) return ['There is a box on the side table', salvage.onTable().open ? 'You haven’t emptied it.' : 'Yours. Still shut.'];
   if (withStatus('table').length) return ['It’s still on the side table', 'Closed, for now.'];
+  if (state.line.out.length) return [state.line.out.length > 1 ? `${state.line.out.length} orders are finished` : `${state.line.out[0].name}: finished`, 'In the out tray in the back room. Post them to be paid.'];
   if (bench.length) return [`Job ${n(bench[0])} is on the bench`, 'Tap the envelope when you’re ready.'];
   if (unread) return [unread > 1 ? `${unread} unread messages` : 'One unread message', 'Tap the computer to read your mail.'];
   if (withStatus('coming').length) return ['On its way', 'Listen for the mail slot.'];
@@ -561,7 +569,7 @@ const QUICK = [{ id: 'crt', label: 'Computer', icon: 'computer' }, { id: 'invent
 const calm = () => !jobs.active(state).length && !jobs.offers(state).length && !state.orders.length && !state.crates.length;
 async function endNight() {
   const open = jobs.unfinished(state), offers = jobs.offers(state).filter((j) => !j.ref).length, n = (j) => `${String(j.no).padStart(3, '0')} ${j.name}`;
-  const text = [...open.map((u) => `${n(u.job)}: ${u.lost ? 'will be lost, and noticed' : u.nights > 1 ? `keeps until night ${u.job.due}` : 'keeps until tomorrow night'}`), offers ? `${offers} offer${offers > 1 ? 's' : ''} you haven’t taken will go elsewhere.` : '', jobs.rentOf(state) ? `Rent tonight: $${jobs.rentOf(state)}.` : ''].filter(Boolean).join('\n') || 'Everything is done. The rest can wait.';
+  const text = [...open.map((u) => `${n(u.job)}: ${['line', 'tray'].includes(u.job.status) ? 'on the line, which runs on for a while' : u.lost ? 'will be lost, and noticed' : u.nights > 1 ? `keeps until night ${u.job.due}` : 'keeps until tomorrow night'}`), offers ? `${offers} offer${offers > 1 ? 's' : ''} you haven’t taken will go elsewhere.` : '', jobs.rentOf(state) ? `Rent tonight: $${jobs.rentOf(state)}.` : ''].filter(Boolean).join('\n') || 'Everything is done. The rest can wait.';
   if (!await ui.confirm('End the night?', text, 'End night', { no: 'Stay up', danger: open.some((u) => u.lost) })) return;
   game.step = 'sleep'; game.living = false; ui.goal();
   sfx.switchOff?.(); sfx.click();
@@ -591,14 +599,16 @@ async function home() {
     if (onTable) b.push({ id: 'table', label: 'Side table', kind: door ? 'secondary' : 'primary' });
     if (crate) b.push({ id: 'crate', label: 'Haul it over', icon: 'crate', kind: door ? 'secondary' : 'primary' });
     bench.forEach((j, i) => b.push({ id: j.no, label: `Start job ${String(j.no).padStart(3, '0')}`, kind: door || onTable || crate || i ? 'secondary' : 'primary' }));
+    if (eco.owns(state, 'annex')) b.push({ id: 'annex', label: state.line.out.length ? `Back room (${state.line.out.length})` : 'Back room', icon: 'factory', kind: 'secondary' });
     if (!b.length) b.push({ id: 'door', label: 'Turn round', kind: 'secondary', icon: 'door' });
-    if (b.length === 1 && calm()) b.push({ id: 'night', label: 'End the night', icon: 'moon' });
+    if (calm()) b.push({ id: 'night', label: 'End the night', icon: 'moon' });
     ui.quick(QUICK.map((q) => ({ ...q, badge: q.id === 'crt' ? state.mail.filter((m) => !m.read && !m.gone).length : 0 })), (id) => game.answer?.(id)); document.body.classList.add('quick-on');
     const o = await ask([room.crt.hit, room.door.hit, ...bench.map((j) => envs.get(j.no))], b, null, true);
     ui.quick(); document.body.classList.remove('quick-on');
     if (o === 'news') continue;
     if (o === 'crt' || o === room.crt.hit) { await useComputer(); goTo('home', 0.6); continue; }
     if (o === 'night') { await endNight(); goTo('home', 0.9); continue; }
+    if (o === 'annex') { await backRoom(); goTo('home', 0.9); continue; }
     if (o === 'inventory' || o === 'workshop') { await useComputer(o); goTo('home', 0.6); continue; }
     if (o === 'crate') { await goTo(salvage.look(), 0.9); await salvage.haul(crate); goTo('home', 0.9); continue; }
     if (o === 'table') { await (onTable.price !== undefined && onTable.at ? salvage : table).work(onTable); goTo('home', 0.9); continue; }
@@ -608,6 +618,7 @@ async function home() {
   }
 }
 
+async function backRoom() { await back.visit(async (app) => { await useComputer(app); }); }
 // Everything that comes in comes in here. Returns a job if you carried exactly one to an empty bench.
 async function atDoor() {
   const left = () => withStatus('left')[0], visit = () => withStatus('visiting')[0], parcels = () => state.orders.filter((o) => o.here), slot = () => withStatus('slot');
@@ -698,7 +709,7 @@ async function shelve(o, carton) {
 async function install(id, carton) {
   const item = eco.itemById(id);
   game.step = 'install';
-  if (id === 'hatch') { await table.fitHatch(); applyState(); } else {
+  if (id === 'hatch') { await table.fitHatch(); applyState(); } else if (['annex', ...Object.keys(LINE_SPOT)].includes(id)) await installNext(id, carton); else {
     applyState();
     const files = (eco.FILES_FROM[id] || []).map((f) => gear.tools[f]?.obj).filter(Boolean);
     const things = gear.machines[id] ? [gear.machines[id].group] : files.length ? files : id === 'vise2' ? [gear.vise.group] : [room.extras[id]];
@@ -714,9 +725,22 @@ async function install(id, carton) {
   }
   sfx.level();
   say(item.name, item.text);
-  await ask([], [{ id: 'ok', label: 'Good' }]);
+  await ask([], [{ id: 'ok', label: 'Good' }]); if (back.inside) await back.leave();
 }
 
+// Things for the room next door are too big to carry: you go and look at them
+const LINE_SPOT = { semi: 'semi', auto: 'auto', feeder: 'feeder', finisher: 'finisher', packer: 'packer', restock: 'restock', assistant: 'assistant', line2: 'line2', autobench: 'autobench', elecbench: 'elecbench', assembly: 'autobench', fitout2: null };
+async function installNext(id, carton) {
+  if (carton) carton.visible = false;
+  if (id === 'annex') {
+    say('The room next door', 'Odessa has sent somebody with a crowbar.');
+    await goTo(view(V(2.1, 0.3, -1.1), V(2.2, 2.05, -0.2), -Math.PI / 2, 0.06, 46, 1.4), 1.1); for (let i = 0; i < 3; i++) { sfx.smash(0.7); rig.shake = 0.02; await wait(0.45); }
+    const b = room.planks; await tween(0.7, (k) => { b.position.y = -2.1 * k * k; }); b.position.y = 0; sfx.thump(); applyState(); await back.enter(); await back.go('hub', 0.9); return;
+  }
+  await back.enter(); await goTo(back.S.hub, 0.5); applyState(); const spot = LINE_SPOT[id], part = spot && back.annex.parts[spot];
+  if (part) { const o = part.g || part, y = o.position.y, b = back.annex.box(spot), bench = ['autobench', 'elecbench'].includes(spot); goTo(bench ? back.S[spot === 'autobench' ? 'auto' : 'elec'] : view(b.min.addScalar(-0.1), b.max.addScalar(0.12), -0.3, 0.25, 40, 0.9), 1); await tween(1.1, (k) => { o.position.y = y + 0.5 * (1 - k); }, (t) => t * t); o.position.y = y; }
+  sfx.clunk(); sfx.thump(); rig.shake = 0.02;
+}
 const held = () => camera.aspect < 0.9;
 async function carryOriginal(original, seconds = 0.8) {
   // In your left hand at the wall, or along the bottom on a narrow screen
@@ -1140,7 +1164,7 @@ function frame(now) {
   room.door.time = state;
   if (game.living && Math.floor(now / 1000) !== game.sec) { game.sec = Math.floor(now / 1000); applyMoney(); }
   room.update(dt, mood);
-  table.update(dt, now / 1000);
+  table.update(dt, now / 1000); back.update(dt);
   salvage.update(dt);
   shavings.update(dt);
   for (const s of Object.values(sparks)) s.update(dt);
@@ -1161,6 +1185,7 @@ function frame(now) {
 const lensAt = V(0, 0, 0);
 
 setMuted(state.settings.muted); setVolumes(state.settings.vol);
+const back = makeBackroom({ state, goTo, view, ask, say, persist, room, camera, game, wait, apply: applyState }, scene);
 const table = makeTable({
   world, room, state, rig, camera, game, mood, goTo, view, ask, hands, say, teach, tween, wait, flyTo, persist, hold, pivot, sizeHold, Inspecting, apply: applyState,
   cutKey: cutOne, recut(job, original, key) { const grab = new THREE.Group(); key.add(grab); key.userData.grab = grab; key.userData.recut = true; return workOn(job, original, key).then((o) => (o === 'restart' ? (scrap(), gear.vise.set(0), key.dispose(), cutOne(job, original)) : o)); },
@@ -1176,7 +1201,7 @@ requestAnimationFrame(frame);
 if (DEV) {
   Object.assign(window, {
     game, gameView: { renderer, camera, rig, scene, gear, goTo, STATIONS, work, machineView, room },
-    dev: { jump, get state() { return state; }, grant(s = {}) { Object.assign(state, s); for (const f of state.families) state.stock[f] ??= 24; applyState(); layOut(); persist(); }, jobs, eco, news, entry: storyById, cut: cutProfile, lay() { applyState(); layOut(); table.lay(); salvage.lay(); }, market, salvage },
+    dev: { jump, get state() { return state; }, grant(s = {}) { Object.assign(state, s); for (const f of state.families) state.stock[f] ??= 24; applyState(); layOut(); persist(); }, jobs, eco, news, entry: storyById, cut: cutProfile, lay() { applyState(); layOut(); table.lay(); salvage.lay(); }, market, salvage, line, back },
   });
 }
 $('start').disabled = false;

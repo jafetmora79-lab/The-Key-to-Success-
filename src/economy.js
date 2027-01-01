@@ -22,6 +22,17 @@ export const CATALOG = [
   { id: 'deburr', lvl: 5, tier: 3, price: 480, name: 'Deburring wheel', text: 'Strips burrs and debris in seconds.' },
   { id: 'assist', lvl: 6, tier: 3, price: 520, name: 'Assisted filing head', text: 'A powered head that stops at the depth of the original.' },
   { id: 'duplicator', lvl: 6, tier: 3, price: 560, name: 'Key duplicator', text: 'Clamp both keys, switch on, guide the carriage. A copy in under a minute.' },
+  { id: 'fitout', lvl: 3, tier: 2, price: 130, name: 'Lights and drawers', text: 'Strip light, tool drawers, a clean wall. Room for a third container by the door.' },
+  { id: 'annex', lvl: 5, tier: 6, price: 450, name: 'The room next door', text: 'Number 3D has been empty for years. Odessa will knock the boards out of the doorway.' },
+  { id: 'semi', lvl: 6, tier: 6, price: 1100, needs: 'annex', name: 'Semi-automatic duplicator', text: 'Takes an ordinary order and a stack of your blanks, and cuts it while you do something else.' },
+  { id: 'packer', lvl: 7, tier: 6, price: 1900, needs: 'semi', name: 'Packaging station', text: 'Seals finished orders and posts them. Paid without you lifting a finger.' },
+  { id: 'auto', lvl: 8, tier: 6, price: 4200, needs: 'semi', name: 'Automatic duplicator', text: 'Nearly twice as fast and accurate enough for precision jobs. Three orders can wait.' },
+  { id: 'feeder', lvl: 8, tier: 6, price: 2600, needs: 'auto', name: 'Automatic blank feeder', text: 'Keeps the jaws full. Every key is quicker, and three more orders can queue.' },
+  { id: 'finisher', lvl: 9, tier: 6, price: 5200, needs: 'auto', name: 'Finishing station', text: 'Polishes as it goes, so orders that want a smooth finish can go on the line.' },
+  { id: 'restock', lvl: 9, tier: 6, price: 3800, needs: 'auto', name: 'Blank replenisher', text: 'Buys a box of blanks whenever the line would have to stop for one.' },
+  { id: 'fitout2', lvl: 9, tier: 2, price: 9000, needs: 'annex', name: 'Professional fit-out', text: 'Steel walls, proper light, a floor you can sweep. The line runs a tenth faster; room for a fourth container.' },
+  { id: 'assistant', lvl: 10, tier: 6, price: 16000, needs: 'feeder', name: 'Workshop assistant', text: 'An arm on a ceiling rail. It takes wholesale orders on by itself whenever there is room.' },
+  { id: 'line2', lvl: 11, tier: 6, price: 30000, needs: 'feeder', name: 'Second production line', text: 'The same again, one deck up. Two orders at once.' },
   { id: 'express', lvl: 3, tier: 4, price: 60, name: 'Express account', text: 'Ferrow Supply delivers in moments instead of minutes.' },
   { id: 'slots2', lvl: 3, tier: 4, price: 60, name: 'Second job tray', text: 'Take on two commissions at a time.' },
   { id: 'computer2', lvl: 4, tier: 4, price: 140, name: 'Computer upgrade', text: 'More memory and a modem that stays awake. One more offer every night.' },
@@ -33,7 +44,7 @@ export const CATALOG = [
   { id: 'heavy', lvl: 6, tier: 5, price: 380, needs: 'hatch', name: 'Heavy-duty table', text: 'Steel top, clamps, thicker legs. Now you can accept safes.' },
 ];
 export const itemById = (id) => CATALOG.find((i) => i.id === id);
-export const TIERS = { 1: 'Hand tools', 2: 'Workspace', 3: 'Machines', 4: 'Business', 5: 'Locked objects' };
+export const TIERS = { 1: 'Hand tools', 2: 'Workspace', 3: 'Machines', 4: 'Business', 5: 'Locked objects', 6: 'Back room' };
 // What each purchase puts in your hand during filing
 export const FILES_FROM = { worn: ['worn'], tri: ['tri'], needle: ['needle'], flat: ['flat'], half: ['half'], premium: ['premium', 'coarse'], rotary: ['rotary'], assist: ['assist'] };
 // How each compares, for the belt: [group, comparison]

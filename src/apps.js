@@ -1,12 +1,13 @@
 // The programs on the computer. Each: { id, name, icon, when(state), badge(state), split, page(element, os) }.
 import { CATALOG, TIERS, owns, blocked, pending, packOf, canStock, stockNeed, FILE_NAMES, HEADINGS, net } from './economy.js';
-import { KEY_TYPES } from './keytypes.js';
+import { KEY_TYPES, typeById } from './keytypes.js';
 import { CLIENTS, senderOf, portrait, clientById } from './clients.js';
 import { storyById } from './story.js';
 import * as jobs from './jobs.js';
 import { LEVELS, levelOf, progress, unlocksAt } from './levels.js';
 import { keyIcon, dollars } from './ui.js';
 import { icon } from './icons.js';
+import * as line from './line.js';
 import * as market from './market.js';
 import { thingById, boxById, RARITY, CATS } from './items.js';
 import { el, btn, facts, item, bar } from './os.js';
@@ -16,7 +17,7 @@ export const BOXES = { jewelry: 'jewelry box', cashbox: 'metal cash box', briefc
 const face = (id) => { const src = portrait(clientById(id)); return src ? el('img', { src, alt: '', width: 136, height: 136 }) : el('span', { html: icon('mail', 44) }); };
 const h = (p, t) => p.append(el('h4', { textContent: t }));
 const say = (p, t, cls = '') => p.append(el('p', { textContent: t, className: cls }));
-const STATUS = { coming: 'on its way to you', slot: 'in the basket by the door', bench: 'on your bench', visiting: 'somebody is at the door', left: 'left inside your door', table: 'on the side table' };
+const STATUS = { coming: 'on its way to you', slot: 'in the basket by the door', bench: 'on your bench', visiting: 'somebody is at the door', left: 'left inside your door', table: 'on the side table', line: 'on the production line', tray: 'finished, in the out tray' };
 export const needsText = (j) => [j.needs?.match && `${j.needs.match}% match or better`, j.needs?.finish && 'smooth finish', j.rush && `bonus if done in ${Math.round(j.rush / 60 * 10) / 10} min`].filter(Boolean).join(', ');
 const dueText = (s, j) => (j.due <= s.night ? 'Before you end tonight' : j.due === s.night + 1 ? 'By tomorrow night' : `By night ${j.due}`);
 const nameOf = (o) => (o.kind === 'tool' ? CATALOG.find((c) => c.id === o.id).name : `${KEY_TYPES.find((t) => t.id === o.id).name} blanks, ${o.size}`);
@@ -48,7 +49,7 @@ function mailPage(body, os) {
   if (rows.length) L.append(facts(rows));
   const wide = 'grid-column:1/-1;margin-top:10px';
   if (j?.status === 'offered') {
-    const full = jobs.active(s).length >= jobs.slots(s), two = j.box && jobs.active(s).some((x) => x.box);
+    const full = jobs.inHand(s).length >= jobs.slots(s), two = j.box && jobs.active(s).some((x) => x.box);
     row.append(btn('Accept', () => { if (os.hooks.accept(j.no)) os.draw(); }, 'go', { disabled: full || two, 'data-f': 'yes' }), btn('Decline', () => { os.hooks.decline(j.no); m.gone = true; os.at.mail = null; os.draw(); }));
     if (full || two) L.append(el('p', { className: 'warn', style: wide, textContent: two ? 'One locked object at a time. There is only one side table.' : `You have ${jobs.slots(s)} job${jobs.slots(s) > 1 ? 's' : ''} in hand, which is all you have room for. Finish one first.` }));
   } else if (j) L.append(el('p', { style: wide, className: 'dimmed', textContent: j.status === 'done' ? 'Job done.' : j.status === 'declined' ? 'Turned down.' : `Accepted: ${STATUS[j.status]}.` }));
@@ -132,6 +133,20 @@ function selling(p, os) {
   p.append(el('div', { className: 'os-row' }, btn(chosen.length ? `Sell ${chosen.length} selected, about ${dollars(chosen.reduce((n, i) => n + market.estimate(i), 0))}` : 'Sell selected', () => sellAll(chosen.map((i) => i.uid), 'Selection'), 'go', { disabled: !chosen.length, 'data-f': 'sel' }), btn(`Sell junk, ${dollars(junk.reduce((n, i) => n + i.value, 0))}`, () => sellAll(junk.map((i) => i.uid), 'Junk'), '', { disabled: !junk.length, 'data-f': 'junk' })));
   for (const i of list) { const d = thingById(i.id), on = os.pick.has(i.uid); item(os, p, { name: `${d.name}${i.hurt ? ', broken' : ''}`, text: `${RARITY[d.rar]}. ${i.keep ? 'Kept.' : i.known ? (i.fake ? 'A copy.' : '') : 'Not appraised.'}`, pic: os.hooks.thing(i.id), acts: [{ label: `${i.known ? '' : '~'}${dollars(market.estimate(i))}`, act: () => { os.into(i.uid); return false; } }, { label: on ? '[x]' : '[ ]', disabled: !!i.keep, act: () => { on ? os.pick.delete(i.uid) : os.pick.add(i.uid); sfx.key(); return true; } }] }); }
 }
+// ---- the production line
+function production(p, os) {
+  const s = os.state, q = s.line.jobs, n = line.workers(s), act = (w, no) => () => os.hooks.line(w, no), mins = (t) => (t < 60 ? `${Math.ceil(t)} s` : `${Math.round(t / 6) / 10} min`);
+  p.append(el('h2', { textContent: `On the line: ${q.length} of ${line.capacity(s)}` })); say(p, `${n > 1 ? 'Two lines' : owns(s, 'auto') ? 'Automatic duplicator' : 'Semi-automatic duplicator'}, ${Math.round(line.speed(s))} seconds a key. Blanks come off your own rack.`, 'dimmed');
+  q.forEach((x, i) => { const w = line.waitsFor(s, x), t = typeById(x.family); item(os, p, { name: x.name, pic: keyIcon(t, '#8dffa4'), text: `${x.made} of ${x.count} ${t.name} keys. ${w || (i < n ? `${mins(line.etaOf(s, x))} left.` : 'Waiting its turn.')}`, bar: (x.made + x.k / line.speed(s)) / x.count, ...(x.bulk || x.made || x.cut ? { state: dollars(line.expected(x)) } : { label: 'Take it back', act: act('recall', x.no) }) }); });
+  if (!q.length) say(p, 'Nothing queued.', 'dimmed');
+  if (s.line.out.length) { h(p, 'Finished'); for (const x of s.line.out) item(os, p, { name: x.name, text: `${x.count} keys, in the out tray.`, state: dollars(line.expected(x)) }); p.append(el('div', { className: 'os-row' }, btn('Seal and post them all', () => { if (os.hooks.line('send')) os.draw(); }, 'go', { 'data-f': 'send' }))); }
+  h(p, 'Commissions in hand'); const mine = jobs.inHand(s).filter((j) => !j.box);
+  for (const j of mine) { const no = line.unfit(s, j); item(os, p, { name: `${String(j.no).padStart(3, '0')}  ${j.name}`, text: `${clientById(j.client).name}. ${j.copies > 1 ? `${j.copies} copies` : '1 copy'}${needsText(j) ? `, ${needsText(j)}` : ''}. ${dollars(j.price * j.copies)}`, need: no, label: 'Give it to the line', act: act('assign', j.no) }); }
+  if (!mine.length) say(p, 'None. Accept one from the mail first.', 'dimmed');
+  h(p, 'Wholesale, tonight only');
+  for (const b of s.bulk) { const t = typeById(b.family), cost = Math.max(0, b.count - (s.stock[b.family] || 0)); item(os, p, { name: b.name, pic: keyIcon(t, '#8dffa4'), text: `${b.count} ${t.name} keys at ${b.price % 1 ? `$${b.price.toFixed(2)}` : dollars(b.price)}. ${cost ? `You are ${cost} blank${cost > 1 ? 's' : ''} short.` : `${s.stock[b.family]} blanks on the rack.`}`, need: line.waitingRoom(s) < 1 ? 'The queue is full' : null, label: `Take it, ${dollars(line.bulkPay(b))}`, act: act('takeBulk', b.no) }); }
+  if (!s.bulk.length) say(p, 'No more wholesale tonight.', 'dimmed');
+}
 function inventory(p, os) {
   const s = os.state;
   p.append(el('h2', { textContent: 'In the room' }));
@@ -164,6 +179,7 @@ export const APPS = [
   { id: 'supplier', name: 'Tool supplier', icon: 'truck', page: supplier },
   { id: 'workshop', name: 'Workshop', icon: 'tree', page: workshop },
   { id: 'blindbid', name: 'BlindBid', icon: 'bid', when: (s) => market.open(s), page: blindbid },
+  { id: 'line', name: 'Production', icon: 'factory', when: (s) => line.has(s), badge: (s) => s.line.out.length, page: production },
   { id: 'inventory', name: 'Inventory', icon: 'crate', page: inventory },
   { id: 'sell', name: 'Sell items', icon: 'coin', when: (s) => market.open(s) || s.salvage.length, page: selling },
   { id: 'contacts', name: 'Contacts', icon: 'people', page: contacts },

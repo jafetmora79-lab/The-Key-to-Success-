@@ -76,4 +76,13 @@ export const KEY_TYPES = [
     blade: { top: 0.35, bottom: 0.1, tip: 'angle' }, grooves: [[0.3, 0.85]], cuts: even(5, 1.4, 1.7),
   },
 ];
-export const typeById = (id) => KEY_TYPES.find((t) => t.id === id);
+// Vehicle keys: not on the rack. Their blanks come with the parts for the job.
+export const AUTO_TYPES = [
+  { id: 'scoot', code: 'VS-1', name: 'Scooter', finish: 'nickel', plastic: 0x26292d, level: 3, head: [[-0.9, 2.3, 0.7], [-6.4, 2.9, 2.2]], hole: { kind: 'circle', x: -5.2, r: 0.8 }, rim: 0, stamp: 'grip', blade: { top: 0.2, bottom: 0.3, tip: 'round' }, grooves: [[0.3, 0.8]], cuts: even(5, 1.3, 1.6) },
+  { id: 'moto', code: 'VM-2', name: 'Motorcycle', finish: 'steel', plastic: 0x7a2018, level: 4, head: [[-0.9, 2.1, 0.6], [-4.2, 3.9, 1.1], [-7.4, 2.0, 1.0]], hole: { kind: 'circle', x: -5.9, r: 0.75 }, rim: 0, stamp: 'grip', blade: { top: 0.3, bottom: 0.3, tip: 'angle' }, grooves: [[0.2, 0.5], [0.8, 1.1]], cuts: even(6, 1.2, 1.4) },
+  { id: 'sedan', code: 'VC-3', name: 'Car', finish: 'nickel', level: 4, head: [[0, 1.9], [-0.8, 1.9, 0.3], [-1.4, 3.9, 1.4], [-7.6, 3.4, 2.2]], hole: { kind: 'slot', x: -6.2, w: 1.1, h: 3 }, rim: 0.5, stamp: 'bars', blade: { top: 0.25, bottom: 0.25, tip: 'round' }, grooves: [[0.45, 1.0]], cuts: even(6, 1.3, 1.5) },
+  { id: 'flipper', code: 'VF-4', name: 'Folding blade', finish: 'steel', level: 5, head: [[0, 1.5], [-0.6, 1.5, 0.2], [-1.0, 2.2, 0.6], [-3.6, 2.2, 1.6]], hole: { kind: 'circle', x: -2.2, r: 0.7 }, rim: 0.3, stamp: 'dot', blade: { top: 0.2, bottom: 0.2, tip: 'round' }, grooves: [[0.3, 0.6], [0.85, 1.1]], cuts: even(6, 1.3, 1.5) },
+  { id: 'veykey', code: '000', name: 'The locksmith’s', finish: 'darkWorn', level: 5, head: [[0, 1.6], [-1.0, 1.6, 0.3], [-1.9, 3.6, 0.9], [-4.6, 4.3, 1.5], [-7.9, 2.4, 1.2]], hole: { kind: 'diamond', x: -5.3, w: 2.2, h: 2.4 }, rim: 0.6, stamp: 'rings', blade: { top: 0.4, bottom: 0.4, tip: 'point' }, grooves: [[0.25, 0.55], [0.8, 1.1]], cuts: even(6, 1.35, 1.45) },
+];
+export const ALL_TYPES = [...KEY_TYPES, ...AUTO_TYPES];
+export const typeById = (id) => ALL_TYPES.find((t) => t.id === id);

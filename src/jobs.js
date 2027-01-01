@@ -5,6 +5,7 @@ import { levelOf, levelName, gainXp, unlocksAt, MAX } from './levels.js';
 import { CLIENTS, clientById } from './clients.js';
 import { STORY, storyById } from './story.js';
 import { stockMarket } from './market.js';
+import * as line from './line.js';
 import { typeById } from './keytypes.js';
 import { randomDepths } from './profile.js';
 
@@ -15,6 +16,7 @@ export const stamp = (s) => { const c = clockOf(s); return `${String(c.h).padSta
 
 export const slots = (s) => 1 + owns(s, 'slots2') + owns(s, 'slots3');
 export const active = (s) => s.jobs.filter((j) => !['offered', 'done', 'declined'].includes(j.status));
+export const inHand = (s) => active(s).filter((j) => !['line', 'tray'].includes(j.status)); // what the machines have is off your hands
 export const offers = (s) => s.jobs.filter((j) => j.status === 'offered');
 export const jobOf = (s, no) => s.jobs.find((j) => j.no === no);
 // How many commissions a night brings, written ones included. There are never more until you end the night.
@@ -98,7 +100,7 @@ export function offerOrdinary(s, r = Math.random, again = false) {
 // Opens the night once: whatever has not been offered by then waits for tomorrow. Safe to call again after a reload.
 export function begin(s, r = Math.random) {
   if (s.opened === s.night) return [];
-  s.opened = s.night; s.clock = 0; stockMarket(s, r);
+  s.opened = s.night; s.clock = 0; stockMarket(s, r); line.stockBulk(s, r);
   const out = [], put = (m) => { if (m) out.push(m); return m; };
   for (let i = 0; i < 2; i++) if (!put(offerStory(s, r, null, 'letter'))) break;
   if (!s.used.includes('miles-1') && !s.done) { put(offerStory(s, r, 'miles-1')); return out; }
@@ -115,6 +117,7 @@ export const freshNight = (s) => ({ done: 0, rep: 0, xp: 0, level: levelOf(s), h
 
 // Closes the books, moves the calendar and opens the next night. Returns the page for the night that ended.
 export function endNight(s, r = Math.random) {
+  line.run(s, line.OVERNIGHT);
   const rent = rentOf(s), paid = -book(s, 'rent', -rent), lost = unfinished(s).filter((u) => u.lost).map((u) => u.job);
   for (const j of lost) {
     j.status = 'declined'; s.tonight.rep -= Math.min(1, s.rep); s.rep = Math.max(0, s.rep - 1); like(s, j.client, -1);
@@ -141,7 +144,7 @@ export function endNight(s, r = Math.random) {
 // ---------- saying yes and no ----------
 export function accept(s, no) {
   const j = jobOf(s, no);
-  if (!j || j.status !== 'offered' || active(s).length >= slots(s)) return false;
+  if (!j || j.status !== 'offered' || inHand(s).length >= slots(s)) return false;
   if (j.box && active(s).some((x) => x.box)) return false; // one table, one object
   j.status = 'coming'; j.due = s.night + (j.rush ? 0 : j.ref ? 2 : 1);
   if (j.heat) raise(s, j.heat);
@@ -160,7 +163,7 @@ export function decline(s, no) {
 // Returns what the room should show: { mail }, { slot: job }, { visit: job }, { left: job }, { parcel: order }
 export function tick(s, dt) {
   s.t += dt; s.clock += dt;
-  const due = s.later.filter((x) => x.at <= s.t), out = [];
+  const due = s.later.filter((x) => x.at <= s.t), out = line.run(s, dt).map((x) => ({ line: x }));
   if (!due.length) return out;
   s.later = s.later.filter((x) => x.at > s.t);
   for (const x of due) {
@@ -181,24 +184,24 @@ export function xpFor(s, j, grade = 'good') {
   const key = j.box ? `box:${j.box}` : `${j.kind}`, first = !s.seen[`did:${key}`] ? 25 : 0;
   return Math.round((j.box ? 110 : (28 + 7 * typeById(j.family).level + (j.needs?.match ? 14 : 0) + (j.needs?.finish ? 10 : 0) + 10 * (j.copies - 1) + (j.ref ? 12 : 0)) * (LESSON[grade] || 1)) + first);
 }
-function close(s, j, rep, grade) {
-  const xp = xpFor(s, j, grade); s.seen[`did:${j.box ? `box:${j.box}` : j.kind}`] = 1;
+function close(s, j, rep, grade, share = 1) {
+  const xp = Math.round(xpFor(s, j, grade) * share); s.seen[`did:${j.box ? `box:${j.box}` : j.kind}`] = 1;
   j.status = 'done'; j.made = [];
   s.tonight.rep += Math.max(-s.rep, rep); s.rep = Math.max(0, s.rep + rep); s.done++; s.tonight.done++;
   if (j.ref) s.finished.push(j.ref);
   return { xp, up: gainXp(s, xp) };
 }
 // copies: grading inputs, one per key. Pays once: a job that is not open any more is left alone.
-export function finish(s, no, copies, seconds) {
+export function finish(s, no, copies, seconds, heading = 'work') {
   const j = jobOf(s, no);
-  if (!j || j.box || !['slot', 'bench'].includes(j.status)) return null;
+  if (!j || j.box || !['slot', 'bench', 'tray'].includes(j.status)) return null;
   const pay = settle(j, copies, seconds), c = clientById(j.client);
-  book(s, 'work', pay.total);
+  book(s, heading, pay.total);
   if (pay.grade === 'perfect') s.perfect++;
   s.lastFamily = j.family;
   like(s, j.client, pay.voice === 'ok' ? 1 : pay.voice === 'bad' ? -1 : 0);
   if (j.ref) s.flags[`${pay.voice === 'bad' ? 'bad' : 'ok'}:${j.ref}`] = true;
-  Object.assign(pay, close(s, j, pay.rep, pay.grade));
+  Object.assign(pay, close(s, j, heading === 'auto' ? Math.min(1, pay.rep) : pay.rep, pay.grade, heading === 'auto' ? 0.35 : 1));
   later(s, 4, { do: 'mail', mail: { from: j.client, subject: `Re: ${j.name}`, body: c[pay.voice][0], cash: pay.total } });
   return pay;
 }
