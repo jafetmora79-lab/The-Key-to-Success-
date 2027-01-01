@@ -3,22 +3,22 @@
 import * as THREE from '../vendor/three.module.js';
 import { mat, metal, painted, box, cyl, rod, slab, add, pipe } from './build.js';
 
-const V = (x, y, z) => new THREE.Vector3(x, y, z);
-const sub = (p, x = 0, y = 0, z = 0) => { const g = new THREE.Group(); g.position.set(x, y, z); p.add(g); return g; };
-const brass = () => metal(0xa8884a, 0.4, { rust: 0.1 }), steel = () => metal(0x8b9094, 0.4), dark = () => mat(0x1a1b1d);
-const wood = (c) => mat(c, { roughness: 0.85, wear: { cell: 0.004, grain: 0.75 } });
-const leather = (c) => mat(c, { roughness: 0.65, wear: { cell: 0.003, grain: 0.7, chip: 0.25, under: 0x6b4a30, rust: 0 } });
-const cloth = (c) => mat(c, { roughness: 1, wear: { cell: 0.005, grain: 0.5 } });
+export const V = (x, y, z) => new THREE.Vector3(x, y, z);
+export const sub = (p, x = 0, y = 0, z = 0) => { const g = new THREE.Group(); g.position.set(x, y, z); p.add(g); return g; };
+export const brass = () => metal(0xa8884a, 0.4, { rust: 0.1 }), steel = () => metal(0x8b9094, 0.4), dark = () => mat(0x1a1b1d);
+export const wood = (c) => mat(c, { roughness: 0.85, wear: { cell: 0.004, grain: 0.75 } });
+export const leather = (c) => mat(c, { roughness: 0.65, wear: { cell: 0.003, grain: 0.7, chip: 0.25, under: 0x6b4a30, rust: 0 } });
+export const cloth = (c) => mat(c, { roughness: 1, wear: { cell: 0.005, grain: 0.5 } });
 
 // An open-topped box with a lining
-function tub(g, w, h, d, t, m, lining) {
+export function tub(g, w, h, d, t, m, lining) {
   box(g, w, t, d, m, 0, t / 2, 0);
   for (const s of [-1, 1]) { box(g, t, h, d, m, s * (w - t) / 2, h / 2, 0); box(g, w, h, t, m, 0, h / 2, s * (d - t) / 2); }
   box(g, w - 2 * t, 0.003, d - 2 * t, lining, 0, t + 0.002, 0, false);
   for (const s of [-1, 1]) { box(g, 0.002, h - t, d - 2 * t, lining, s * (w / 2 - t - 0.001), h / 2 + t / 2, 0, false); box(g, w - 2 * t, h - t, 0.002, lining, 0, h / 2 + t / 2, s * (d / 2 - t - 0.001), false); }
 }
 // Lid that turns on its back edge. The shell is closed on top and hollow underneath.
-function lidOn(g, w, h, d, top, t, m, lining) {
+export function lidOn(g, w, h, d, top, t, m, lining) {
   const l = sub(g, 0, h, -d / 2);
   box(l, w, t, d, m, 0, top - t / 2, d / 2);
   for (const s of [-1, 1]) { box(l, t, top, d, m, s * (w - t) / 2, top / 2, d / 2); box(l, w, top, t, m, 0, top / 2, d / 2 + s * (d - t) / 2); }
@@ -26,9 +26,9 @@ function lidOn(g, w, h, d, top, t, m, lining) {
   for (const s of [-1, 1]) rod(l, 0.005, 0.005, w * 0.16, 7, steel(), s * w * 0.32, 0, 0, 'x');
   return l;
 }
-const corners = (g, w, h, d, r, m) => { for (const a of [-1, 1]) for (const b of [-1, 1]) for (const y of [r / 2, h - r / 2]) box(g, r, r, r, m, a * (w / 2 - r / 2 + 0.002), y, b * (d / 2 - r / 2 + 0.002)); };
+export const corners = (g, w, h, d, r, m) => { for (const a of [-1, 1]) for (const b of [-1, 1]) for (const y of [r / 2, h - r / 2]) box(g, r, r, r, m, a * (w / 2 - r / 2 + 0.002), y, b * (d / 2 - r / 2 + 0.002)); };
 // size, height of lid, height of the lock plate, plate half-size, and the build
-const KINDS = {
+export const KINDS = {
   jewelry: { w: 0.22, d: 0.16, h: 0.085, top: 0.045, plate: 0.034, turn: 1.75, sound: 'light', make(g, c) {
     const m = mat(0x4a1f22, { roughness: 0.35, wear: { cell: 0.003, grain: 0.5 } }), v = cloth(0x1f2b4d), b = brass();
     tub(g, c.w, c.h, c.d, 0.009, m, v); const l = lidOn(g, c.w, c.h, c.d, c.top, 0.009, m, v);
@@ -72,7 +72,7 @@ const r0 = (c) => c.d / 2 - 0.006;
 export function makeContainer(kind) {
   const c = KINDS[kind], g = new THREE.Group(), lid = c.make(g, c);
   // The lock plate sits on the front (on the door of a safe). Its own space runs from -1 to 1.
-  const plate = sub(c.front ? lid : g, c.front ? c.w / 2 - 0.012 : 0, c.front ? 0.24 : Math.min((c.h + c.top) / 2, c.h - 0.005), (c.front ? 0.036 : c.d / 2) + 0.004 + (['briefcase', 'suitcase'].includes(kind) ? 0.046 : 0));
+  const plate = sub(c.front ? lid : g, c.front ? c.w / 2 - 0.012 : 0, c.front ? c.ph || 0.24 : c.ph || Math.min((c.h + c.top) / 2, c.h - 0.005), (c.front ? 0.036 : c.d / 2) + 0.004 + (c.out ?? (['briefcase', 'suitcase'].includes(kind) ? 0.046 : 0)));
   plate.scale.setScalar(c.plate);
   const hit = box(g, c.w + 0.02, c.h + c.top + 0.02, c.d + 0.1, new THREE.MeshBasicMaterial({ visible: false }), 0, (c.h + c.top) / 2, 0.03, false);
   hit.userData.boxhit = true;
@@ -81,14 +81,14 @@ export function makeContainer(kind) {
     kind, group: g, lid, plate, hit, sound: c.sound, size: V(c.w, c.h + c.top, c.d),
     open(k) { if (c.front) lid.rotation.y = -k * c.turn; else lid.rotation.x = -k * c.turn; },
     // Where item i of k lies. A safe has a shelf.
-    spot: (i, k) => (c.front ? V(n(i % 2, Math.min(k, 2)) * 0.13, i < 2 ? 0.25 : 0.06, 0.03) : V(n(i, k) * (c.w - Math.min(0.13, c.w * 0.5)), c.floor || 0.022, (i % 2 ? 0.14 : -0.1) * c.d)),
+    spot: (i, k) => (c.front ? V(n(i % 2, Math.min(k, 2)) * 0.13 * (c.w / 0.36), i < 2 ? c.shelf || 0.25 : c.low || 0.06, 0.03) : V(n(i, k) * (c.w - Math.min(0.13, c.w * 0.5)), c.floor || 0.022, (i % 2 ? 0.14 : -0.1) * c.d)),
     room: c.front ? 0.12 : Math.min(c.d * 0.62, (c.w - 0.03) / 1.6),
   };
 }
 
 // ---------- contents ----------
-const paper = (c = 0xb9ae90) => mat(c, { roughness: 1, side: THREE.DoubleSide, wear: { cell: 0.003, grain: 0.35 } });
-const ITEMS = {
+export const paper = (c = 0xb9ae90) => mat(c, { roughness: 1, side: THREE.DoubleSide, wear: { cell: 0.003, grain: 0.35 } });
+export const ITEMS = {
   cash(g) { for (let i = 0; i < 4; i++) { const b = sub(g, (i % 2) * 0.008 - 0.004, 0.008 + i * 0.012, (i % 2) * 0.004); b.rotation.y = (i % 2) * 0.12 - 0.05; box(b, 0.12, 0.0105, 0.055, paper(0x6f8265), 0, 0, 0); box(b, 0.022, 0.0115, 0.0565, paper(0xc2a45c), 0, 0, 0, false); } },
   photo(g) { box(g, 0.1, 0.0015, 0.075, paper(0xc9c0a6), 0, 0.001, 0); box(g, 0.086, 0.001, 0.06, mat(0x3c3a36), 0, 0.0022, 0, false); box(g, 0.02, 0.001, 0.034, mat(0x8b8471), -0.015, 0.0028, 0.006, false); box(g, 0.014, 0.001, 0.028, mat(0x6d6758), 0.012, 0.0028, 0.01, false); },
   letter(g) { const a = box(g, 0.1, 0.001, 0.05, paper(), 0, 0.006, -0.024); a.rotation.x = -0.2; const b = box(g, 0.1, 0.001, 0.05, paper(), 0, 0.006, 0.024); b.rotation.x = 0.2; for (let i = 0; i < 5; i++) { const l = box(g, 0.07, 0.0006, 0.002, mat(0x3a3630), 0, 0.0112 - i * 0.0018, 0.008 + i * 0.008, false); l.rotation.x = 0.2; } },
@@ -103,7 +103,7 @@ const ITEMS = {
   smallbox(g) { const m = wood(0x3b2213), b = brass(); box(g, 0.075, 0.045, 0.06, m, 0, 0.0225, 0); box(g, 0.077, 0.003, 0.062, b, 0, 0.032, 0); for (const s of [-1, 1]) box(g, 0.006, 0.046, 0.062, b, s * 0.03, 0.0225, 0); },
 };
 export function makeItem(item) {
-  const g = new THREE.Group(); ITEMS[item.m](g);
+  const g = new THREE.Group(); ITEMS[item.m](g, item.c ?? undefined, item);
   const size = new THREE.Box3().setFromObject(g).getSize(V(0, 0, 0));
   g.userData.hit = box(g, size.x + 0.02, 0.045, size.z + 0.02, new THREE.MeshBasicMaterial({ visible: false }), 0, 0.015, 0, false);
   g.userData.size = size; return g;
@@ -111,7 +111,7 @@ export function makeItem(item) {
 
 // ---------- mechanisms ----------
 // Each is a controller for hands(): down/move/up, update, hint. Everything happens in the plate's own space, -1..1.
-class Mechanism {
+export class Mechanism {
   constructor(plate, { rig, finish, sfx, help }) { Object.assign(this, { plate, finish, sfx, help }); this.camera = rig.camera; this.g = sub(plate); this.ray = new THREE.Raycaster(); this.base(); this.time = 0; }
   base() { const m = metal(0x4b5054, 0.55, { rust: 0.3 }); box(this.g, 2.1, 2.1, 0.12, m, 0, 0, -0.02); for (const a of [-1, 1]) for (const b of [-1, 1]) { rod(this.g, 0.09, 0.09, 0.06, 7, steel(), a * 0.92, b * 0.92, 0.06); } }
   at(e) { // pointer on the plate
@@ -122,7 +122,7 @@ class Mechanism {
   update(dt) { this.time += dt; }
   dispose() {}
 }
-const arcShape = (r, R, a0, a1) => { const s = new THREE.Shape(); s.absarc(0, 0, R, a0, a1, false); s.absarc(0, 0, r, a1, a0, true); s.closePath(); return new THREE.ExtrudeGeometry(s, { depth: 0.09, bevelEnabled: true, bevelSize: 0.012, bevelThickness: 0.012, bevelSegments: 1, curveSegments: 28 }); };
+export const arcShape = (r, R, a0, a1) => { const s = new THREE.Shape(); s.absarc(0, 0, R, a0, a1, false); s.absarc(0, 0, r, a1, a0, true); s.closePath(); return new THREE.ExtrudeGeometry(s, { depth: 0.09, bevelEnabled: true, bevelSize: 0.012, bevelThickness: 0.012, bevelSegments: 1, curveSegments: 28 }); };
 
 // Rings with a gap each. Turning one drags the next one in, the other way. Line the gaps up under the arrow.
 export class Rings extends Mechanism {

@@ -77,7 +77,7 @@ export const cyl = (parent, r1, r2, h, seg, material, x, y, z, shadow) =>
 // Cylinder lying along an axis ('x' or 'z')
 export function rod(parent, r1, r2, h, seg, material, x, y, z, axis = 'z') {
   const m = cyl(parent, r1, r2, h, seg, material, x, y, z);
-  if (axis === 'z') m.rotation.x = Math.PI / 2; else m.rotation.z = -Math.PI / 2;
+  if (axis === 'z') m.rotation.x = Math.PI / 2; else if (axis === 'x') m.rotation.z = -Math.PI / 2;
   return m;
 }
 

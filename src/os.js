@@ -19,7 +19,7 @@ export const bar = (k) => el('span', { className: 'bar', html: `<i style="width:
 export function item(os, p, i) {
   const pic = i.pic && el('span', { html: i.pic.startsWith('<') ? i.pic : `<img alt="" src="${i.pic}">` });
   const side = i.need ? el('span', { className: 'have need', textContent: i.need }) : i.state ? el('span', { className: 'have', textContent: i.state })
-    : i.acts ? el('span', { className: 'os-row', style: 'margin:0' }, i.acts.map((a) => btn(a.label, () => { if (a.act()) os.draw(); }, a.kind || '', { disabled: !!a.disabled, 'data-f': `${i.name}${a.label}` })))
+    : i.acts ? el('span', { className: 'os-row', style: 'margin:0;grid-column:auto;flex-wrap:nowrap' }, i.acts.map((a) => btn(a.label, () => { if (a.act()) os.draw(); }, a.kind || '', { disabled: !!a.disabled, 'data-f': `${i.name}${a.label}` })))
       : i.act ? btn(i.label || dollars(i.price), () => { if (i.act()) os.draw(); }, i.kind || '', { disabled: i.disabled ?? (i.price !== undefined && os.state.money < i.price), 'aria-label': `${i.verb || 'Buy'} ${i.name}${i.price !== undefined ? ` for ${dollars(i.price)}` : ''}`, 'data-f': i.name }) : el('span');
   const e = el('div', { className: `os-item ${pic ? 'pic' : ''}` }, pic, el('div', {}, el('h3', {}, i.name, i.fresh && el('span', { className: 'new', textContent: 'NEW' })), i.text && el('p', { textContent: i.text }), i.gain && el('p', { className: 'gain', textContent: i.gain }), i.bar !== undefined && bar(i.bar)), side);
   p.append(e); return e;

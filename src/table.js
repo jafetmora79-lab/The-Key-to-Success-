@@ -43,7 +43,7 @@ export function makeTable(c) {
   function plateView(b) { b.plate.updateWorldMatrix(true, false); const m = V(0, -0.08, 0).applyMatrix4(b.plate.matrixWorld), s = b.plate.scale.x * 1.5; return { ...view(V(m.x, m.y - s, m.z - s), V(m.x, m.y + s, m.z + s), FRONT, 0.14, 22, 0.35), still: true, sun: 1.7, from: [2.6, 2.4, 1.2] }; }
 
   const api = {
-    meshOf, update(dt) { for (const b of shown.values()) if (b.seat) b.seat(dt); },
+    meshOf, help: { around, plateView, seatAt: (b) => seatAt(b), TEXT, top }, update(dt) { for (const b of shown.values()) if (b.seat) b.seat(dt); },
     lay() { // after loading a save
       for (const j of state.jobs) { if (j.status === 'left') put(boxOf(j), inDoor()); if (j.status === 'table') { const b = boxOf(j); put(b, onTable); if (out(j).opened) afterOpen(b, j); } }
     },

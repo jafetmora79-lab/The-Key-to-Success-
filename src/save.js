@@ -4,6 +4,8 @@ import { CATALOG, filesOwned, itemById } from './economy.js';
 import { storyById } from './story.js';
 import { stamp, freshNight } from './jobs.js';
 import { LEVELS } from './levels.js';
+import { thingById, boxById } from './items.js';
+import { sellerById } from './market.js';
 
 export const SAVE_KEY = 'key-to-success';
 export const VERSION = 3;
@@ -21,6 +23,8 @@ export function freshState() {
     settings: { muted: false, quick: false, solid: false, noLens: false, left: false, full: false, quality: 'retro', vol: { ...VOL } },
     // v3: nights, experience and the ledger
     night: 1, clock: 0, opened: 0, xp: 0, books: {}, history: [], page: null,
+    // salvage: tonight's listings, containers you own, what came out of them, and every kind of thing you have ever found
+    market: { night: 0, lots: [] }, crates: [], salvage: [], found: {}, parts: 0, opens: 0, boxNo: 0,
   };
   s.tonight = freshNight(s);
   return s;
@@ -53,7 +57,7 @@ export function readState(text) {
   s.equipped = filesOwned(s).includes(raw.equipped) ? raw.equipped : 'worn';
   s.lastFamily = s.families.includes(raw.lastFamily) ? raw.lastFamily : null;
   s.seen = raw.seen && typeof raw.seen === 'object' && !Array.isArray(raw.seen) ? { ...raw.seen } : {};
-  for (const k of ['t', 'heat', 'night', 'clock', 'opened', 'xp', 'no', 'mailNo', 'parcel', 'boxes']) s[k] = num(raw[k], 0, k === 'heat' ? 5 : 1e9);
+  for (const k of ['t', 'heat', 'night', 'clock', 'opened', 'xp', 'parts', 'opens', 'boxNo', 'no', 'mailNo', 'parcel', 'boxes']) s[k] = num(raw[k], 0, k === 'heat' ? 5 : 1e9);
   const objs = (a, ok) => (Array.isArray(a) ? a.filter((x) => x && typeof x === 'object' && ok(x)) : []), map = (o, ok) => Object.fromEntries(Object.entries(o && typeof o === 'object' && !Array.isArray(o) ? o : {}).filter(([, v]) => ok(v)));
   const strings = (a) => (Array.isArray(a) ? [...new Set(a.filter((x) => typeof x === 'string'))] : []);
   s.used = strings(raw.used); s.finished = strings(raw.finished); s.recent = strings(raw.recent); s.booted = !!raw.booted;
@@ -66,10 +70,16 @@ export function readState(text) {
   const numbers = (o) => map(o, Number.isFinite);
   s.books = numbers(raw.books); s.tonight = { ...freshNight(s), ...numbers(raw.tonight), hot: !!raw.tonight?.hot }; s.history = objs(raw.history, (x) => Number.isFinite(x.night) && Number.isFinite(x.net)); s.page = raw.page && Number.isFinite(raw.page.net) && raw.page.books ? raw.page : null;
   s.orders = objs(raw.orders, (o) => Number.isInteger(o.no) && ((o.kind === 'tool' && itemById(o.id) && !s.tools.includes(o.id)) || (['family', 'blanks'].includes(o.kind) && typeById(o.id)))).map((o) => ({ ...o, size: num(o.size, 24, 96) }));
-  s.later = objs(raw.later, (x) => Number.isFinite(x.at) && ['mail', 'arrive', 'parcel'].includes(x.do));
+  const thing = (x) => typeof x.uid === 'string' && thingById(x.id) && Number.isFinite(x.value) && Number.isFinite(x.seems) && (!x.inner || (boxById(x.inner.kind) && Array.isArray(x.inner.items)));
+  const lotOk = (l) => Number.isInteger(l.no) && boxById(l.kind) && sellerById(l.seller) && Number.isFinite(l.price);
+  s.market = { night: num(raw.market?.night, 0), lots: objs(raw.market?.lots, (l) => lotOk(l) && Number.isInteger(l.seed)) };
+  s.crates = objs(raw.crates, (x) => lotOk(x) && ['coming', 'here', 'table'].includes(x.at) && Array.isArray(x.items)).map((x) => ({ ...x, items: objs(x.items, thing), took: objs(x.took, (t) => thingById(t.id)) }));
+  s.salvage = objs(raw.salvage, thing); s.found = numbers(raw.found);
+  s.later = objs(raw.later, (x) => Number.isFinite(x.at) && ['mail', 'arrive', 'parcel', 'crate'].includes(x.do));
   // Nothing may be lost between two saves: whatever was on its way is sent again
   for (const o of s.orders) if (!o.here && !s.later.some((x) => x.do === 'parcel' && x.no === o.no)) s.later.push({ at: s.t + 3, do: 'parcel', no: o.no });
   for (const j of s.jobs) if (j.status === 'coming' && !s.later.some((x) => x.do === 'arrive' && x.no === j.no)) s.later.push({ at: s.t + 3, do: 'arrive', no: j.no });
+  for (const x of s.crates) if (x.at === 'coming' && !s.later.some((l) => l.do === 'crate' && l.no === x.no)) s.later.push({ at: s.t + 3, do: 'crate', no: x.no });
   const vol = Object.fromEntries(Object.entries(VOL).map(([k, d]) => [k, num(raw.settings?.vol?.[k], d, 1)]));
   s.settings = { vol, muted: !!raw.settings?.muted, quick: !!raw.settings?.quick, solid: !!raw.settings?.solid, noLens: !!raw.settings?.noLens, left: !!raw.settings?.left, full: !!raw.settings?.full, quality: ['retro', 'balanced', 'sharp'].includes(raw.settings?.quality) ? raw.settings.quality : 'retro' };
   return s;

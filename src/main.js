@@ -28,6 +28,10 @@ import { makeVise } from './vise.js';
 import { OS } from './os.js';
 import { levelOf, levelName, progress, goals, unlocksAt } from './levels.js';
 import { showSummary } from './summary.js';
+import { makeSalvage } from './salvage.js';
+import * as market from './market.js';
+import { thingById, boxById } from './items.js';
+import { makeContainer, makeItem } from './containers.js';
 import { makeTable } from './table.js';
 import { senderOf } from './clients.js';
 import { storyById } from './story.js';
@@ -481,6 +485,7 @@ function news(e) {
   if (e.mail) { sfx.mail(); paintTube(); if (os.open) os.draw(); else if (game.step === 'home') ui.toast(`Mail from ${senderOf(e.mail.from).name}`); }
   if (e.slot) dropIn(envOf(e.slot), withStatus('slot').length - 1);
   if (e.parcel) { sfx.knock(2); setTimeout(() => sfx.thump(), 900); layOut(); ui.toast('A delivery, inside your door.'); }
+  if (e.crate) salvage.arrive(e.crate);
   e.visit && table.knock(e.visit); e.left && table.left(e.left);
   applyMoney(); persist();
   game.news?.();
@@ -493,6 +498,10 @@ const os = new OS({
   answer(id, i) { const ok = jobs.answer(state, id, i); if (ok) { sfx.key(); applyMoney(); persist(); } else sfx.wrong(); return ok; },
   order(kind, id) { const o = eco.order(state, kind, id); if (o) { jobs.ship(state, o); sfx.buy(); applyMoney(); persist(); } else sfx.wrong(); return o; },
   full() { state.settings.full = !state.settings.full; persist(); os.place(); },
+  bid(no) { const c = market.buyLot(state, no); if (c) { jobs.shipCrate(state, c); sfx.buy(); applyMoney(); persist(); } else sfx.wrong(); return !!c; },
+  // Anything done to things you own: sell, appraise, mend, use, keep. fn changes the state and says whether it worked.
+  salvage(fn, sound = 'click') { const r = fn(); if (r) { sfx[sound](); applyState(); persist(); } else sfx.wrong(); return r; },
+  thing: (id) => { const d = thingById(id); return shot(`t-${id}`, () => makeItem(d), { w: 92, h: 54, yaw: 0.6, pitch: 0.75 }); }, crate: (kind) => shot(`c-${kind}`, () => makeContainer(kind).group, { w: 112, h: 74, yaw: 0.55, pitch: 0.42 }),
   read() { paintTube(); persist(); }, pic: itemPic, settings: openMenu, leave: () => game.leave?.(),
   rect() { // the glass, as it lies on the screen; the whole screen where that would be too small to read
     if (innerWidth < 760 || innerHeight < 520 || state.settings.full) return { x: 0, y: 0, w: innerWidth, h: innerHeight };
@@ -529,11 +538,13 @@ function unease(dt) {
 
 // What would be worth doing now, for the line at the bottom
 function prompt() {
-  const bench = withStatus('bench'), slot = withStatus('slot'), here = state.orders.some((o) => o.here), unread = state.mail.filter((m) => !m.read).length, n = (j) => String(j.no).padStart(3, '0');
+  const bench = withStatus('bench'), slot = withStatus('slot'), here = state.orders.some((o) => o.here), unread = state.mail.filter((m) => !m.read && !m.gone).length, n = (j) => String(j.no).padStart(3, '0');
   if (withStatus('visiting').length) return ['Somebody is at the door', 'Three knocks. Then nothing.'];
   if (withStatus('left').length) return ['Something heavy is inside your door', 'They let themselves out.'];
   if (slot.length) return [slot.length > 1 ? `${slot.length} envelopes in the basket` : `Job ${n(slot[0])} is in the basket`, 'Turn round to the door and collect it.'];
   if (here) return ['A box by the door', 'Ferrow Supply has been. Go and open it.'];
+  if (salvage.here().length && !salvage.busy()) return [boxById(salvage.here()[0].kind).name, 'It’s by the door. Haul it to the side table when you like.'];
+  if (salvage.onTable()) return ['There is a box on the side table', salvage.onTable().open ? 'You haven’t emptied it.' : 'Yours. Still shut.'];
   if (withStatus('table').length) return ['It’s still on the side table', 'Closed, for now.'];
   if (bench.length) return [`Job ${n(bench[0])} is on the bench`, 'Tap the envelope when you’re ready.'];
   if (unread) return [unread > 1 ? `${unread} unread messages` : 'One unread message', 'Tap the computer to read your mail.'];
@@ -547,7 +558,7 @@ function prompt() {
 
 const QUICK = [{ id: 'crt', label: 'Computer', icon: 'computer' }, { id: 'inventory', label: 'Inventory', icon: 'bag' }, { id: 'workshop', label: 'Workshop upgrades', icon: 'wrench' }, { id: 'night', label: 'End the night', icon: 'moon' }];
 // Nothing in hand and nothing on its way
-const calm = () => !jobs.active(state).length && !jobs.offers(state).length && !state.orders.length;
+const calm = () => !jobs.active(state).length && !jobs.offers(state).length && !state.orders.length && !state.crates.length;
 async function endNight() {
   const open = jobs.unfinished(state), offers = jobs.offers(state).filter((j) => !j.ref).length, n = (j) => `${String(j.no).padStart(3, '0')} ${j.name}`;
   const text = [...open.map((u) => `${n(u.job)}: ${u.lost ? 'will be lost, and noticed' : u.nights > 1 ? `keeps until night ${u.job.due}` : 'keeps until tomorrow night'}`), offers ? `${offers} offer${offers > 1 ? 's' : ''} you haven’t taken will go elsewhere.` : '', jobs.rentOf(state) ? `Rent tonight: $${jobs.rentOf(state)}.` : ''].filter(Boolean).join('\n') || 'Everything is done. The rest can wait.';
@@ -573,12 +584,13 @@ async function home() {
   for (;;) {
     game.step = 'home'; ui.slip(null); ui.goal(goals(state, eco));
     say(...prompt());
-    const bench = withStatus('bench'), visit = withStatus('visiting')[0], left = withStatus('left')[0], onTable = withStatus('table')[0], door = visit || left || withStatus('slot').length || state.orders.some((o) => o.here);
+    const bench = withStatus('bench'), visit = withStatus('visiting')[0], left = withStatus('left')[0], onTable = withStatus('table')[0] || salvage.onTable(), crate = !salvage.busy() && salvage.here()[0], door = visit || left || withStatus('slot').length || state.orders.some((o) => o.here);
     mood.quiet = !!visit;
     const b = [];
     if (door) b.push({ id: 'door', label: visit ? 'Answer the door' : 'Go to the door', icon: 'door' });
     if (onTable) b.push({ id: 'table', label: 'Side table', kind: door ? 'secondary' : 'primary' });
-    bench.forEach((j, i) => b.push({ id: j.no, label: `Start job ${String(j.no).padStart(3, '0')}`, kind: door || onTable || i ? 'secondary' : 'primary' }));
+    if (crate) b.push({ id: 'crate', label: 'Haul it over', icon: 'crate', kind: door ? 'secondary' : 'primary' });
+    bench.forEach((j, i) => b.push({ id: j.no, label: `Start job ${String(j.no).padStart(3, '0')}`, kind: door || onTable || crate || i ? 'secondary' : 'primary' }));
     if (!b.length) b.push({ id: 'door', label: 'Turn round', kind: 'secondary', icon: 'door' });
     if (b.length === 1 && calm()) b.push({ id: 'night', label: 'End the night', icon: 'moon' });
     ui.quick(QUICK.map((q) => ({ ...q, badge: q.id === 'crt' ? state.mail.filter((m) => !m.read && !m.gone).length : 0 })), (id) => game.answer?.(id)); document.body.classList.add('quick-on');
@@ -588,7 +600,8 @@ async function home() {
     if (o === 'crt' || o === room.crt.hit) { await useComputer(); goTo('home', 0.6); continue; }
     if (o === 'night') { await endNight(); goTo('home', 0.9); continue; }
     if (o === 'inventory' || o === 'workshop') { await useComputer(o); goTo('home', 0.6); continue; }
-    if (o === 'table') { await table.work(onTable); goTo('home', 0.9); continue; }
+    if (o === 'crate') { await goTo(salvage.look(), 0.9); await salvage.haul(crate); goTo('home', 0.9); continue; }
+    if (o === 'table') { await (onTable.price !== undefined && onTable.at ? salvage : table).work(onTable); goTo('home', 0.9); continue; }
     if (o === 'door' || o === room.door.hit) { const job = await atDoor(); if (job) await doJob(job); layOut(); goTo('home', 0.9); continue; }
     const job = bench.find((j) => j.no === o || envs.get(j.no) === o);
     if (job) { await doJob(job); layOut(); goTo('home', 0.9); }
@@ -1128,6 +1141,7 @@ function frame(now) {
   if (game.living && Math.floor(now / 1000) !== game.sec) { game.sec = Math.floor(now / 1000); applyMoney(); }
   room.update(dt, mood);
   table.update(dt, now / 1000);
+  salvage.update(dt);
   shavings.update(dt);
   for (const s of Object.values(sparks)) s.update(dt);
   rig.update(dt);
@@ -1151,7 +1165,8 @@ const table = makeTable({
   world, room, state, rig, camera, game, mood, goTo, view, ask, hands, say, teach, tween, wait, flyTo, persist, hold, pivot, sizeHold, Inspecting, apply: applyState,
   cutKey: cutOne, recut(job, original, key) { const grab = new THREE.Group(); key.add(grab); key.userData.grab = grab; key.userData.recut = true; return workOn(job, original, key).then((o) => (o === 'restart' ? (scrap(), gear.vise.set(0), key.dispose(), cutOne(job, original)) : o)); },
 });
-applyState(); layOut(); table.lay();
+const salvage = makeSalvage({ world, state, rig, camera, game, goTo, view, ask, hands, say, teach, tween, wait, flyTo, persist, pivot, sizeHold, Inspecting, apply: applyState }, table);
+applyState(); layOut(); table.lay(); salvage.lay();
 applySettings();
 for (const l of scene.children) if (l.isLight) inLens(l);
 inLens(shavings.mesh);
@@ -1161,7 +1176,7 @@ requestAnimationFrame(frame);
 if (DEV) {
   Object.assign(window, {
     game, gameView: { renderer, camera, rig, scene, gear, goTo, STATIONS, work, machineView, room },
-    dev: { jump, get state() { return state; }, grant(s = {}) { Object.assign(state, s); for (const f of state.families) state.stock[f] ??= 24; applyState(); layOut(); persist(); }, jobs, eco, news, entry: storyById, cut: cutProfile, lay() { applyState(); layOut(); table.lay(); } },
+    dev: { jump, get state() { return state; }, grant(s = {}) { Object.assign(state, s); for (const f of state.families) state.stock[f] ??= 24; applyState(); layOut(); persist(); }, jobs, eco, news, entry: storyById, cut: cutProfile, lay() { applyState(); layOut(); table.lay(); salvage.lay(); }, market, salvage },
   });
 }
 $('start').disabled = false;

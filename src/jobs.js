@@ -4,6 +4,7 @@ import { ORDERS, owns, settle, payFor, book, net } from './economy.js';
 import { levelOf, levelName, gainXp, unlocksAt, MAX } from './levels.js';
 import { CLIENTS, clientById } from './clients.js';
 import { STORY, storyById } from './story.js';
+import { stockMarket } from './market.js';
 import { typeById } from './keytypes.js';
 import { randomDepths } from './profile.js';
 
@@ -97,7 +98,7 @@ export function offerOrdinary(s, r = Math.random, again = false) {
 // Opens the night once: whatever has not been offered by then waits for tomorrow. Safe to call again after a reload.
 export function begin(s, r = Math.random) {
   if (s.opened === s.night) return [];
-  s.opened = s.night; s.clock = 0;
+  s.opened = s.night; s.clock = 0; stockMarket(s, r);
   const out = [], put = (m) => { if (m) out.push(m); return m; };
   for (let i = 0; i < 2; i++) if (!put(offerStory(s, r, null, 'letter'))) break;
   if (!s.used.includes('miles-1') && !s.done) { put(offerStory(s, r, 'miles-1')); return out; }
@@ -165,11 +166,13 @@ export function tick(s, dt) {
   for (const x of due) {
     if (x.do === 'mail') out.push({ mail: mail(s, x.mail) });
     if (x.do === 'arrive') { const j = jobOf(s, x.no); if (j?.status === 'coming') { j.status = j.box ? (j.large ? 'left' : 'visiting') : 'slot'; out.push(j.box ? { [j.large ? 'left' : 'visit']: j } : { slot: j }); } }
+    if (x.do === 'crate') { const c = s.crates.find((q) => q.no === x.no); if (c?.at === 'coming') { c.at = 'here'; out.push({ crate: c }); } }
     if (x.do === 'parcel') { const o = s.orders.find((p) => p.no === x.no); if (o && !o.here) { o.here = true; out.push({ parcel: o }); } }
   }
   return out;
 }
 export const ship = (s, order) => later(s, owns(s, 'express') ? 2 : 9, { do: 'parcel', no: order.no });
+export const shipCrate = (s, c) => later(s, owns(s, 'express') ? 3 : 10, { do: 'crate', no: c.no });
 
 // ---------- finished work ----------
 // Experience for a job: harder work and work you have not done before teach more

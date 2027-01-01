@@ -7,7 +7,7 @@ export const LEVELS = [
   { name: 'Amateur', xp: 0, open: ['House keys'] },
   { name: 'Apprentice', xp: 60, open: ['Mailbox and padlock keys', 'Pairs and rush jobs'] },
   { name: 'Locksmith', xp: 180, open: ['Apartment commissions', 'Multi-copy orders', 'Show keys'] },
-  { name: 'Salvager', xp: 390, open: ['Precision jobs'] },
+  { name: 'Salvager', xp: 390, open: ['BlindBid, a market for locked containers', 'Precision jobs'] },
   { name: 'Underground Locksmith', xp: 640, open: ['Personal deliveries at the hatch', 'Locked objects from clients'] },
   { name: 'Mechanical Specialist', xp: 1150, open: ['Antique mechanisms', 'Safes', 'Four-key contracts'] },
   { name: 'Automotive Apprentice', xp: 2500, open: [] },
@@ -29,7 +29,7 @@ export function gainXp(s, n) { const was = levelOf(s); n = Math.max(0, Math.roun
 export const unlocksAt = (n) => [...(LEVELS[n - 1]?.open || []).map((name) => ({ name, activity: true })), ...CATALOG.filter((c) => c.lvl === n).map((c) => ({ name: c.name, id: c.id, price: c.price }))];
 
 // What to aim for: soon, in a while, and one day. Each: [label, text, 0..1 or null]
-export const LANDMARKS = [[5, 'A service hatch in your own front door'], [6, 'A key duplicator'], [12, 'Master Locksmith']];
+export const LANDMARKS = [[4, 'BlindBid: locked containers, sold unopened'], [5, 'A service hatch in your own front door'], [6, 'A key duplicator'], [12, 'Master Locksmith']];
 export function goals(s, { blocked, owns, pending }) {
   const n = levelOf(s), p = progress(s), out = [];
   const buy = CATALOG.filter((c) => !owns(s, c.id) && !pending(s, 'tool', c.id) && !blocked(s, c)).sort((a, b) => a.price - b.price), next = buy.find((c) => c.price > s.money) || buy[0];
