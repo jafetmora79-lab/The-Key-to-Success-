@@ -21,7 +21,9 @@ import * as saves from './save.js';
 import { initAudio, setMuted, setVolumes, ambience, sfx } from './audio.js';
 import { ui } from './ui.js';
 import { OS } from './os.js';
+import { makeTable } from './table.js';
 import { senderOf } from './clients.js';
+import { storyById } from './story.js';
 
 const $ = (id) => document.getElementById(id);
 const canvas = $('view');
@@ -326,8 +328,6 @@ const sizeHold = (width, height) => { // hold `pivot` where width x height metre
   pivot.rotation.set(0, 0, 0);
 };
 
-const makeTable = () => ({ update() {}, knock() {}, left() {} });
-
 // ---------- an envelope of work, start to finish ----------
 // Carry an envelope in front of you while you turn round with it
 const carry = (env, seconds = 0.5) => { hold.position.set(0, 0, 0); pivot.rotation.set(0, 0, 0); pivot.add(env); return flyTo(env, camera, { p: V(0.05, -0.1, -0.34), r: E(0.85, 0, 0.06), seconds }); };
@@ -481,6 +481,18 @@ async function useComputer() {
   game.leave = null; game.ready = false;
   os.hide(); document.body.classList.remove('at-crt');
   sfx.click(); paintTube(); persist();
+}
+
+// Heat you can hear. Nothing here costs you anything; it's the city noticing.
+let uneasy = 70, sirenLeft = 0;
+function unease(dt) {
+  if (!game.living || overlayOpen()) return;
+  sirenLeft = Math.max(0, sirenLeft - dt); mood.siren += ((sirenLeft ? 1 : 0) - mood.siren) * Math.min(1, dt * 0.9);
+  if (state.heat < 2 || withStatus('visiting').length || (uneasy -= dt * (state.heat - 1)) > 0) return;
+  uneasy = 110 + Math.random() * 130;
+  const k = Math.random();
+  if (k < 0.5) sirenLeft = 9 + state.heat * 2;
+  else if (k < 0.75 || state.heat < 3) { sfx.steps(5); setTimeout(() => { if (game.step === 'home') ui.toast('Footsteps in the corridor. They stop at your door, and go on.'); }, 2300); } else { sfx.knock(2); room.door.knock = 1; setTimeout(() => { if (game.step === 'home') ui.toast('Two knocks. Nobody says anything.'); }, 1200); }
 }
 
 // What would be worth doing now, for the line at the bottom
@@ -729,6 +741,7 @@ const toHolder = (original, seconds = 0.9) => flyTo(original, work, { p: V(ORIGI
 
 async function workOn(order, original, blank) {
   const piece = (game.work = new Workpiece(blank));
+  if (blank.userData.recut) piece.filed = 1; // already cut once: no marking again
   inLens(blank);
   const has = (id) => eco.owns(state, id);
   const right = blank.type === original.type;
@@ -1006,6 +1019,7 @@ function frame(now) {
   game.active?.tick?.();
   if (game.ticking && !overlayOpen() && !document.hidden) { game.clock += Math.min(raw, 1); if (game.order.rush) ui.clock(game.order, game.clock); }
   if (game.living && !overlayOpen() && !document.hidden) { const all = jobs.tick(state, Math.min(raw, 1)); all.forEach(news); if ((game.saved = (game.saved || 0) + raw) > 20) { game.saved = 0; persist(); } }
+  unease(dt);
   ambience(dt, { near: rig.station === STATIONS.crt ? 1 : 0.2, quiet: mood.quiet, siren: mood.siren });
   room.door.time = state.t;
   room.update(dt, mood);
@@ -1029,8 +1043,11 @@ function frame(now) {
 const lensAt = V(0, 0, 0);
 
 setMuted(state.settings.muted); setVolumes(state.settings.vol);
-const table = makeTable();
-applyState(); layOut();
+const table = makeTable({
+  world, room, state, rig, camera, game, mood, goTo, view, ask, hands, say, teach, tween, wait, flyTo, persist, hold, pivot, sizeHold, Inspecting, apply: applyState,
+  cutKey: cutOne, recut(job, original, key) { const grab = new THREE.Group(); key.add(grab); key.userData.grab = grab; key.userData.recut = true; return workOn(job, original, key).then((o) => (o === 'restart' ? (key.dispose(), cutOne(job, original)) : o)); },
+});
+applyState(); layOut(); table.lay();
 applySettings();
 for (const l of scene.children) if (l.isLight) inLens(l);
 inLens(shavings.mesh);
@@ -1040,7 +1057,7 @@ requestAnimationFrame(frame);
 if (DEV) {
   Object.assign(window, {
     game, gameView: { renderer, camera, rig, scene, gear, goTo, STATIONS, work, machineView, room },
-    dev: { jump, get state() { return state; }, grant(s = {}) { Object.assign(state, s); for (const f of state.families) state.stock[f] ??= 24; applyState(); layOut(); persist(); }, jobs, eco, news },
+    dev: { jump, get state() { return state; }, grant(s = {}) { Object.assign(state, s); for (const f of state.families) state.stock[f] ??= 24; applyState(); layOut(); persist(); }, jobs, eco, news, entry: storyById, cut: cutProfile, lay() { applyState(); layOut(); table.lay(); } },
   });
 }
 $('start').disabled = false;

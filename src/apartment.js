@@ -1,7 +1,7 @@
 // The rented room, in metres. Bench along the north wall (z = -1.8) with the key rack, the rain window and the old
 // computer; the front door behind you (z = +1.75); the side table for locked objects on the west wall.
 import * as THREE from '../vendor/three.module.js';
-import { box, cyl, rod, add, mat, metal, smoothMetal, painted, instanced, sign, canvasTexture, bake, slab, unseen, contactShadows } from './build.js';
+import { box, cyl, rod, add, mat, metal, smoothMetal, painted, instanced, sign, canvasTexture, bake, slab, unseen, contactShadows, pipe } from './build.js';
 import { weather } from './pixel.js';
 import { KEY_TYPES } from './keytypes.js';
 import { wallGeometry, keyMaterial, plasticMaterial } from './keys.js';
@@ -18,7 +18,6 @@ const pick = (a) => a[Math.floor(Math.random() * a.length)];
 const unitBox = new THREE.BoxGeometry(1, 1, 1);
 const plain = weather(new THREE.MeshStandardMaterial({ roughness: 0.85 }), { cell: 0.004, grain: 0.8 });
 const live = (parent, x = 0, y = 0, z = 0) => { const g = new THREE.Group(); g.position.set(x, y, z); g.userData.live = true; parent.add(g); return g; };
-const pipe = (g, a, b, r, m, seg = 8) => { const A = V(...a), B = V(...b), c = cyl(g, r, r, A.distanceTo(B), seg, m, ...A.clone().add(B).multiplyScalar(0.5)); c.quaternion.setFromUnitVectors(V(0, 1, 0), B.sub(A).normalize()); return c; };
 
 const concrete = () => mat(0x4b4e4d, { roughness: 0.95, wear: { cell: 0.011, grain: 0.95, chip: 0.3, under: 0x33322f, rust: 0.12, rustColor: 0x3b2d20 } });
 const gun = () => painted(0x2b2f33, 0x5d6266, { chip: 0.35, rust: 0.4, cell: 0.004 });
@@ -309,14 +308,14 @@ function frontDoor(g, fixed) {
   box(hall, 0.5, 1.1, 0.03, painted(0x4a2f25), 0.1, 1.2, -1.2);
   const lampOut = add(hall, new THREE.SphereGeometry(0.05, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffd98a }), -0.35, 2.05, -0.8, false); hall.visible = false;
   const hallLight = new THREE.PointLight(0xffc873, 0, 2.6, 1.6); hallLight.position.set(-0.3, 1.75, -0.55); d.add(hallLight);
-  const visitor = makeVisitor(); visitor.position.set(0, 0, -0.62); visitor.visible = false; d.add(visitor);
+  const visitor = makeVisitor(); visitor.position.set(0, -0.14, -0.6); visitor.visible = false; d.add(visitor);
 
   // Mat, coat hook, wall clock above, fuse box, bulb over the door
   box(st, 0.72, 0.014, 0.4, mat(0x2b2620, { wear: { cell: 0.008, grain: 1 } }), 0, 0.007, 0.32);
   const clock = new THREE.Group(); clock.position.set(-0.85, 1.95, 0.02); d.add(clock); rod(clock, 0.13, 0.13, 0.03, 16, black(), 0, 0, 0); rod(clock, 0.115, 0.115, 0.032, 16, mat(0x9a917a), 0, 0, 0.002); for (let i = 0; i < 12; i++) { const a = (i / 12) * 6.283; box(clock, 0.008, 0.02, 0.003, black(), Math.sin(a) * 0.095, Math.cos(a) * 0.095, 0.02, false).rotation.z = -a; }
   const hands = [[0.055, 0.01], [0.085, 0.006]].map(([l, w]) => { const h = live(clock, 0, 0, 0.022); box(h, w, l, 0.003, black(), 0, l / 2, 0, false); return h; });
   box(st, 0.24, 0.34, 0.07, green(), -0.82, 1.45, 0.02); box(st, 0.2, 0.02, 0.004, mat(0xb58a1e), -0.82, 1.55, 0.057, false); pipe(st, [-0.82, 1.62, 0.03], [-0.82, 2.5, 0.03], 0.01, bolt);
-  for (const [x, l] of [[0.72, 0.5], [0.84, 0.62]]) { box(st, 0.02, 0.05, 0.05, bolt, x, 1.72, 0.03); slab(st, [[-0.05, 0], [0.05, 0], [0.11, -l], [-0.11, -l]], 0.06, mat(x < 0.8 ? 0x2c2f38 : 0x3d3526, { roughness: 1, wear: { cell: 0.007, grain: 0.7 } }), { bevel: 0.01, at: [x, 1.71, 0.07] }); }
+  for (const [x, l] of [[0.93, 0.5], [1.05, 0.62]]) { box(st, 0.02, 0.05, 0.05, bolt, x, 1.72, 0.03); slab(st, [[-0.05, 0], [0.05, 0], [0.11, -l], [-0.11, -l]], 0.06, mat(x < 1 ? 0x2c2f38 : 0x3d3526, { roughness: 1, wear: { cell: 0.007, grain: 0.7 } }), { bevel: 0.01, at: [x, 1.71, 0.07] }); }
   cyl(d, 0.05, 0.085, 0.07, 10, gun(), 0, 2.3, 0.5); pipe(d, [0, 2.33, 0.5], [0, 2.5, 0.5], 0.004, black()); add(d, new THREE.SphereGeometry(0.032, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffe6ae }), 0, 2.27, 0.5, false);
   const light = new THREE.PointLight(0xffc27a, 3.6, 4.5, 1.2); light.position.set(0.1, 1.95, 1.0); d.add(light);
   bake(st); bake(hatch); bake(hall);

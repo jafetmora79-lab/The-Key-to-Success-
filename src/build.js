@@ -212,3 +212,5 @@ export function sign(parent, w, h, lines, { bg = '#fff6df', fg = '#a3282c', bord
 export function measure(obj) {
   return new THREE.Box3().setFromObject(obj).getSize(new THREE.Vector3());
 }
+
+export const pipe = (g, a, b, r, m, seg = 8) => { const A = new THREE.Vector3(...a), B = new THREE.Vector3(...b), c = cyl(g, r, r, A.distanceTo(B), seg, m, ...A.clone().add(B).multiplyScalar(0.5)); c.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), B.sub(A).normalize()); return c; };

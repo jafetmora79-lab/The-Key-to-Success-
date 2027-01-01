@@ -169,7 +169,7 @@ export function finish(s, no, copies, seconds) {
 export function finishBox(s, no, out) {
   const j = jobOf(s, no);
   if (!j?.box || j.status !== 'table') return null;
-  const e = storyById(j.ref), broke = !!out.broke, total = Math.round(j.price * (broke && e.box.preserve ? 0.5 : 1));
+  const e = storyById(j.ref), broke = !!out.broke, total = Math.round(j.price * (broke && e.box.preserve ? 0.5 : out.ruined ? 0.75 : 1));
   const stolen = out.took.reduce((n, x) => n + x.value, 0);
   s.money += total + stolen; s.earned += total + stolen;
   if (broke && e.box.preserve) { s.flags[`broke:${j.ref}`] = true; like(s, j.client, -2); }
@@ -181,7 +181,7 @@ export function finishBox(s, no, out) {
   j.looked = out.looked; s.boxes = (s.boxes || 0) + 1;
   close(s, j, rep);
   later(s, 5, { do: 'mail', mail: { from: j.client, subject: `Re: ${e.subject}`, body: clientById(j.client)[broke && e.box.preserve ? 'bad' : 'ok'][0], cash: total } });
-  return { total, stolen, rep, halved: broke && e.box.preserve };
+  return { total, stolen, rep, halved: broke && !!e.box.preserve, ruined: !!out.ruined };
 }
 // Hand a locked object back without finishing it
 export function giveBack(s, no) {
