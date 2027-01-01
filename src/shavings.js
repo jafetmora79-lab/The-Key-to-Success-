@@ -1,17 +1,19 @@
-// Metal shavings: one instanced mesh. Curls fly, fall, and pile up on the press and mat.
+// Metal shavings: one instanced mesh of tiny curls that fly, fall, settle, and can be brushed away.
+// Units are those of the parent (key units at the vise).
 import * as THREE from '../vendor/three.module.js';
 
-const MAX = 420;
+const MAX = 480, HIDDEN = new THREE.Matrix4().makeScale(0, 0, 0);
 export class Shavings {
-  constructor(parent) {
-    const geo = new THREE.TorusGeometry(0.1, 0.028, 3, 6, 4.2);
-    this.mesh = new THREE.InstancedMesh(geo, new THREE.MeshStandardMaterial({ metalness: 0.6, roughness: 0.3, flatShading: true }), MAX);
+  // ground(x, z): resting height under a point. near(bit): is this bit still on the work?
+  constructor(parent, { ground, size = 1, near = () => false }) {
+    Object.assign(this, { ground, size, near });
+    const geo = new THREE.TorusGeometry(0.13 * size, 0.035 * size, 3, 6, 4.2);
+    this.mesh = new THREE.InstancedMesh(geo, new THREE.MeshStandardMaterial({ metalness: 0.6, roughness: 0.32, flatShading: true }), MAX);
     this.mesh.frustumCulled = false;
-    this.mesh.castShadow = false;
     this.mesh.receiveShadow = true;
     this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    for (let i = 0; i < MAX; i++) this.mesh.setColorAt(i, new THREE.Color(1, 1, 1));
     this.bits = [];
-    this.next = 0;
     this.o = new THREE.Object3D();
     this.clear();
     parent.add(this.mesh);
@@ -19,47 +21,48 @@ export class Shavings {
   clear() {
     this.bits.length = 0;
     this.next = 0;
-    this.o.scale.setScalar(0);
-    this.o.updateMatrix();
-    for (let i = 0; i < MAX; i++) { this.mesh.setMatrixAt(i, this.o.matrix); this.mesh.setColorAt(i, new THREE.Color(1, 1, 1)); }
+    for (let i = 0; i < MAX; i++) this.mesh.setMatrixAt(i, HIDDEN);
     this.mesh.instanceMatrix.needsUpdate = true;
   }
-  spawn(x, y, dir, color, power = 1) {
-    const i = this.next;
-    this.next = (this.next + 1) % MAX;
-    const R = Math.random;
+  spawn(x, y, z, dir, color, power = 1) {
+    const i = this.next, R = Math.random, k = this.size * power;
+    this.next = (i + 1) % MAX;
     this.bits[i] = {
-      live: true,
-      p: [x + (R() - 0.5) * 0.5, y + 0.05, dir * 0.45],
-      v: [(R() - 0.5) * 5 * power, 2 + R() * 6 * power, dir * (2 + R() * 7) * power],
-      r: [R() * 6, R() * 6, R() * 6], w: [(R() - 0.5) * 20, (R() - 0.5) * 20],
-      s: 0.45 + R() * 0.95,
+      live: true, p: [x + (R() - 0.5) * 0.5 * this.size, y, z],
+      v: [(R() - 0.5) * 22 * k, (4 + R() * 20) * k, dir * (6 + R() * 26) * k],
+      r: [R() * 6, R() * 6, R() * 6], w: [(R() - 0.5) * 24, (R() - 0.5) * 24], s: 0.45 + R() * 0.95,
     };
     this.mesh.setColorAt(i, color);
     this.mesh.instanceColor.needsUpdate = true;
   }
-  // Rest height of whatever lies under a point, in press space.
-  static ground(x, z) {
-    if (x > 0 && x < 10.3 && Math.abs(z) < 0.95) return 2.15;
-    if (x > -7.8 && x < 12.2 && z > -4.5 && z < 3.9) return 0.92;
-    return 0.05;
+  // Push settled bits along with a brush at (x, z)
+  sweep(x, z, radius, vx, vz) {
+    let moved = 0;
+    for (const b of this.bits) {
+      if (!b || !this.near(b)) continue;
+      if (Math.hypot(b.p[0] - x, b.p[2] - z) > radius) continue;
+      b.v = [vx * (0.7 + Math.random() * 0.5) + (Math.random() - 0.5) * 8, 5 + Math.random() * 9, vz * 0.6 + (Math.random() - 0.3) * 16];
+      b.live = true;
+      moved++;
+    }
+    return moved;
   }
+  left() { return this.bits.reduce((n, b) => n + (b && !b.live && this.near(b) ? 1 : 0), 0); }
   update(dt) {
     let dirty = false;
     this.bits.forEach((b, i) => {
       if (!b.live) return;
       dirty = true;
-      b.v[1] -= 48 * dt;
+      b.v[1] -= 190 * this.size * dt;
       for (let k = 0; k < 3; k++) b.p[k] += b.v[k] * dt;
       b.r[0] += b.w[0] * dt; b.r[1] += b.w[1] * dt;
-      const g = Shavings.ground(b.p[0], b.p[2]);
+      const g = this.ground(b.p[0], b.p[2]);
       if (b.p[1] < g && b.v[1] < 0) {
-        b.p[1] = g;
-        if (b.v[1] < -7) { b.v[1] *= -0.25; b.v[0] *= 0.5; b.v[2] *= 0.5; } else { b.live = false; b.r[0] = Math.PI / 2; }
+        if (b.p[1] < g - 3 * this.size) { b.v[0] *= -0.2; b.v[2] *= -0.2; b.p[0] += b.v[0] * dt * 3; b.p[2] += b.v[2] * dt * 3; } // slid past an edge
+        b.p[1] = g + 0.03;
+        if (b.v[1] < -34 * this.size) { b.v[1] *= -0.24; b.v[0] *= 0.5; b.v[2] *= 0.5; } else { b.live = false; b.r[0] = Math.PI / 2; }
       }
-      this.o.position.set(...b.p);
-      this.o.rotation.set(...b.r);
-      this.o.scale.setScalar(b.s);
+      this.o.position.set(...b.p); this.o.rotation.set(...b.r); this.o.scale.setScalar(b.s);
       this.o.updateMatrix();
       this.mesh.setMatrixAt(i, this.o.matrix);
     });

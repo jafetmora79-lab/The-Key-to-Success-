@@ -35,14 +35,48 @@ export function setMuted(m) {
   if (ctx) out.gain.setTargetAtTime(m ? 0 : 0.8, ctx.currentTime, 0.02);
 }
 
-// speed 0..1, push = away from you, depth 0..1 into the notch
-export function fileSound(speed, push, depth) {
+// speed 0..1, push = away from you, depth 0..1 into the notch, pitch by tool, bite = metal coming off right now
+export function fileSound(speed, push, depth, pitch = 1, bite = 0.5) {
   if (!rasp) return;
   const t = ctx.currentTime;
-  rasp.gain.gain.setTargetAtTime(speed < 0.02 ? 0 : (push ? 0.95 : 0.55) * Math.pow(speed, 0.6), t, speed < 0.02 ? 0.03 : 0.012);
-  rasp.src.playbackRate.setTargetAtTime(0.55 + speed * 0.95, t, 0.03);
-  rasp.body.frequency.setTargetAtTime((push ? 2500 : 1700) * (1 - depth * 0.3) + speed * 900, t, 0.03);
+  rasp.gain.gain.setTargetAtTime(speed < 0.02 ? 0 : (push ? 0.95 : 0.5) * Math.pow(speed, 0.6) * (0.6 + 0.4 * Math.min(1, bite * 2)), t, speed < 0.02 ? 0.03 : 0.012);
+  rasp.src.playbackRate.setTargetAtTime((0.5 + speed * 0.95) * pitch, t, 0.03);
+  rasp.body.frequency.setTargetAtTime(((push ? 2500 : 1700) * (1 - depth * 0.3) + speed * 900) * pitch, t, 0.03);
   rasp.ring.frequency.setTargetAtTime(4700 - depth * 1500, t, 0.05);
+}
+
+// Motors: a hum with a little whine that winds up and down. grind(): metal meeting a wheel.
+const motors = {};
+export function motor(id, on, pitch = 1) {
+  if (!ctx) return;
+  const t = ctx.currentTime;
+  if (on && !motors[id]) {
+    const g = ctx.createGain(), f = ctx.createBiquadFilter();
+    g.gain.value = 0; f.type = 'lowpass'; f.frequency.value = 900;
+    const oscs = [[58, 'sawtooth', 0.5], [116.5, 'triangle', 0.6], [700, 'sine', 0.05]].map(([hz, type, v]) => {
+      const o = ctx.createOscillator(), og = ctx.createGain();
+      o.type = type; og.gain.value = v; o.frequency.setValueAtTime(hz * 0.25 * pitch, t); o.frequency.exponentialRampToValueAtTime(hz * pitch, t + 0.7);
+      o.connect(og).connect(f); o.start(t); return o;
+    });
+    f.connect(g).connect(out);
+    g.gain.setTargetAtTime(id === 'hand' ? 0.1 : 0.15, t, 0.12);
+    motors[id] = { g, oscs };
+  } else if (!on && motors[id]) {
+    const m = motors[id]; delete motors[id];
+    m.g.gain.setTargetAtTime(0, t, 0.25);
+    m.oscs.forEach((o) => { o.frequency.cancelScheduledValues(t); o.frequency.setTargetAtTime(20, t, 0.5); o.stop(t + 1.5); });
+  }
+}
+let wheel;
+export function grind(level, pitch = 1) {
+  if (!ctx) return;
+  if (!wheel) {
+    const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+    s.buffer = rasp.src.buffer; s.loop = true; s.playbackRate.value = 2.2; f.type = 'bandpass'; f.Q.value = 2.2; g.gain.value = 0;
+    s.connect(f).connect(g).connect(out); s.start(); wheel = { f, g };
+  }
+  wheel.f.frequency.setTargetAtTime(2400 * pitch, ctx.currentTime, 0.05);
+  wheel.g.gain.setTargetAtTime(level * 0.42, ctx.currentTime, 0.04);
 }
 
 function tone(freq, dur, { type = 'sine', vol = 0.2, at = 0, to } = {}) {
@@ -75,6 +109,12 @@ export const sfx = {
   clink() { [2900, 4150, 5300].forEach((f, i) => tone(f * (0.97 + Math.random() * 0.06), 0.28, { vol: 0.06, at: i * 0.022 })); },
   click() { noise(0.03, 1800, 0.5); tone(150, 0.05, { vol: 0.25 }); },
   clunk() { noise(0.09, 500, 0.9); tone(95, 0.18, { vol: 0.5, to: 60 }); tone(1300, 0.07, { vol: 0.06 }); },
+  screw(t) { noise(0.025, 1500 + t * 900, 0.28 + t * 0.2); tone(320 + t * 160, 0.03, { type: 'triangle', vol: 0.05 }); },
+  creak() { tone(210, 0.2, { type: 'sawtooth', vol: 0.05, to: 290 }); noise(0.18, 900, 0.3); },
+  brush(v, n) { noise(0.07, 3600 + Math.random() * 1400, 0.1 + 0.22 * v); if (n > 3) noise(0.05, 6500, 0.16); },
+  paper() { noise(0.12, 2600, 0.3); noise(0.09, 4200, 0.25, 0.07); },
+  buy() { tone(880, 0.25, { vol: 0.12 }); tone(1320, 0.4, { vol: 0.12, at: 0.09 }); noise(0.06, 400, 0.6, 0.02); },
+  level() { [784, 988, 1175, 1568].forEach((f, i) => tone(f, 0.5, { vol: 0.11, at: i * 0.1 })); },
   wrong() { tone(190, 0.16, { type: 'triangle', vol: 0.25 }); tone(150, 0.25, { type: 'triangle', vol: 0.25, at: 0.13 }); },
   bell() { [1568, 3136, 4710].forEach((f, i) => tone(f, 1.1 - i * 0.3, { vol: 0.13 / (i + 1) })); },
   cash() { noise(0.05, 2500, 0.6); [1319, 1760, 2637].forEach((f, i) => tone(f, 0.5, { vol: 0.12, at: 0.07 + i * 0.07 })); },

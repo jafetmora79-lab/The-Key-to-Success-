@@ -1,41 +1,68 @@
-// The two hands-on steps: chiselling marks, then filing notches. Works in press space (key units).
+// Hands-on work at the vise: placing, clamping, marking, filing, brushing. In work space (key units),
+// whose origin is the blank's shoulder. Every controller has down/move/up/update/dispose.
 import * as THREE from '../vendor/three.module.js';
-import { BLADE } from './profile.js';
-import { makeFile, makeChisel, WORK } from './tools.js';
+import { BLADE, TOOLS } from './profile.js';
+import { KEY, MM, MM_IN_KEY } from './dims.js';
 import { mat } from './build.js';
-import { fileSound, sfx } from './audio.js';
-import { tween, easeOut, damp } from './rig.js';
+import { fileSound, sfx, motor } from './audio.js';
+import { tween, easeOut, ease, damp, flyTo } from './rig.js';
+import { TURNS } from './vise.js';
 
-const WORK_RATE = 0.02;     // metal removed per unit of rubbing, pushing
-const PULL_RATE = 0.65;     // the return stroke bites less
-const STROKE = [-3.4, 3.8]; // how far the file can slide before you must come back
-const SNAP = 0.25;          // the file settles into a chisel mark this close
-const X_MIN = 0.45, X_MAX = 9.2;
-const clampX = (x) => Math.min(X_MAX, Math.max(X_MIN, x));
+const STROKE = 12;       // how far the file slides each way before you must come back (36 mm)
+const REACH = 62;        // key units of stroke per screen height dragged
+const SNAP = 0.25;       // the file settles into a chisel mark this close
+const V = (x, y, z) => new THREE.Vector3(x, y, z);
+const ray = new THREE.Raycaster();
+const hitPlane = new THREE.Plane(), planePoint = V(0, 0, 0), planeNormal = V(0, 0, 1);
 
-export class Workpiece {
-  constructor(press, key) {
-    this.press = press;
-    this.key = key;
-    this.profile = key.profile;
-    this.marks = [];
+// Where a pointer meets the blade's plane, in work space
+export function onBlade(rig, space, e) {
+  ray.setFromCamera({ x: e.nx, y: e.ny }, rig.camera);
+  planePoint.set(0, 0, 0).applyMatrix4(space.matrixWorld);
+  hitPlane.setFromNormalAndCoplanarPoint(planeNormal, planePoint);
+  const p = ray.ray.intersectPlane(hitPlane, V(0, 0, 0));
+  return p ? space.worldToLocal(p) : null;
+}
+
+// A tool picked up from its resting place and put back afterwards
+export class Held {
+  constructor(space, tool) {
+    this.space = space; this.tool = tool; this.obj = tool.obj;
+    this.home = this.obj.parent;
+    this.obj.userData.flight = null;
+    space.attach(this.obj);
+    this.p0 = this.obj.position.clone(); this.q0 = this.obj.quaternion.clone();
+    this.t = 0;
   }
+  pose(p, q, dt) {
+    this.t = Math.min(1, this.t + dt / 0.42);
+    const k = ease(this.t);
+    this.obj.position.lerpVectors(this.p0, p, k);
+    this.obj.position.y += Math.sin(Math.PI * k) * 12;
+    this.obj.quaternion.slerpQuaternions(this.q0, q, k);
+  }
+  get ready() { return this.t >= 1; }
+  release() { return flyTo(this.obj, this.home, { p: this.tool.home.p, r: this.tool.home.r, s: MM, arc: 0.04, seconds: 0.45 }); }
+}
+
+// The blank, its marks, and how clean it is
+export class Workpiece {
+  constructor(key) { this.key = key; this.profile = key.profile; this.marks = []; this.nicked = false; }
+  get x1() { return this.profile.x1; }
+  clampX(x) { return Math.min(this.x1 - 0.9, Math.max(0.45, x)); }
   addMark(x) {
     if (this.marks.some((m) => Math.abs(m.x - x) < 0.3)) return false;
-    const mesh = new THREE.Mesh(new THREE.BoxGeometry(0.085, 1, 0.03), mat(0x2b1a12, { roughness: 1 }));
-    mesh.position.set(x, 0, BLADE.thickness / 2 + 0.008);
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(0.07, 1, 0.02), mat(0x2b1a12, { roughness: 1 }));
+    mesh.position.set(x, 0, BLADE.thickness / 2 + 0.006);
     this.key.add(mesh);
     this.marks.push({ x, mesh });
-    this.refreshMarks();
+    this.refresh();
     return true;
   }
-  undoMark() {
-    const m = this.marks.pop();
-    if (m) this.key.remove(m.mesh);
-  }
-  refreshMarks() {
+  undoMark() { const m = this.marks.pop(); if (m) this.key.remove(m.mesh); }
+  refresh() {
     for (const { x, mesh } of this.marks) {
-      const top = this.profile.heightAt(x) - 0.05, bottom = 1.15;
+      const top = this.profile.heightAt(x) - 0.04, bottom = 1.1;
       mesh.visible = top > bottom + 0.05;
       mesh.scale.y = Math.max(0.01, top - bottom);
       mesh.position.y = (top + bottom) / 2;
@@ -44,166 +71,335 @@ export class Workpiece {
   clearMarks() { while (this.marks.length) this.undoMark(); }
 }
 
-// Shared: turn a pointer position into a place along the blade.
-function bladeX(rig, scale, press, nx) {
-  const cam = rig.camera;
-  const half = Math.tan((cam.fov * Math.PI) / 360) * rig.now.dist * rig.zoom.k * cam.aspect;
-  return (cam.position.x + nx * half - press.position.x) / scale - WORK.x;
+// ---------- put the blank between the jaws ----------
+export class Placing {
+  constructor({ space, rig }, key, finish) { Object.assign(this, { space, rig, key, finish }); this.drag = null; }
+  get targets() { return [this.key]; }
+  down(e, hit) { if (hit && !this.gone) { this.drag = { moved: 0 }; this.space.attach(this.key); sfx.clink(); } }
+  move(e) {
+    if (!this.drag) return;
+    this.drag.moved += Math.abs(e.dx) + Math.abs(e.dy);
+    if (this.drag.moved < 8) return;
+    const p = onBlade(this.rig, this.space, e);
+    if (p) this.want = V(p.x - 3, p.y - 1, 1.5);
+  }
+  up() {
+    if (!this.drag) return;
+    const tap = this.drag.moved < 8, p = this.key.position;
+    this.drag = this.want = null;
+    // Anywhere near the jaws counts; the shoulder finds the jaw's edge by itself
+    if (tap || (Math.abs(p.x) < 14 && p.y > -12 && p.y < 16)) { this.gone = true; this.#seat(); }
+  }
+  async #seat() {
+    await flyTo(this.key, this.space, { p: V(-1.2, 3.4, 0.25), arc: 0.012, seconds: 0.35 });
+    await flyTo(this.key, this.space, { p: V(0, 0, 0), seconds: 0.22 });
+    sfx.click();
+    this.finish('placed');
+  }
+  update(dt) {
+    if (!this.want) return;
+    this.key.position.lerp(this.want, 1 - Math.exp(-18 * dt));
+    this.key.quaternion.slerp(new THREE.Quaternion(), 1 - Math.exp(-12 * dt));
+  }
+  dispose() {}
 }
 
-export class Marking {
-  constructor(work, rig, scale, onChange) {
-    Object.assign(this, { work, rig, scale, onChange });
-    this.tool = makeChisel();
-    this.tool.rotation.set(-0.12, 0.42, 0);
-    work.press.add(this.tool);
-    this.x = this.want = 5;
-    this.poke = 0.6;
-    this.busy = false;
+// ---------- turn the T-handle ----------
+export class Clamping {
+  // dir 1 tightens, -1 opens
+  constructor({ rig, vise, precision }, dir, finish) {
+    Object.assign(this, { rig, vise, dir, finish });
+    this.t = dir > 0 ? 0 : 1;
+    this.goal = this.t;
+    this.squeeze = 0;
+    this.gain = precision ? 2.2 : 1.25; // more travel than your hand really turned: kinder on the wrist
+    this.ticks = 0;
+    this.wobble = 0;
   }
-  move(e) { this.want = clampX(bladeX(this.rig, this.scale, this.work.press, e.nx)); }
-  down(e) { this.move(e); this.armed = true; }
+  get targets() { return [this.vise.handle]; }
+  #hub() { return this.vise.screw.localToWorld(this.vise.hub.clone()).project(this.rig.camera); }
+  #angle(e) { const h = this.#hub(); const x = (e.nx - h.x) * this.rig.camera.aspect, y = e.ny - h.y; return { a: Math.atan2(y, x), r: Math.hypot(x, y) }; }
+  down(e, hit) { if (!this.closed) { this.drag = { ...this.#angle(e), moved: 0, hit }; } }
+  move(e) {
+    if (!this.drag || this.closed) return;
+    const now = this.#angle(e);
+    let d = now.a - this.drag.a;
+    d = ((d + Math.PI * 3) % (Math.PI * 2)) - Math.PI; // wrap
+    if (now.r < 0.03) d = 0;
+    this.drag.a = now.a;
+    this.drag.moved += Math.abs(e.dx) + Math.abs(e.dy);
+    this.#turn(-d * this.gain);
+  }
+  up() {
+    if (this.drag && this.drag.hit && this.drag.moved < 8 && !this.closed) this.goal = Math.min(1, Math.max(0, this.t + this.dir * 0.36)); // tap: a good shove
+    this.drag = null;
+  }
+  // radians of handle, clockwise positive
+  #turn(a) {
+    const before = this.t, next = this.t + a / (TURNS * Math.PI * 2);
+    this.t = this.goal = Math.min(1, Math.max(0, next));
+    if (this.dir > 0 && next > 1) this.squeeze += (next - 1) * TURNS * Math.PI * 2 * 0.35; // the metal pushes back
+    this.#feel(before);
+  }
+  #feel(before) {
+    this.ticks += Math.abs(this.t - before) * TURNS * 8;
+    if (this.ticks > 1) { this.ticks %= 1; sfx.screw(this.t); }
+    if (this.dir > 0 && (this.squeeze > 0.3 || (this.t >= 1 && this.goal >= 1 && !this.drag))) this.#close();
+    if (this.dir < 0 && this.t < 0.45) this.#close();
+  }
+  async #close() {
+    if (this.closed) return;
+    this.closed = true;
+    if (this.dir > 0) {
+      const s0 = this.squeeze;
+      sfx.creak();
+      await tween(0.22, (k) => this.vise.set(1, s0 + (0.55 - s0) * k), easeOut);
+      sfx.clunk(); this.rig.shake = 0.012; navigator.vibrate?.(18);
+      await tween(0.16, (k) => this.vise.set(1, 0.55 - 0.1 * k));
+    } else {
+      const t0 = this.t;
+      await tween(0.35, (k) => this.vise.set(t0 * (1 - k)), easeOut);
+    }
+    this.finish('turned');
+  }
+  update(dt) {
+    if (this.closed) return;
+    if (!this.drag && this.goal !== this.t) {
+      const before = this.t;
+      const step = dt * 1.5 * Math.sign(this.goal - this.t);
+      this.t = Math.abs(this.goal - this.t) <= Math.abs(step) ? this.goal : this.t + step;
+      this.#feel(before);
+    }
+    if (!this.closed) this.vise.set(this.t, this.squeeze);
+  }
+  dispose() {}
+}
+
+// ---------- chisel marks ----------
+export class Marking {
+  constructor({ space, rig, tools, cuts, jig }, work, onChange) {
+    Object.assign(this, { rig, space, work, onChange, cuts: jig ? cuts : null });
+    this.chisel = new Held(space, tools.chisel);
+    this.hammer = new Held(space, tools.hammer);
+    this.q = new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.2, 0.75, 0, 'YXZ'));
+    this.out = V(0, 0, 1).applyQuaternion(this.q);
+    this.x = this.want = work.x1 / 2;
+    this.gap = 1.2; this.swing = 1; this.busy = false;
+  }
+  #aim(e) {
+    const p = onBlade(this.rig, this.space, e);
+    if (!p) return;
+    this.want = this.work.clampX(p.x);
+    if (this.cuts) { // the jig's feeler drops into the original's notch
+      const c = this.cuts.reduce((a, b) => (Math.abs(b - this.want) < Math.abs(a - this.want) ? b : a));
+      if (Math.abs(c - this.want) < 0.5) this.want = c;
+    }
+  }
+  move(e) { this.#aim(e); }
+  down(e) { this.#aim(e); this.armed = true; }
   async up(e) {
     if (!this.armed || this.busy) return;
     this.armed = false;
-    this.move(e);
+    this.#aim(e);
     this.x = this.want;
     this.busy = true;
-    await tween(0.07, (k) => (this.poke = 0.6 - 0.6 * k), (t) => t * t);
+    await tween(0.06, (k) => { this.gap = 1.2 * (1 - k); }, easeOut);
+    await tween(0.07, (k) => { this.swing = 1 - k; }, (t) => t * t);
     const ok = this.work.addMark(this.x);
-    if (ok) { sfx.tap(); this.rig.shake = 0.006; navigator.vibrate?.(12); } else sfx.click();
+    if (ok) { sfx.tap(); this.rig.shake = 0.012; navigator.vibrate?.(12); } else sfx.click();
     this.onChange(ok);
-    this.busy = false; // the next tap may land while the chisel is still drawing back
-    await tween(0.16, (k) => { if (!this.busy) this.poke = 0.6 * k; }, easeOut);
+    this.busy = false; // the next tap may land while the hammer is still drawing back
+    await tween(0.18, (k) => { if (!this.busy) { this.gap = 1.2 * k; this.swing = k; } }, easeOut);
   }
   update(dt) {
     if (!this.busy) this.x = damp(this.x, this.want, 30, dt);
-    this.tool.position.set(WORK.x + this.x, WORK.y + 2.55, BLADE.thickness / 2 + this.poke);
+    const tip = V(this.x, 2.55, BLADE.thickness / 2).addScaledVector(this.out, this.gap * 0.7);
+    this.chisel.pose(tip, this.q, dt);
+    const cap = tip.clone().addScaledVector(this.out, 120 * MM_IN_KEY + this.swing * 9);
+    this.hammer.pose(cap, this.q, dt);
   }
-  dispose() { this.work.press.remove(this.tool); }
+  dispose() { this.chisel.release(); this.hammer.release(); }
 }
 
+// ---------- filing ----------
 export class Filing {
-  constructor(work, rig, scale, shavings) {
-    Object.assign(this, { work, rig, scale, shavings });
-    this.tool = makeFile('notch', 0);
-    this.tool.rotation.order = 'YXZ';
-    work.press.add(this.tool);
-    this.x = this.want = 5;
+  constructor({ space, rig, tools, shavings, steady, magnify }, work, target, kind) {
+    Object.assign(this, { space, rig, tools, shavings, work, target, steady, magnify });
+    this.x = this.want = work.x1 / 2;
     this.stroke = 0;
     this.pressed = false;
-    this.y = BLADE.height + 1;
-    this.back = 6;
-    this.speed = 0;
-    this.push = true;
-    this.chips = 0;
-    this.removed = 0;
-    this.bite = 0;
-    this.fresh = new THREE.Color(work.key.type.cut);
+    this.y = BLADE.height + 2; this.back = 24;
+    this.speed = 0; this.push = true; this.travel = 0;
+    this.chips = 0; this.removed = 0; this.bite = 0; this.time = 0;
+    this.close = false;
+    this.fresh = new THREE.Color(work.key.blade.fresh);
+    this.q = new THREE.Quaternion();
+    this.setTool(kind);
   }
+  setTool(kind) {
+    if (kind === this.kind) return;
+    this.pressed = false;
+    this.held?.release();
+    this.kind = kind;
+    this.spec = TOOLS[kind];
+    this.held = new Held(this.space, this.tools[kind]);
+    this.front = this.held.obj.userData.front * MM_IN_KEY; // edge length ahead of the contact point
+    this.range = this.spec.power ? 2 : STROKE;
+  }
+  #aim(e) { const p = onBlade(this.rig, this.space, e); if (p) this.want = this.work.clampX(p.x); }
 
+  // Lean in to look (right-click or the button); again to sit back
+  look(e) {
+    this.close = !this.close;
+    if (e) { const p = onBlade(this.rig, this.space, e); if (p) this.focus = this.work.clampX(p.x); } else this.focus = this.x;
+  }
+  down(e) {
+    if (!this.held.ready) return;
+    if (e.touch) { this.#aim(e); this.x = this.want; }
+    this.pressed = true;
+    this.steer = 0;
+    // On a mark, the chisel groove holds the file in line until you deliberately steer away.
+    const near = this.work.marks.map((m) => m.x).sort((a, b) => Math.abs(a - this.want) - Math.abs(b - this.want))[0];
+    this.held.line = near !== undefined && Math.abs(near - this.want) < SNAP * (this.steady ? 1.5 : 1);
+    if (this.held.line) this.want = near;
+    sfx.click();
+    if (this.spec.power) motor('hand', true, this.spec.pitch);
+  }
+  up() { if (this.pressed && this.spec.power) motor('hand', false); this.pressed = false; }
   move(e) {
-    if (!this.pressed) { this.want = clampX(bladeX(this.rig, this.scale, this.work.press, e.nx)); return; }
-    const upp = 15 / window.innerHeight;
+    if (!this.pressed) { this.#aim(e); return; }
+    const upp = 15 / innerHeight;
     // A sideways drag steers; otherwise hold the line, because real rubbing wanders.
     const sideways = Math.abs(e.dx) > Math.abs(e.dy) * 1.3;
-    this.steer = sideways ? (this.steer || 0) * 0.9 + e.dx * upp : 0;
-    if (Math.abs(this.steer) > 0.35) this.held = false;
-    if (!this.held) this.want = clampX(this.want + e.dx * upp * (sideways ? 0.5 : 0.05));
-    this.#rub(-e.dy * upp * 1.7, sideways);
+    this.steer = sideways ? this.steer * 0.9 + e.dx * upp : 0;
+    if (Math.abs(this.steer) > 0.35) this.held.line = false;
+    if (!this.held.line) this.want = this.work.clampX(this.want + e.dx * upp * (this.spec.power ? 0.7 : sideways ? 0.5 : this.steady ? 0.015 : 0.05));
+    if (!this.spec.power) this.#rub((-e.dy * REACH) / innerHeight, sideways);
   }
-
-  down(e) {
-    if (e.touch) this.x = this.want = clampX(bladeX(this.rig, this.scale, this.work.press, e.nx));
-    this.pressed = true;
-    this.stroke = Math.max(STROKE[0], Math.min(STROKE[1], this.stroke));
-    // On a mark, the chisel groove holds the file in line until you deliberately steer away.
-    this.held = false;
-    const near = this.work.marks.map((m) => m.x).sort((a, b) => Math.abs(a - this.want) - Math.abs(b - this.want))[0];
-    if (near !== undefined && Math.abs(near - this.want) < SNAP) { this.want = near; this.held = true; }
-    sfx.click();
-  }
-  up() { this.pressed = false; }
 
   // dz > 0 pushes the file away from you.
   #rub(dz, sideways) {
     const before = this.stroke;
-    this.stroke = Math.min(STROKE[1], Math.max(STROKE[0], this.stroke + dz));
-    let dist = Math.abs(this.stroke - before);
+    this.stroke = Math.min(STROKE, Math.max(-STROKE, this.stroke + dz));
+    const dist = Math.abs(this.stroke - before);
     if (!dist) return;
     this.push = dz > 0;
-    this.travel = (this.travel || 0) + dist;
-    const p = this.work.profile;
+    this.travel += dist;
+    this.#cut(dist * (this.push ? this.spec.push : this.spec.pull), Math.ceil(dist / 0.6), sideways);
+  }
+  #cut(work, steps, sideways) {
+    const p = this.work.profile, tool = this.spec;
     let removed = 0;
-    while (dist > 0) {
-      const step = Math.min(0.25, dist);
-      dist -= step;
+    for (let i = 0; i < steps; i++) {
       this.x += (this.want - this.x) * 0.25;
-      if (!sideways && !this.held && this.x < 8.6) {
+      if (!sideways && !this.held.line && !tool.power && this.x < this.work.x1 - 1.4) {
         // Gravity: off the marks, the file slides down into the notch it is already in.
-        const l = p.restY(this.x - 0.05), r = p.restY(this.x + 0.05);
-        const pull = Math.max(-0.02, Math.min(0.02, (l - r) * 0.25));
-        this.x = clampX(this.x + pull);
-        this.want = clampX(this.want + pull);
+        const pull = Math.max(-0.02, Math.min(0.02, (p.restY(this.x - 0.05, tool) - p.restY(this.x + 0.05, tool)) * 0.25));
+        this.x = this.work.clampX(this.x + pull);
+        this.want = this.work.clampX(this.want + pull);
       }
-      removed += p.file(this.x, WORK_RATE * step * (this.push ? 1 : PULL_RATE));
+      const stop = tool.guided ? this.target.restY(Math.min(this.x, this.target.x1), tool) : undefined;
+      removed += p.file(this.x, work / steps, tool, stop);
     }
-    if (removed > 0) {
-      this.removed += removed;
-      this.bite = Math.min(1, this.bite + removed * 6);
-      this.work.key.blade.refresh();
-      this.work.refreshMarks();
-      this.chips += removed * 26;
-      const y = WORK.y + p.restY(this.x) + 0.1;
-      while (this.chips > 1) {
-        this.chips--;
-        this.shavings.spawn(WORK.x + this.x, y, this.push ? -1 : 1, this.fresh, 0.6 + this.speed * 0.6);
-        // Most dust falls on your side, where you can enjoy it.
-        if (Math.random() < 0.6) this.shavings.spawn(WORK.x + this.x, y, 1, this.fresh, 0.5);
-      }
+    if (removed <= 0) return;
+    this.removed += removed;
+    this.bite = Math.min(1, this.bite + removed * 7);
+    this.dirty = true;
+    this.chips += removed * 30;
+    const y = p.restY(this.x, tool) + 0.1;
+    while (this.chips > 1) {
+      this.chips--;
+      const dir = this.push ? -1 : 1;
+      this.shavings.spawn(this.x, y, dir * 0.5, dir, this.fresh, 0.5 + this.speed * 0.6);
+      if (Math.random() < 0.6) this.shavings.spawn(this.x, y, 0.5, 1, this.fresh, 0.45); // most dust falls on your side
     }
   }
 
   update(dt) {
-    const p = this.work.profile;
-    const v = (this.travel || 0) / Math.max(dt, 0.001);
+    const p = this.work.profile, tool = this.spec;
+    this.time += dt;
+    if (tool.power && this.pressed) {
+      this.push = Math.cos(this.time * 46) > 0;
+      if (tool.guided) this.stroke = Math.sin(this.time * 46) * 1.6;
+      this.travel = 110 * dt;
+      this.#cut(tool.push * tool.power * dt, 3, false);
+    }
+    const v = this.travel / Math.max(dt, 0.001);
     this.travel = 0;
-    this.speed = damp(this.speed, Math.min(1, v / 55), v ? 30 : 16, dt);
+    this.speed = damp(this.speed, Math.min(1, v / 190), v ? 30 : 16, dt);
     this.bite *= Math.exp(-dt * 8);
-    if (!this.pressed) {
-      this.x = damp(this.x, this.want, 22, dt);
-      this.stroke = damp(this.stroke, 0, 6, dt);
-    } else this.x = damp(this.x, this.want, 14, dt);
+    if (this.dirty) { this.work.key.blade.refresh(); this.work.refresh(); this.dirty = false; }
+    this.x = damp(this.x, this.want, this.pressed ? 14 : 22, dt);
+    if (!this.pressed) this.stroke = damp(this.stroke, 0, 6, dt);
 
-    const rest = p.restY(this.x);
+    const rest = p.restY(this.x, tool);
     const depth = Math.max(0, Math.min(1, (BLADE.height - rest) / 1.6));
-    fileSound(this.pressed ? this.speed : 0, this.push, depth);
+    fileSound(this.pressed ? this.speed : 0, this.push, depth, tool.pitch, this.bite);
 
     // Lifted: the file draws back towards you so both blades are in clear view.
-    this.back = damp(this.back, this.pressed ? 0 : 4.6, this.pressed ? 26 : 9, dt);
-    this.y = damp(this.y, this.pressed ? rest : Math.max(rest, BLADE.height - 0.2) + 0.45, this.pressed ? 34 : 12, dt);
-    if (this.back < 3.4) this.y = Math.max(this.y, rest);
-    const buzz = this.pressed ? this.speed * (0.012 + this.bite * 0.03) : 0;
-    const yaw = 0.16;
-    const z = this.back - this.stroke;
-    this.tool.position.set(
-      WORK.x + this.x + Math.sin(yaw) * z,
-      WORK.y + this.y + (Math.random() * buzz),
-      Math.cos(yaw) * z,
-    );
-    this.tool.rotation.set(this.pressed ? this.stroke * 0.004 : 0.03, yaw, (Math.random() - 0.5) * buzz * 1.5);
+    this.back = damp(this.back, this.pressed ? 0 : this.front + 3.2, this.pressed ? 24 : 9, dt);
+    const lift = Math.max(rest, BLADE.height - 0.3) + 0.45;
+    this.y = damp(this.y, this.pressed ? rest : lift, this.pressed ? 34 : 12, dt);
+    if (this.back < this.front) this.y = Math.max(this.y, rest); // never sink into the metal
+    const buzz = this.pressed ? this.speed * (0.01 + this.bite * 0.03) : 0;
+    const yaw = tool.power ? 0.3 : 0.16, z = this.back - this.stroke;
+    this.q.setFromEuler(new THREE.Euler(0, yaw, (Math.random() - 0.5) * buzz * 1.2, 'YXZ'));
+    this.held.pose(V(this.x + Math.sin(yaw) * z, this.y + Math.random() * buzz, Math.cos(yaw) * z), this.q, dt);
+    const u = this.held.obj.userData;
+    if (u.spin) u.spin.rotation.z += dt * (this.pressed ? 60 : 4);
 
-    // Lean in while working, sit back to compare.
-    const z2 = this.rig.zoom;
-    const in_ = this.pressed ? 1 : 0;
-    z2.k = damp(z2.k, 1 - 0.16 * in_, 4, dt);
-    z2.x = damp(z2.x, in_ * (this.x - 4) * 0.3 * this.scale, 4, dt);
-    this.rig.shake = Math.max(this.rig.shake, this.pressed ? this.speed * this.bite * 0.0016 : 0);
+    // Lean in while working, sit back to compare
+    const r = this.rig.zoom, look = this.close, k = look ? (this.magnify ? 0.4 : 0.6) : this.pressed ? 0.86 : 1;
+    const fx = look ? (this.pressed ? this.x : this.focus ?? this.x) : this.x, w = look ? 1 - k * 0.55 : this.pressed ? 0.28 : 0;
+    r.k = damp(r.k, k, 5, dt);
+    r.x = damp(r.x, w * (fx - 4) * KEY, 5, dt);
+    r.y = damp(r.y, look ? -2.2 * KEY : 0, 5, dt); // closer up, settle on your own cut
+    this.rig.shake = Math.max(this.rig.shake, this.pressed ? this.speed * (0.0008 + this.bite * 0.003) : 0);
   }
+  dispose() { this.up(); fileSound(0, true, 0); this.held.release(); }
+}
 
-  dispose() {
-    fileSound(0, true, 0);
-    this.work.press.remove(this.tool);
-    return tween(0.4, (k) => { this.rig.zoom.k += (1 - this.rig.zoom.k) * k; this.rig.zoom.x *= 1 - k; });
+// ---------- sweep the filings away ----------
+export class Brushing {
+  constructor({ space, rig, tools, shavings }, work, finish) {
+    Object.assign(this, { space, rig, shavings, work, finish });
+    this.brush = new Held(space, tools.brush);
+    this.x = this.want = 12; this.vx = 0; this.down_ = false; this.stroked = 0;
+    this.start = Math.max(1, shavings.left());
+    this.q = new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.5, 0.35, 0, 'YXZ'));
   }
+  #aim(e) { const p = onBlade(this.rig, this.space, e); if (p) this.want = Math.max(-3, Math.min(21, p.x)); }
+  down(e) { this.#aim(e); this.down_ = true; }
+  up() { this.down_ = false; }
+  move(e) { this.#aim(e); }
+  update(dt) {
+    const before = this.x;
+    this.x = damp(this.x, this.want, 20, dt);
+    this.vx = (this.x - before) / Math.max(dt, 0.001);
+    const on = this.down_ && this.brush.ready;
+    this.y = damp(this.y ?? 6, on ? 2.1 : 5.5, 20, dt);
+    const sweepZ = Math.sin(this.x * 0.9) * 2.2 + 1.5;
+    this.brush.pose(V(this.x, this.y, sweepZ), this.q, dt);
+    if (on && Math.abs(this.vx) > 6) {
+      this.stroked += Math.abs(this.x - before);
+      const n = this.shavings.sweep(this.x, sweepZ, 6.5, Math.sign(this.vx) * Math.min(90, 30 + Math.abs(this.vx)), 30);
+      sfx.brush(Math.min(1, Math.abs(this.vx) / 90), n);
+    }
+    if (!this.done && this.stroked > 26 && this.shavings.left() <= this.start * 0.12) { this.done = true; this.finish('clean'); }
+  }
+  dispose() { this.brush.release(); }
+}
+
+// ---------- turn something over in your hand ----------
+export class Inspecting {
+  constructor(pivot, { yaw = -0.35, pitch = 0.25 } = {}) { this.pivot = pivot; this.yaw = this.wy = yaw; this.pitch = this.wp = pitch; this.t = 0; this.touched = false; }
+  down() { this.drag = true; this.touched = true; }
+  move(e) { if (this.drag) { this.wy += e.dx * 0.011; this.wp = Math.max(-1.5, Math.min(1.5, this.wp + e.dy * 0.011)); } }
+  up() { this.drag = false; }
+  update(dt) {
+    this.t += dt;
+    this.yaw = damp(this.yaw, this.wy, 14, dt); this.pitch = damp(this.pitch, this.wp, 14, dt);
+    this.pivot.rotation.set(this.pitch, this.yaw + (this.touched ? 0 : Math.sin(this.t * 1.1) * 0.35), 0);
+  }
+  dispose() {}
 }
