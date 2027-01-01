@@ -1,40 +1,58 @@
 # The Key to Success
 
-A 3D key-cutting booth sim for the browser. Three.js and plain JavaScript modules; every model, texture
-and sound is made in code. About 2.3 MB in total and it makes no outside requests.
+A key-cutting booth in your browser. Take a customer's key, find the matching blank, clamp it in the vise, chisel marks and file the notches by hand. Spend what you earn on better tools, up to a key duplicator.
 
 ## Run it
 
-With [Node.js](https://nodejs.org) 18 or newer there is nothing to install:
+You need [Node.js](https://nodejs.org) 18 or newer. There is nothing to install.
 
 ```bash
 npm start
 ```
 
-Open http://localhost:8080. To test touch, open the "Same Wi-Fi" address it prints on a phone or tablet.
-Any static server works too, for example `python3 -m http.server 8080`. Opening `index.html` directly
-from disk does not, because browsers block JavaScript modules there.
+Open <http://localhost:8080>. The terminal also prints an address for a phone on the same Wi-Fi.
 
-Run the filing and scoring tests with `npm test`.
+## Play
 
-## How to play (milestone 1)
+| Step | Mouse | Touch |
+| --- | --- | --- |
+| Take the key, choose a panel | Click | Tap |
+| Turn a key over | Drag | Drag |
+| Place the blank | Drag it to the jaws, or click it | Same |
+| Tighten or open the vise | Drag around the T-handle, or click it a few times | Same |
+| Mark | Click below each notch | Tap |
+| File | Hold on a mark and rub up and down | Same |
+| Look closer, or step back | Right-click | Buttons |
 
-1. Tap the key in the customer's hand.
-2. Tap the wall panel whose blanks match its head and groove. A wrong pick costs $0.50.
-3. Tap the blank to load it, then tap the red handle to clamp it.
-4. Chisel a mark under each notch of the original, by eye.
-5. Aim the file at a mark, hold, and rub up and down. Let go to compare. Drag sideways to steer off the mark.
-6. Press Finished to hand it over, get scored and get paid.
+Let go of the file at any time to compare with the original above. Metal never grows back, but a spoiled blank only costs you a blank.
 
-## Where things are
+Progress saves itself in the browser. **Menu** has sound, a shortcut that skips the optional steps, and a reset.
 
-| File | What it does |
+## Development
+
+```bash
+npm test
+```
+
+```bash
+npm run simulate
+```
+
+`simulate` plays 600 rough careers and prints when each purchase becomes affordable.
+
+- `test/gallery.html?show=keys` (or `vise`, `tools`, `work`, `machines`) shows models on their own.
+- `http://localhost:8080/?dev` exposes `dev.grant({ money: 2000, rep: 50 })` in the browser console. It only works on localhost.
+
+### Where things are
+
+| File | What it holds |
 | --- | --- |
-| `src/profile.js` | The height profile the file lowers, plus scoring and pay. No 3D, unit tested. |
-| `src/filing.js` | The feel of chiselling and filing. Tuning numbers are at the top. |
-| `src/keytypes.js` | The three blank styles and their notch positions. |
-| `src/keys.js`, `src/tools.js` | Key, file, chisel and press models. |
-| `src/booth.js`, `src/customer.js` | The booth and the modular customer. |
-| `src/main.js` | Lighting, input, and the order from greeting to payment. |
-| `src/audio.js`, `src/ui.js`, `src/rig.js`, `src/shavings.js` | Sound, on-screen text, camera, metal shavings. |
-| `vendor/` | Three.js r188 (MIT). |
+| `src/profile.js` | The height profile files cut into, every tool's bite, scoring |
+| `src/economy.js`, `src/save.js` | Catalog, orders, grading, pay, reputation, saving |
+| `src/dims.js` | Units: 1 world unit is 1 m, keys are modelled in 3 mm units, tools in mm |
+| `src/keytypes.js`, `src/keys.js` | The twelve key families and their geometry |
+| `src/vise.js`, `src/tools.js`, `src/machines.js` | Equipment models |
+| `src/filing.js`, `src/powered.js` | What your hands do at each step |
+| `src/main.js` | The order from customer to payment |
+
+Three.js 0.188 (MIT) is included in `vendor/`. All models, textures and sounds are made in code, and every key pattern, name and brand is fictional.
