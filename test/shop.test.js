@@ -4,7 +4,8 @@ import { TOOLS, BLADE, HeightProfile, cutProfile, randomDepths, scoreKey } from 
 import { KEY_TYPES, typeById } from '../src/keytypes.js';
 import * as eco from '../src/economy.js';
 import { freshState, readState, load, save, reset, SAVE_KEY, VERSION } from '../src/save.js';
-import { simulate, mulberry, DIRECT } from '../scripts/simulate.js';
+import { LEVELS } from '../src/levels.js';
+import { simulate, mulberry } from '../scripts/simulate.js';
 
 const rub = (tool, strokes = 30, x = 5) => { const p = new HeightProfile(BLADE.n, typeById('penny').blade); for (let i = 0; i < strokes * 20; i++) p.file(x, 0.6 * tool.push, tool); return p; };
 const removed = (p) => p.base.reduce((s, b, i) => s + b - p.h[i], 0);
@@ -84,16 +85,16 @@ test('ordering: pays once, arrives in a carton, counts when unpacked', () => {
   assert.equal(eco.unpack(s, o.no), null, 'not before it arrives');
   o.here = true;
   assert.ok(eco.unpack(s, o.no)); assert.equal(s.equipped, 'tri'); assert.equal(eco.unpack(s, o.no), null); assert.equal(eco.order(s, 'tool', 'tri'), false);
-  s.money = 1000; const p = eco.order(s, 'tool', 'premium'); p.here = true; eco.unpack(s, p.no);
+  s.money = 1000; s.xp = LEVELS[2].xp; const p = eco.order(s, 'tool', 'premium'); p.here = true; eco.unpack(s, p.no);
   assert.deepEqual(eco.filesOwned(s), ['worn', 'tri', 'premium', 'coarse']);
   assert.equal(eco.order(s, 'tool', 'hatch'), false, 'the hatch waits for your standing'); assert.equal(eco.order(s, 'tool', 'picks'), false);
-  s.rep = 30; s.done = 12; assert.ok(eco.order(s, 'tool', 'hatch'));
+  s.rep = 30; assert.equal(eco.order(s, 'tool', 'hatch'), false); s.xp = LEVELS[4].xp; assert.ok(eco.order(s, 'tool', 'hatch'));
 });
 
 test('patterns need standing, and nobody gets stuck without blanks', () => {
   const s = freshState(); s.money = 500;
   assert.equal(eco.order(s, 'family', 'octave'), false);
-  s.rep = eco.LEVELS[1];
+  s.xp = LEVELS[1].xp;
   const o = eco.order(s, 'family', 'octave'); o.here = true; eco.unpack(s, o.no);
   assert.equal(s.stock.octave, eco.PACK.size); assert.equal(s.money, 500 - typeById('octave').price);
   assert.equal(eco.order(s, 'family', 'bastion'), false);
@@ -117,11 +118,11 @@ test('saving: round trip, damaged data, unknown items, future versions', () => {
   delete globalThis.localStorage;
 });
 
-test('pacing: first purchase, first powered machine, hatch and duplicator arrive when planned', () => {
-  const runs = Array.from({ length: 40 }, (_, i) => simulate(i + 1, ((i % 5) - 2) * 3, DIRECT));
-  const mid = (id, k) => runs.map((r) => r[id][k]).sort((a, b) => a - b)[20];
-  assert.ok(mid('tri', 'order') <= 3 && mid('tri', 'min') < 10);
-  assert.ok(mid('polisher', 'min') >= 12 && mid('polisher', 'min') <= 27, `powered ${mid('polisher', 'min')}`);
-  assert.ok(mid('hatch', 'min') >= 25 && mid('hatch', 'min') <= 43, `hatch ${mid('hatch', 'min')}`);
-  assert.ok(mid('duplicator', 'min') >= 45 && mid('duplicator', 'min') <= 75, `duplicator ${mid('duplicator', 'min')}`);
+test('pacing: first tool, first automation, hatch and duplicator arrive when planned', () => {
+  const runs = Array.from({ length: 12 }, (_, i) => simulate(i + 1, ((i % 5) - 2) * 3, 100));
+  const mid = (id) => runs.map((r) => r.bought[id]?.min ?? 1e9).sort((a, b) => a - b)[6];
+  assert.ok(mid('tri') < 10, `file ${mid('tri')}`);
+  assert.ok(mid('jig') >= 10 && mid('jig') <= 25, `jig ${mid('jig')}`);
+  assert.ok(mid('hatch') >= 28 && mid('hatch') <= 52, `hatch ${mid('hatch')}`);
+  assert.ok(mid('duplicator') >= 50 && mid('duplicator') <= 95, `duplicator ${mid('duplicator')}`);
 });

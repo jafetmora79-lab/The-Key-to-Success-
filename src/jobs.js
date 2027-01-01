@@ -1,24 +1,26 @@
 // The life of a commission, from the first email to the last consequence. Pure logic on the saved state:
 // no 3D, no DOM, so the tests and the pacing simulation play the same game you do.
-import { ORDERS, LEVELS, levelOf, owns, settle, payFor } from './economy.js';
+import { ORDERS, owns, settle, payFor, book, net } from './economy.js';
+import { levelOf, levelName, gainXp, unlocksAt, MAX } from './levels.js';
 import { CLIENTS, clientById } from './clients.js';
 import { STORY, storyById } from './story.js';
 import { typeById } from './keytypes.js';
 import { randomDepths } from './profile.js';
 
 const pick = (a, r) => a[Math.floor(r() * a.length)];
-export const NIGHT = 2400; // seconds of play from ten in the evening to six in the morning
-export function clockOf(t) { const m = 22 * 60 + Math.floor(((t % NIGHT) / NIGHT) * 480); return { night: Math.floor(t / NIGHT) + 1, h: Math.floor(m / 60) % 24, m: m % 60 }; }
-export const stamp = (s) => { const c = clockOf(s.t); return `${String(c.h).padStart(2, '0')}:${String(c.m).padStart(2, '0')}`; };
+const NIGHT = 2400; // seconds of play from ten in the evening to just before six. The clock never ends a night for you.
+export function clockOf(s) { const m = 22 * 60 + Math.min(475, Math.floor(((s.clock || 0) / NIGHT) * 480)); return { night: s.night, h: Math.floor(m / 60) % 24, m: m % 60 }; }
+export const stamp = (s) => { const c = clockOf(s); return `${String(c.h).padStart(2, '0')}:${String(c.m).padStart(2, '0')}`; };
 
 export const slots = (s) => 1 + owns(s, 'slots2') + owns(s, 'slots3');
 export const active = (s) => s.jobs.filter((j) => !['offered', 'done', 'declined'].includes(j.status));
 export const offers = (s) => s.jobs.filter((j) => j.status === 'offered');
 export const jobOf = (s, no) => s.jobs.find((j) => j.no === no);
-const offerTarget = (s) => 2 + owns(s, 'computer2') + owns(s, 'network');
+// How many commissions a night brings, written ones included. There are never more until you end the night.
+export const perNight = (s) => (s.night <= 1 ? 1 : s.night <= 3 ? 2 : s.night <= 7 ? 3 : s.night <= 14 ? 4 : 5) + (s.night > 1 && owns(s, 'computer2') ? 1 : 0);
 
 export function mail(s, m) {
-  const out = { id: (s.mailNo = (s.mailNo || 0) + 1), night: clockOf(s.t).night, at: stamp(s), read: false, ...m };
+  const out = { id: (s.mailNo = (s.mailNo || 0) + 1), night: s.night, at: stamp(s), read: false, ...m };
   s.mail.unshift(out);
   // Old, read, finished business falls off the end
   while (s.mail.length > 60) { const i = s.mail.findLastIndex((x) => x.read && !(x.job && ['offered', 'on'].includes(jobOf(s, x.job)?.status))); if (i < 0) break; s.mail.splice(i, 1); }
@@ -26,7 +28,7 @@ export function mail(s, m) {
 }
 const later = (s, secs, what) => s.later.push({ at: s.t + secs, ...what });
 
-export function raise(s, n) { s.heat = Math.max(0, Math.min(5, s.heat + n)); if (n > 0) s.cool = 0; }
+export function raise(s, n) { s.heat = Math.max(0, Math.min(5, s.heat + n)); if (n > 0) s.tonight.hot = true; }
 const like = (s, id, n) => { s.rel[id] = Math.max(-5, Math.min(10, (s.rel[id] || 0) + n)); };
 
 // ---------- what may be written next ----------
@@ -50,39 +52,39 @@ const stocked = (s) => s.families.filter((f) => (s.stock[f] || 0) > 0);
 function makeJob(s, r, part) {
   const pool = stocked(s).length ? stocked(s) : s.families, fresh = pool.filter((f) => f !== s.lastFamily);
   const family = part.family && s.families.includes(part.family) ? part.family : pick(fresh.length ? fresh : pool, r);
-  const level = levelOf(s.rep), job = { no: (s.no = (s.no || 0) + 1), status: 'offered', copies: 1, needs: null, rush: 0, worn: r() < 0.35, made: [], ...part, family };
-  job.depths ||= randomDepths(typeById(family), r, Math.min(1, 0.35 + 0.2 * level));
+  const level = levelOf(s), job = { no: (s.no = (s.no || 0) + 1), status: 'offered', copies: 1, needs: null, rush: 0, worn: r() < 0.35, made: [], ...part, family };
+  job.depths ||= randomDepths(typeById(family), r, Math.min(1, 0.45 + 0.1 * level));
   s.jobs.push(job);
   return job;
 }
 
-// The best piece of writing that is ready, letters before new work
-export function offerStory(s, r = Math.random, id = null) {
-  const open = STORY.filter((e) => (id ? e.id === id : eligible(s, e)));
-  const busy = offers(s).filter((j) => j.ref).length >= 2;
-  const e = open.find((x) => !x.job && !x.box) || (!busy && (open.find((x) => x.first) || open.find((x) => x.box) && r() < 0.6 && open.find((x) => x.box) || open.find((x) => x.job) || open.find((x) => x.box)));
+// The best piece of writing that is ready. want: 'letter', 'job' or 'box'
+export function offerStory(s, r = Math.random, id = null, want = null) {
+  const kind = (e) => (e.job ? 'job' : e.box ? 'box' : 'letter'), open = STORY.filter((e) => (id ? e.id === id : eligible(s, e) && (!want || kind(e) === want)));
+  const e = open.find((x) => x.first) || open[0];
   if (!e) return null;
   s.used.push(e.id);
   const m = { from: e.from, subject: e.subject, body: e.body, ref: e.id };
   if (e.job) { const { pay, heat, ...j } = e.job, job = makeJob(s, r, { ...j, ref: e.id, client: e.from, kind: 'special', heat: heat || 0, price: Math.round(pay / (j.copies || 1)) }); m.job = job.no; }
   if (e.box) { const job = makeJob(s, r, { ref: e.id, client: e.from, kind: 'box', name: e.box.name, box: e.box.kind, heat: e.box.heat || 0, price: e.box.pay, large: !!e.box.large, family: e.box.key?.family, depths: e.box.key?.depths.slice(), looked: [], taken: [], lid: 'shut' }); m.job = job.no; }
-  if (e.gift) { s.money += e.gift; s.earned += e.gift; m.cash = e.gift; }
+  if (e.gift) m.cash = book(s, 'other', e.gift);
   return mail(s, m);
 }
 
-export function offerOrdinary(s, r = Math.random) {
-  const level = levelOf(s.rep), pool = stocked(s).length ? stocked(s) : s.families, list = [];
+export function offerOrdinary(s, r = Math.random, again = false) {
+  const level = levelOf(s), here = new Set(offers(s).map((j) => j.client)), pool = stocked(s).length ? stocked(s) : s.families, list = [];
   for (const c of CLIENTS) {
     // Some people only write again once they have introduced themselves
     const first = STORY.find((e) => e.from === c.id && e.job);
-    if (s.rep < c.rep || (first && !s.finished.includes(first.id)) || (c.heat && s.heat >= 4) || (s.rel[c.id] || 0) <= -4) continue;
+    if (s.rep < c.rep || (first && !s.finished.includes(first.id)) || (c.heat && s.heat >= 4) || (s.rel[c.id] || 0) <= -4 || here.has(c.id)) continue;
     c.asks.forEach((a, i) => {
       const o = ORDERS.find((x) => x.id === a[0]);
-      if (o.level > level || (o.family && !pool.includes(o.family)) || (o.tool && !owns(s, o.tool)) || s.recent.includes(`${c.id}${i}`)) return;
-      list.push({ c, o, a, key: `${c.id}${i}`, w: o.weight * (1 + 0.3 * o.level) * (1 + 0.12 * Math.max(0, s.rel[c.id] || 0)) });
+      if (o.lvl > level || (o.rep || 0) > s.rep || (o.family && !pool.includes(o.family)) || (o.tool && !owns(s, o.tool)) || s.recent.includes(`${c.id}${i}`)) return;
+      list.push({ c, o, a, key: `${c.id}${i}`, w: o.weight * (1 + 0.2 * o.lvl) * (1 + 0.12 * Math.max(0, s.rel[c.id] || 0)) });
     });
   }
-  if (!list.length) { s.recent = []; const c = clientById('miles'); list.push({ c, o: ORDERS[0], a: c.asks[0], key: 'miles0', w: 1 }); }
+  if (!list.length && !again) { s.recent = []; return offerOrdinary(s, r, true); } // everybody has written lately: start over
+  if (!list.length) { const c = clientById('miles'); list.push({ c, o: ORDERS[0], a: c.asks[0], key: 'miles0', w: 1 }); }
   let roll = r() * list.reduce((n, x) => n + x.w, 0);
   const { c, o, a, key } = list.find((x) => (roll -= x.w) < 0) || list[0];
   s.recent = [...s.recent, key].slice(-5);
@@ -91,20 +93,56 @@ export function offerOrdinary(s, r = Math.random) {
   return mail(s, { from: c.id, subject: a[1], body: a[2], job: job.no });
 }
 
-// Never an empty inbox: with nothing on the bench there is always something to accept.
-export function refill(s, r = Math.random) {
-  const out = [];
-  while (offers(s).filter((j) => !j.ref).length < offerTarget(s) - (s.done < 2 ? 1 : 0)) out.push(offerOrdinary(s, r));
+// ---------- the night ----------
+// Opens the night once: whatever has not been offered by then waits for tomorrow. Safe to call again after a reload.
+export function begin(s, r = Math.random) {
+  if (s.opened === s.night) return [];
+  s.opened = s.night; s.clock = 0;
+  const out = [], put = (m) => { if (m) out.push(m); return m; };
+  for (let i = 0; i < 2; i++) if (!put(offerStory(s, r, null, 'letter'))) break;
+  if (!s.used.includes('miles-1') && !s.done) { put(offerStory(s, r, 'miles-1')); return out; }
+  const n = perNight(s), written = () => offers(s).filter((j) => j.ref).length;
+  if (!offers(s).some((j) => j.box) && !active(s).some((j) => j.box) && (s.night % 2 === 0 || !s.boxes)) put(offerStory(s, r, null, 'box'));
+  while (written() < Math.min(2, n - 1) && put(offerStory(s, r, null, 'job')));
+  while (offers(s).length < n) put(offerOrdinary(s, r));
   return out;
 }
-export function begin(s, r = Math.random) { return s.used.length || s.mail.length ? null : offerStory(s, r, 'miles-1'); }
+export const rentOf = (s) => (s.night < 3 ? 0 : 5 * levelOf(s));
+// What ending now would mean for the work you have accepted
+export const unfinished = (s) => active(s).map((job) => ({ job, lost: job.due <= s.night, nights: job.due - s.night }));
+export const freshNight = (s) => ({ done: 0, rep: 0, xp: 0, level: levelOf(s), hot: false, start: s.money });
+
+// Closes the books, moves the calendar and opens the next night. Returns the page for the night that ended.
+export function endNight(s, r = Math.random) {
+  const rent = rentOf(s), paid = -book(s, 'rent', -rent), lost = unfinished(s).filter((u) => u.lost).map((u) => u.job);
+  for (const j of lost) {
+    j.status = 'declined'; s.tonight.rep -= Math.min(1, s.rep); s.rep = Math.max(0, s.rep - 1); like(s, j.client, -1);
+    if (j.ref) s.used = s.used.filter((id) => id !== j.ref); // a written one comes back another night
+  }
+  for (const j of offers(s)) if (!j.ref) j.status = 'declined';
+  if (s.heat > 0 && !s.tonight.hot) s.heat--;
+  const t = s.tonight, level = levelOf(s), opened = []; for (let n = t.level + 1; n <= level; n++) opened.push(...unlocksAt(n));
+  const next = unlocksAt(level + 1)[0], page = {
+    night: s.night, done: t.done, books: s.books, net: net(s.books), rep: t.rep, xp: t.xp, from: t.level, to: level, name: levelName(level), cash: s.money, short: rent - paid, lost: lost.map((j) => j.name),
+    unlocked: opened.map((u) => u.name), next: next && level < MAX ? { name: next.name, level: level + 1, price: next.price || 0 } : null,
+  };
+  s.history = [...s.history, { night: page.night, net: page.net, done: page.done, cash: page.cash }].slice(-60);
+  s.page = page; s.books = {}; s.night++;
+  s.jobs = s.jobs.filter((x) => !['done', 'declined'].includes(x.status));
+  s.mail = s.mail.filter((m) => !m.job || m.read || jobOf(s, m.job)); // an offer nobody opened is gone with the night
+  s.tonight = freshNight(s);
+  for (const j of lost) mail(s, { from: j.client, subject: `Re: ${j.name}`, body: 'I needed it by now. I have sent somebody for my things. Another time, maybe.' });
+  if (paid < rent) mail(s, { from: 'odessa', subject: 'Rent, short', body: `You were $${rent - paid} short. We’ll call it square. Don’t tell 2A.\n\nOdessa` });
+  begin(s, r);
+  return page;
+}
 
 // ---------- saying yes and no ----------
 export function accept(s, no) {
   const j = jobOf(s, no);
   if (!j || j.status !== 'offered' || active(s).length >= slots(s)) return false;
   if (j.box && active(s).some((x) => x.box)) return false; // one table, one object
-  j.status = 'coming';
+  j.status = 'coming'; j.due = s.night + (j.rush ? 0 : j.ref ? 2 : 1);
   if (j.heat) raise(s, j.heat);
   later(s, j.box ? 2 : 0, { do: 'arrive', no });
   return true;
@@ -114,54 +152,50 @@ export function decline(s, no) {
   if (!j || j.status !== 'offered') return false;
   j.status = 'declined';
   if (j.ref) { s.flags[`no:${j.ref}`] = true; if (j.heat) raise(s, 0); }
-  later(s, 15, { do: 'refill' });
   return true;
 }
 
 // ---------- time ----------
 // Returns what the room should show: { mail }, { slot: job }, { visit: job }, { left: job }, { parcel: order }
-export function tick(s, dt, r = Math.random) {
-  s.t += dt;
+export function tick(s, dt) {
+  s.t += dt; s.clock += dt;
   const due = s.later.filter((x) => x.at <= s.t), out = [];
   if (!due.length) return out;
   s.later = s.later.filter((x) => x.at > s.t);
   for (const x of due) {
     if (x.do === 'mail') out.push({ mail: mail(s, x.mail) });
-    if (x.do === 'refill') refill(s, r).forEach((m) => out.push({ mail: m }));
-    if (x.do === 'story') { const m = offerStory(s, r); if (m) { out.push({ mail: m }); if (!m.job) later(s, 20, { do: 'story' }); } }
     if (x.do === 'arrive') { const j = jobOf(s, x.no); if (j?.status === 'coming') { j.status = j.box ? (j.large ? 'left' : 'visiting') : 'slot'; out.push(j.box ? { [j.large ? 'left' : 'visit']: j } : { slot: j }); } }
     if (x.do === 'parcel') { const o = s.orders.find((p) => p.no === x.no); if (o && !o.here) { o.here = true; out.push({ parcel: o }); } }
   }
   return out;
 }
-export const ship = (s, order) => later(s, owns(s, 'express') ? 4 : 22, { do: 'parcel', no: order.no });
+export const ship = (s, order) => later(s, owns(s, 'express') ? 2 : 9, { do: 'parcel', no: order.no });
 
 // ---------- finished work ----------
-function close(s, j, rep) {
+// Experience for a job: harder work and work you have not done before teach more
+const LESSON = { perfect: 1.3, good: 1.15, ok: 1, poor: 0.6, fail: 0.2 };
+export function xpFor(s, j, grade = 'good') {
+  const key = j.box ? `box:${j.box}` : `${j.kind}`, first = !s.seen[`did:${key}`] ? 25 : 0;
+  return Math.round((j.box ? 110 : (28 + 7 * typeById(j.family).level + (j.needs?.match ? 14 : 0) + (j.needs?.finish ? 10 : 0) + 10 * (j.copies - 1) + (j.ref ? 12 : 0)) * (LESSON[grade] || 1)) + first);
+}
+function close(s, j, rep, grade) {
+  const xp = xpFor(s, j, grade); s.seen[`did:${j.box ? `box:${j.box}` : j.kind}`] = 1;
   j.status = 'done'; j.made = [];
-  s.rep = Math.max(0, s.rep + rep); s.done++;
+  s.tonight.rep += Math.max(-s.rep, rep); s.rep = Math.max(0, s.rep + rep); s.done++; s.tonight.done++;
   if (j.ref) s.finished.push(j.ref);
-  if (!j.heat && s.heat > 0 && (s.cool = (s.cool || 0) + 1) >= 5) { s.cool = 0; s.heat--; }
-  s.jobs = s.jobs.filter((x) => !['done', 'declined'].includes(x.status) || x.no > s.no - 12);
-  later(s, 11, { do: 'refill' });
-  later(s, s.done < 4 ? 7 : 16, { do: 'story' });
-  if (s.done % 8 === 0) {
-    const rent = 24 + 6 * levelOf(s.rep), paid = Math.min(rent, s.money);
-    s.money -= paid;
-    later(s, 24, { do: 'mail', mail: { from: 'odessa', subject: paid < rent ? 'Rent, short' : 'Rent, received', cash: -paid, body: paid < rent ? `You’re $${rent - paid} short this time. We’ll call it square. Don’t tell 2A.\n\nOdessa` : `Got the $${rent}. You’re the only one in the building who pays without being chased.\n\nOdessa` } });
-  }
+  return { xp, up: gainXp(s, xp) };
 }
 // copies: grading inputs, one per key. Pays once: a job that is not open any more is left alone.
 export function finish(s, no, copies, seconds) {
   const j = jobOf(s, no);
   if (!j || j.box || !['slot', 'bench'].includes(j.status)) return null;
   const pay = settle(j, copies, seconds), c = clientById(j.client);
-  s.money += pay.total; s.earned += pay.total;
+  book(s, 'work', pay.total);
   if (pay.grade === 'perfect') s.perfect++;
   s.lastFamily = j.family;
   like(s, j.client, pay.voice === 'ok' ? 1 : pay.voice === 'bad' ? -1 : 0);
   if (j.ref) s.flags[`${pay.voice === 'bad' ? 'bad' : 'ok'}:${j.ref}`] = true;
-  close(s, j, pay.rep);
+  Object.assign(pay, close(s, j, pay.rep, pay.grade));
   later(s, 4, { do: 'mail', mail: { from: j.client, subject: `Re: ${j.name}`, body: c[pay.voice][0], cash: pay.total } });
   return pay;
 }
@@ -171,7 +205,7 @@ export function finishBox(s, no, out) {
   if (!j?.box || j.status !== 'table') return null;
   const e = storyById(j.ref), broke = !!out.broke, total = Math.round(j.price * (broke && e.box.preserve ? 0.5 : out.ruined ? 0.75 : 1));
   const stolen = out.took.reduce((n, x) => n + x.value, 0);
-  s.money += total + stolen; s.earned += total + stolen;
+  book(s, 'work', total); book(s, 'other', stolen);
   if (broke && e.box.preserve) { s.flags[`broke:${j.ref}`] = true; like(s, j.client, -2); }
   if (out.took.length) { s.flags[`took:${j.ref}`] = true; raise(s, 1); like(s, j.client, -1); }
   if (out.read) { s.flags[`read:${j.ref}`] = true; raise(s, 1); }
@@ -179,16 +213,15 @@ export function finishBox(s, no, out) {
   if (!broke && !out.took.length && !out.read) like(s, j.client, 2);
   const rep = broke && e.box.preserve ? 0 : 4;
   j.looked = out.looked; s.boxes = (s.boxes || 0) + 1;
-  close(s, j, rep);
+  const got = close(s, j, rep, 'good');
   later(s, 5, { do: 'mail', mail: { from: j.client, subject: `Re: ${e.subject}`, body: clientById(j.client)[broke && e.box.preserve ? 'bad' : 'ok'][0], cash: total } });
-  return { total, stolen, rep, halved: broke && !!e.box.preserve, ruined: !!out.ruined };
+  return { ...got, total, stolen, rep, halved: broke && !!e.box.preserve, ruined: !!out.ruined };
 }
 // Hand a locked object back without finishing it
 export function giveBack(s, no) {
   const j = jobOf(s, no);
   if (!j?.box || j.status !== 'table') return false;
   j.status = 'declined'; s.flags[`no:${j.ref}`] = true; s.finished.push(j.ref);
-  later(s, 10, { do: 'refill' }); later(s, 16, { do: 'story' });
   return true;
 }
 export function answer(s, mailId, i) {
@@ -196,14 +229,12 @@ export function answer(s, mailId, i) {
   if (!a) return false;
   if (a.cash && s.money < -a.cash) return false;
   m.answered = a.label;
-  if (a.cash) s.money += a.cash;
+  if (a.cash) book(s, 'other', a.cash);
   if (a.heat) raise(s, a.heat);
-  if (a.rep) s.rep = Math.max(0, s.rep + a.rep);
+  if (a.rep) { s.tonight.rep += Math.max(-s.rep, a.rep); s.rep = Math.max(0, s.rep + a.rep); }
   if (a.rel) like(s, m.from, a.rel);
   for (const [id, n] of Object.entries(a.relTo || {})) like(s, id, n);
   if (a.flag) s.flags[a.flag] = true;
   later(s, 9, { do: 'mail', mail: { from: m.from, subject: `Re: ${m.subject}`, body: a.reply } });
-  later(s, 22, { do: 'story' });
   return true;
 }
-export const nextLevel = (s) => LEVELS[levelOf(s.rep) + 1] || null;

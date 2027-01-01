@@ -36,7 +36,7 @@ export function makeApartment(scene) {
   contactShadows(g, [[0.15, TOP + 0.0006, -1.45, 0.3, 0.3], [VISE_POS.x + 0.03, TOP + 0.0012, VISE_POS.z + 0.036, 0.2, 0.25], [0.6, TOP + 0.001, -1.5, 0.52, 0.5], [-0.5, TOP + 0.001, -1.47, 0.34, 0.34], [-0.33, TOP + 0.001, -1.7, 0.2, 0.18],
     [0, 0.004, -1.45, 3.8, 0.9], [TABLE.x, 0.004, TABLE.z, 0.9, 1.1], [1.75, 0.004, 0.9, 1.1, 1.9], [DOOR_X, 0.004, SOUTH - 0.05, 1.1, 0.25]]);
   let t = 0;
-  return { group: g, ...rack, ...bench, crt, window: win, door, extras, update(dt, mood) { t += dt; win.update(dt, t, mood); door.update(dt, t); crt.update(dt, t); } };
+  return { group: g, ...rack, ...bench, crt, window: win, door, extras, bed: { hit: box(g, 0.8, 0.75, 1.9, unseen, 1.7, 0.4, 0.78, false) }, update(dt, mood) { t += dt; win.update(dt, t, mood); door.update(dt, t); crt.update(dt, t); } };
 }
 
 // ---------- walls, floor, ceiling ----------
@@ -325,7 +325,7 @@ function frontDoor(g, fixed) {
   const at = (x, y, z) => d.localToWorld(V(x, y, z)); d.updateWorldMatrix(true, false);
   let open = 0;
   const api = {
-    group: d, hit, slotHit, hatchHit, latch, visitor, light, hallLight, space: d,
+    group: d, hit, slotHit, hatchHit, clockHit: box(d, 0.34, 0.34, 0.1, unseen, -0.85, 1.95, 0.05, false), latch, visitor, light, hallLight, space: d,
     basket: (i = 0) => ({ p: at(0.02 * (i % 3) - 0.02, 0.795 + i * 0.012, 0.115), r: E(-0.12, Math.PI + 0.1 * (i % 3) - 0.08, 0) }),
     outside: at(0, 0.985, -0.1), slotIn: at(0, 0.985, 0.1), crate: (i = 0) => at(-0.78 - (i % 2) * 0.5, 0, 0.4 + Math.floor(i / 2) * 0.46),
     shelfIn: at(0, hy - hh / 2 + 0.013, 0.12), shelfOut: at(0, hy - hh / 2 + 0.013, -0.24),
@@ -335,7 +335,7 @@ function frontDoor(g, fixed) {
     turnLatch(k) { latch.rotation.z = -k * 1.5; },
     knock: 0,
     update(dt, t) {
-      const c = clockOf(api.time || 0), m = c.m / 60; hands[0].rotation.z = -((c.h % 12) + m) / 12 * 6.283; hands[1].rotation.z = -m * 6.283;
+      const c = clockOf(api.time || { clock: 0 }), m = c.m / 60; hands[0].rotation.z = -((c.h % 12) + m) / 12 * 6.283; hands[1].rotation.z = -m * 6.283;
       if (api.knock > 0) { api.knock = Math.max(0, api.knock - dt * 5); d.rotation.x = Math.sin(api.knock * 20) * 0.004 * api.knock; } else d.rotation.x = 0;
       if (visitor.visible) { visitor.userData.body.position.y = Math.sin(t * 1.5) * 0.004; visitor.userData.head.rotation.y = Math.sin(t * 0.6) * 0.12; }
     },

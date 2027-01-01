@@ -1,0 +1,40 @@
+// Workshop level: what you can do, as opposed to reputation, which is what people think of you.
+// Pure logic. Equipment gets its level from the catalog; this file holds the ladder and the experience.
+import { CATALOG } from './economy.js';
+
+// xp: needed in all to stand here. open: work and activities that start at this level.
+export const LEVELS = [
+  { name: 'Amateur', xp: 0, open: ['House keys'] },
+  { name: 'Apprentice', xp: 60, open: ['Mailbox and padlock keys', 'Pairs and rush jobs'] },
+  { name: 'Locksmith', xp: 180, open: ['Apartment commissions', 'Multi-copy orders', 'Show keys'] },
+  { name: 'Salvager', xp: 390, open: ['Precision jobs'] },
+  { name: 'Underground Locksmith', xp: 640, open: ['Personal deliveries at the hatch', 'Locked objects from clients'] },
+  { name: 'Mechanical Specialist', xp: 1150, open: ['Antique mechanisms', 'Safes', 'Four-key contracts'] },
+  { name: 'Automotive Apprentice', xp: 2500, open: [] },
+  { name: 'Electronics Technician', xp: 4200, open: [] },
+  { name: 'Automotive Specialist', xp: 6300, open: [] },
+  { name: 'Access Technician', xp: 9000, open: [] },
+  { name: 'Security Specialist', xp: 12500, open: ['Plant keys for industry'] },
+  { name: 'Master Locksmith', xp: 17000, open: [] },
+];
+export const MAX = LEVELS.length;
+export const levelAt = (xp) => LEVELS.filter((l) => xp >= l.xp).length;
+export const levelOf = (s) => levelAt(s.xp || 0);
+export const levelName = (n) => LEVELS[Math.min(MAX, Math.max(1, n)) - 1].name;
+// How far from this level to the next, 0 to 1
+export function progress(s) { const n = levelOf(s), a = LEVELS[n - 1].xp, b = LEVELS[n]?.xp; return b ? { k: (s.xp - a) / (b - a), left: b - s.xp, next: n + 1 } : { k: 1, left: 0, next: null }; }
+// The one way to gain experience. Returns the new level if this crossed a line.
+export function gainXp(s, n) { const was = levelOf(s); n = Math.max(0, Math.round(n)); s.xp += n; s.tonight.xp += n; const now = levelOf(s); return now > was ? now : 0; }
+// What level n brings: activities first, then equipment you could order
+export const unlocksAt = (n) => [...(LEVELS[n - 1]?.open || []).map((name) => ({ name, activity: true })), ...CATALOG.filter((c) => c.lvl === n).map((c) => ({ name: c.name, id: c.id, price: c.price }))];
+
+// What to aim for: soon, in a while, and one day. Each: [label, text, 0..1 or null]
+export const LANDMARKS = [[5, 'A service hatch in your own front door'], [6, 'A key duplicator'], [12, 'Master Locksmith']];
+export function goals(s, { blocked, owns, pending }) {
+  const n = levelOf(s), p = progress(s), out = [];
+  const buy = CATALOG.filter((c) => !owns(s, c.id) && !pending(s, 'tool', c.id) && !blocked(s, c)).sort((a, b) => a.price - b.price), next = buy.find((c) => c.price > s.money) || buy[0];
+  if (next) out.push(['Next purchase', `${next.name}, $${next.price.toLocaleString('en-US')}`, s.money / next.price]);
+  if (p.next) out.push(['Next level', `${p.next}, ${levelName(p.next)}`, p.k]);
+  const far = LANDMARKS.find(([l]) => l > n); if (far) out.push([`Level ${far[0]}`, far[1], null]);
+  return out;
+}

@@ -1,35 +1,36 @@
 // Workshop rules: catalog, kinds of work, grading, pay, deliveries. Pure logic, no 3D and no DOM.
-import { KEY_TYPES, typeById } from './keytypes.js';
+import { typeById } from './keytypes.js';
+import { levelOf } from './levels.js';
 
 // Every entry does something you can see or feel; `app` is where the computer lists it.
 export const CATALOG = [
-  { id: 'tri', tier: 1, price: 20, name: 'Triangular file', text: 'The all-rounder. Cuts about half again as fast as your worn one.' },
-  { id: 'needle', tier: 1, price: 35, name: 'Needle file', text: 'For the last few strokes. Slow and hard to overdo, and leaves the notch smooth.' },
-  { id: 'flat', tier: 1, price: 45, name: 'Flat file', text: 'For the first strokes. Removes metal fast and leaves it rough.' },
-  { id: 'half', tier: 1, price: 55, name: 'Half-round file', text: 'Cuts on the way back as well as forward, so half the rubbing.' },
-  { id: 'caliper', tier: 1, price: 90, name: 'Caliper', text: 'Shows how deep a notch is on both keys while you file.' },
-  { id: 'jig', tier: 1, price: 130, name: 'Marking jig', text: 'Reads the original. Each mark also gets a line showing how deep to file.' },
-  { id: 'premium', tier: 1, price: 220, name: 'Premium file set', text: 'A fine-cut file that bites both ways, and a coarse one for fast removal.' },
-  { id: 'maglamp', tier: 2, price: 70, name: 'Magnifying arm', text: 'Clamps to the bench and lets you lean in much closer.' },
-  { id: 'vac', tier: 2, price: 110, name: 'Shavings extractor', text: 'Pulls filings off the vise as you work. No more brushing.' },
-  { id: 'vise2', tier: 2, price: 140, name: 'Precision vise', text: 'Fast screw, steady jaws. Half the turns, and the file wanders less.' },
-  { id: 'cabinet', tier: 2, price: 160, name: 'Inventory cabinet', text: 'Room for bulk boxes: 48 blanks for the price of 36.' },
-  { id: 'organizer', tier: 2, price: 190, name: 'Automatic organizer', text: 'Lamps under the rack point out the two likeliest families for the key in your hand.' },
-  { id: 'polisher', tier: 3, price: 165, name: 'Polishing wheel', text: 'Buffs a finished key to a shine. Picky clients notice.' },
-  { id: 'rotary', tier: 3, price: 290, name: 'Rotary tool', text: 'Hold it on the metal and it grinds by itself. You steer.' },
-  { id: 'mpress', tier: 3, price: 420, name: 'Marking press', text: 'Pull the lever once: every notch marked, with a line for its depth.' },
-  { id: 'deburr', tier: 3, price: 480, name: 'Deburring wheel', text: 'Strips burrs and debris in seconds.' },
-  { id: 'assist', tier: 3, price: 900, name: 'Assisted filing head', text: 'A powered head that stops at the depth of the original.' },
-  { id: 'duplicator', tier: 3, price: 1250, name: 'Key duplicator', text: 'Clamp both keys, switch on, guide the carriage. A copy in under a minute.' },
-  { id: 'express', tier: 4, price: 60, name: 'Express account', text: 'Ferrow Supply delivers in moments instead of minutes.' },
-  { id: 'slots2', tier: 4, price: 80, name: 'Second job tray', text: 'Take on two commissions at a time.' },
-  { id: 'computer2', tier: 4, price: 180, name: 'Computer upgrade', text: 'More memory and a modem that stays awake. One more offer in the inbox.' },
-  { id: 'slots3', tier: 4, price: 260, name: 'Third job tray', text: 'Take on three commissions at a time.' },
-  { id: 'network', tier: 4, price: 450, rep: 20, name: 'Client network', text: 'A line to people who order in bulk. Brings four-key contracts.' },
-  { id: 'hatch', tier: 5, price: 360, rep: 20, done: 11, name: 'Service hatch', text: 'A steel shutter in your front door. Clients can bring you locked things in person.' },
-  { id: 'picks', tier: 5, price: 210, needs: 'hatch', name: 'Listening tools', text: 'Six odd little instruments. Each mechanism shows you one thing it would rather hide.' },
-  { id: 'stand', tier: 5, price: 260, needs: 'hatch', name: 'Inspection stand', text: 'A lit turntable with a lens. Seals hold one more blow before the contents suffer.' },
-  { id: 'heavy', tier: 5, price: 380, needs: 'hatch', name: 'Heavy-duty table', text: 'Steel top, clamps, thicker legs. Now you can accept safes.' },
+  { id: 'tri', lvl: 1, tier: 1, price: 20, name: 'Triangular file', text: 'The all-rounder. Cuts about half again as fast as your worn one.' },
+  { id: 'needle', lvl: 2, tier: 1, price: 35, name: 'Needle file', text: 'For the last few strokes. Slow and hard to overdo, and leaves the notch smooth.' },
+  { id: 'flat', lvl: 1, tier: 1, price: 45, name: 'Flat file', text: 'For the first strokes. Removes metal fast and leaves it rough.' },
+  { id: 'half', lvl: 2, tier: 1, price: 55, name: 'Half-round file', text: 'Cuts on the way back as well as forward, so half the rubbing.' },
+  { id: 'caliper', lvl: 2, tier: 1, price: 90, name: 'Caliper', text: 'Shows how deep a notch is on both keys while you file.' },
+  { id: 'jig', lvl: 3, tier: 1, price: 70, name: 'Marking jig', text: 'Reads the original. Each mark also gets a line showing how deep to file.' },
+  { id: 'premium', lvl: 3, tier: 1, price: 220, name: 'Premium file set', text: 'A fine-cut file that bites both ways, and a coarse one for fast removal.' },
+  { id: 'maglamp', lvl: 2, tier: 2, price: 70, name: 'Magnifying arm', text: 'Clamps to the bench and lets you lean in much closer.' },
+  { id: 'vac', lvl: 3, tier: 2, price: 110, name: 'Shavings extractor', text: 'Pulls filings off the vise as you work. No more brushing.' },
+  { id: 'vise2', lvl: 3, tier: 2, price: 95, name: 'Precision vise', text: 'Fast screw, steady jaws. Half the turns, and the file wanders less.' },
+  { id: 'cabinet', lvl: 4, tier: 2, price: 160, name: 'Inventory cabinet', text: 'Room for bulk boxes: 48 blanks for the price of 36.' },
+  { id: 'organizer', lvl: 4, tier: 2, price: 190, name: 'Automatic organizer', text: 'Lamps under the rack point out the two likeliest families for the key in your hand.' },
+  { id: 'polisher', lvl: 3, tier: 3, price: 120, name: 'Polishing wheel', text: 'Buffs a finished key to a shine. Picky clients notice.' },
+  { id: 'rotary', lvl: 4, tier: 3, price: 290, name: 'Rotary tool', text: 'Hold it on the metal and it grinds by itself. You steer.' },
+  { id: 'mpress', lvl: 5, tier: 3, price: 420, name: 'Marking press', text: 'Pull the lever once: every notch marked, with a line for its depth.' },
+  { id: 'deburr', lvl: 5, tier: 3, price: 480, name: 'Deburring wheel', text: 'Strips burrs and debris in seconds.' },
+  { id: 'assist', lvl: 6, tier: 3, price: 520, name: 'Assisted filing head', text: 'A powered head that stops at the depth of the original.' },
+  { id: 'duplicator', lvl: 6, tier: 3, price: 560, name: 'Key duplicator', text: 'Clamp both keys, switch on, guide the carriage. A copy in under a minute.' },
+  { id: 'express', lvl: 3, tier: 4, price: 60, name: 'Express account', text: 'Ferrow Supply delivers in moments instead of minutes.' },
+  { id: 'slots2', lvl: 3, tier: 4, price: 60, name: 'Second job tray', text: 'Take on two commissions at a time.' },
+  { id: 'computer2', lvl: 4, tier: 4, price: 140, name: 'Computer upgrade', text: 'More memory and a modem that stays awake. One more offer every night.' },
+  { id: 'slots3', lvl: 5, tier: 4, price: 260, name: 'Third job tray', text: 'Take on three commissions at a time.' },
+  { id: 'network', lvl: 6, tier: 4, price: 420, rep: 20, name: 'Client network', text: 'A line to people who order in bulk. Brings four-key contracts.' },
+  { id: 'hatch', lvl: 5, tier: 5, price: 150, rep: 15, name: 'Service hatch', text: 'A steel shutter in your front door. Clients can bring you locked things in person.' },
+  { id: 'picks', lvl: 5, tier: 5, price: 210, needs: 'hatch', name: 'Listening tools', text: 'Six odd little instruments. Each mechanism shows you one thing it would rather hide.' },
+  { id: 'stand', lvl: 6, tier: 5, price: 260, needs: 'hatch', name: 'Inspection stand', text: 'A lit turntable with a lens. Seals hold one more blow before the contents suffer.' },
+  { id: 'heavy', lvl: 6, tier: 5, price: 380, needs: 'hatch', name: 'Heavy-duty table', text: 'Steel top, clamps, thicker legs. Now you can accept safes.' },
 ];
 export const itemById = (id) => CATALOG.find((i) => i.id === id);
 export const TIERS = { 1: 'Hand tools', 2: 'Workspace', 3: 'Machines', 4: 'Business', 5: 'Locked objects' };
@@ -47,25 +48,25 @@ export const scrapFee = (order) => Math.max(2, Math.min(10, Math.round(order.pri
 export const FILE_NAMES = { worn: 'Worn file', tri: 'Triangular file', needle: 'Needle file', flat: 'Flat file', half: 'Half-round file', premium: 'Fine-cut file', coarse: 'Coarse file', rotary: 'Rotary tool', assist: 'Assisted filing head' };
 
 export const PACK = { size: 24, price: 8 };
-export const LEVELS = [0, 5, 11, 20, 32, 46, 66, 90];
-export const levelOf = (rep) => LEVELS.filter((r) => rep >= r).length - 1;
-
-// Ordinary work. pay: for one key, before the client's generosity. needs: what they insist on. rush: seconds for the bonus.
+// Ordinary work. lvl: workshop level, rep: how well known you must be. pay: for one key, before the client's generosity.
+// needs: what they insist on. rush: seconds for the bonus.
 export const ORDERS = [
-  { id: 'home', name: 'House key', level: 0, pay: 17, weight: 4 },
-  { id: 'mail', name: 'Mailbox key', level: 0, pay: 18, weight: 2, family: 'mailbox' },
-  { id: 'padlock', name: 'Padlock key', level: 0, pay: 19, weight: 3 },
-  { id: 'flat', name: 'Pair of keys', level: 1, pay: 16, weight: 3, copies: 2 },
-  { id: 'rush', name: 'Rush job', level: 1, pay: 30, weight: 2, rush: 170 },
-  { id: 'deco', name: 'Show key', level: 2, pay: 52, weight: 2, needs: { finish: 0.6 } },
-  { id: 'office', name: 'Matched pair', level: 2, pay: 30, weight: 3, copies: 2 },
-  { id: 'fine', name: 'Precision job', level: 3, pay: 62, weight: 3, needs: { match: 90 } },
-  { id: 'prime', name: 'Premium key', level: 4, pay: 70, weight: 2, needs: { finish: 0.6 } },
-  { id: 'bulk', name: 'Bulk order', level: 4, pay: 40, weight: 3, copies: 3 },
-  { id: 'contract', name: 'Contract', level: 4, pay: 48, weight: 3, copies: 4, tool: 'network' },
+  { id: 'home', name: 'House key', lvl: 1, pay: 24, weight: 3 },
+  { id: 'mail', name: 'Mailbox key', lvl: 2, pay: 28, weight: 2, family: 'mailbox' },
+  { id: 'padlock', name: 'Padlock key', lvl: 2, pay: 29, weight: 3 },
+  { id: 'flat', name: 'Pair of keys', lvl: 2, pay: 20, weight: 3, copies: 2 },
+  { id: 'rush', name: 'Rush job', lvl: 2, pay: 34, weight: 2, rush: 170 },
+  { id: 'deco', name: 'Show key', lvl: 3, rep: 6, pay: 56, weight: 2, needs: { finish: 0.6 } },
+  { id: 'office', name: 'Matched pair', lvl: 3, rep: 4, pay: 32, weight: 3, copies: 2 },
+  { id: 'bulk', name: 'Set of three', lvl: 3, rep: 8, pay: 30, weight: 3, copies: 3 },
+  { id: 'fine', name: 'Precision job', lvl: 4, rep: 14, pay: 72, weight: 3, needs: { match: 90 } },
+  { id: 'prime', name: 'Premium key', lvl: 5, rep: 20, pay: 96, weight: 3, needs: { finish: 0.6 } },
+  { id: 'antique', name: 'Antique replacement', lvl: 6, rep: 28, pay: 165, weight: 3, needs: { match: 90, finish: 0.6 } },
+  { id: 'contract', name: 'Contract', lvl: 6, rep: 20, pay: 58, weight: 3, copies: 4, tool: 'network' },
+  { id: 'plant', name: 'Plant keys', lvl: 11, rep: 60, pay: 420, weight: 3, copies: 3, needs: { match: 90 } },
 ];
 export const orderById = (id) => ORDERS.find((o) => o.id === id);
-export const payFor = (kind, level, type, generous = 1) => Math.round(kind.pay * (1 + 0.15 * level) * (1 + 0.04 * type.level) * generous);
+export const payFor = (kind, level, type, generous = 1) => Math.round(kind.pay * (1 + 0.1 * (Math.min(level, 8) - 1)) * (1 + 0.04 * type.level) * generous);
 
 const clamp01 = (v) => Math.min(1, Math.max(0, v));
 
@@ -114,13 +115,25 @@ export function settle(order, copies, seconds) {
   };
 }
 
+// ---------- the ledger ----------
+// Every dollar that moves goes through here, once, under one heading. The night's page is the sum of these.
+export const HEADINGS = { work: 'Commission payments', salvage: 'Salvage sales', auto: 'Automation income', other: 'Gifts and finds', materials: 'Materials', tools: 'Equipment purchases', crates: 'Container purchases', fees: 'Repairs and spoiled blanks', rent: 'Rent and expenses' };
+export function book(s, heading, amount) {
+  amount = Math.round(amount); if (!amount) return 0;
+  if (amount < 0) amount = -Math.min(s.money, -amount); // nobody goes below zero
+  s.money += amount; if (amount > 0) s.earned += amount;
+  s.books[heading] = (s.books[heading] || 0) + amount;
+  return amount;
+}
+export const net = (books) => Object.values(books).reduce((a, b) => a + b, 0);
+
 // ---------- spending ----------
 export const owns = (state, id) => state.tools.includes(id);
 export const packOf = (state) => (owns(state, 'cabinet') ? { size: 48, price: 12 } : PACK);
 // Why something can't be ordered yet, or null
 export function blocked(state, item) {
+  if (levelOf(state) < item.lvl) return `Level ${item.lvl}`;
   if (item.needs && !owns(state, item.needs)) return `Needs ${itemById(item.needs).name.toLowerCase()}`;
-  if (item.done && state.done < item.done) return `After ${item.done} jobs`;
   if (item.rep && state.rep < item.rep) return `Reputation ${item.rep}`;
   return null;
 }
@@ -132,7 +145,7 @@ export function order(state, kind, id) {
   else if (kind === 'family') { const t = typeById(id); if (!t || state.families.includes(id) || pending(state, kind, id) || !canStock(state, t)) return false; price = t.price; }
   else if (kind === 'blanks') { if (!state.families.includes(id)) return false; price = packOf(state).price; } else return false;
   if (state.money < price) return false;
-  state.money -= price;
+  book(state, kind === 'tool' ? 'tools' : 'materials', -price);
   const o = { no: (state.parcel = (state.parcel || 0) + 1), kind, id, size: kind === 'blanks' ? packOf(state).size : PACK.size, here: false };
   state.orders.push(o);
   return o;
@@ -146,8 +159,9 @@ export function unpack(state, no) {
   return o;
 }
 export const filesOwned = (state) => state.tools.flatMap((t) => FILES_FROM[t] || []);
-export const stockNeed = (type) => `Standing ${type.level + 1}`;
-export const canStock = (state, type) => levelOf(state.rep) >= type.level;
+const FAMILY_LEVEL = [1, 2, 3, 5, 6, 7];
+export const stockNeed = (type) => `Level ${FAMILY_LEVEL[type.level]}`;
+export const canStock = (state, type) => levelOf(state) >= FAMILY_LEVEL[type.level];
 // Nobody gets stuck: if a shelf is empty and you can't pay, the supplier sends a few samples.
 export function rescue(state, family) {
   if ((state.stock[family] || 0) > 0) return false;

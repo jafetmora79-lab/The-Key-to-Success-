@@ -11,6 +11,8 @@
 <body>
 <canvas id="view" aria-label="Your apartment workshop"></canvas>
 
+<div id="black"></div>
+
 <div id="hud" hidden>
   <div id="fin" class="panel">
     <span class="tag">Cash</span><output id="money">$0</output><span id="delta" aria-hidden="true"></span>
@@ -54,6 +56,15 @@
     <dl id="r-pay"></dl>
     <p id="r-news"></p>
     <div class="row"><button id="again" class="btn primary">Back to work</button></div>
+  </div>
+</section>
+
+<section id="summary" class="overlay" hidden>
+  <div class="panel ticket wide" role="dialog" aria-modal="true" aria-labelledby="s-title">
+    <h2 id="s-title"></h2>
+    <dl id="s-rows"></dl>
+    <div id="s-foot"></div>
+    <div class="row"><button id="s-skip" class="btn">Skip</button><button id="s-go" class="btn primary" hidden>Next night</button></div>
   </div>
 </section>
 

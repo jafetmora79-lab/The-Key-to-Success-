@@ -2,29 +2,39 @@
 import { KEY_TYPES, typeById } from './keytypes.js';
 import { CATALOG, filesOwned, itemById } from './economy.js';
 import { storyById } from './story.js';
-import { clockOf, stamp } from './jobs.js';
+import { stamp, freshNight } from './jobs.js';
+import { LEVELS } from './levels.js';
 
 export const SAVE_KEY = 'key-to-success';
-export const VERSION = 2;
+export const VERSION = 3;
 
 export const VOL = { all: 0.8, work: 1, room: 0.7, ui: 0.8 };
 
 export function freshState() {
   const families = KEY_TYPES.filter((t) => t.level === 0).map((t) => t.id);
-  return {
+  const s = {
     v: VERSION, money: 12, rep: 0, done: 0, perfect: 0, earned: 0,
     tools: ['worn'], equipped: 'worn', families, stock: Object.fromEntries(families.map((f) => [f, 8])),
-    lastFamily: null, seen: {}, 
+    lastFamily: null, seen: {},
     // v2: the life of the apartment
-    t: 0, heat: 0, cool: 0, no: 0, mailNo: 0, parcel: 0, boxes: 0, mail: [], jobs: [], later: [], orders: [], rel: {}, flags: {}, used: [], finished: [], recent: [], booted: false,
+    t: 0, heat: 0, no: 0, mailNo: 0, parcel: 0, boxes: 0, mail: [], jobs: [], later: [], orders: [], rel: {}, flags: {}, used: [], finished: [], recent: [], booted: false,
     settings: { muted: false, quick: false, solid: false, noLens: false, left: false, full: false, quality: 'retro', vol: { ...VOL } },
+    // v3: nights, experience and the ledger
+    night: 1, clock: 0, opened: 0, xp: 0, books: {}, history: [], page: null,
   };
+  s.tonight = freshNight(s);
+  return s;
 }
 
 // Older versions are upgraded one step at a time: MIGRATE[1] turns a v1 save into v2, and so on.
 const MIGRATE = {
   // v1 was the shop in the mall. Money, standing, tools, blanks and settings all come along; the inbox starts fresh.
   1: (raw) => ({ ...raw, v: 2 }),
+  // v2 counted nights by the clock and had no experience. What you have done and what you own say what level you are.
+  2: (raw) => {
+    const t = Number(raw.t) || 0, lvl = Math.max(1, ...(Array.isArray(raw.tools) ? raw.tools : []).map((id) => itemById(id)?.lvl || 1));
+    return { ...raw, v: 3, night: Math.floor(t / 2400) + 1, clock: t % 2400, opened: 0, xp: Math.max(LEVELS[lvl - 1].xp, Math.min(3000, Math.round((Number(raw.done) || 0) * 38))) };
+  },
 };
 
 const num = (v, d, max = 1e9) => (Number.isFinite(v) && v >= 0 ? Math.min(v, max) : d);
@@ -43,16 +53,20 @@ export function readState(text) {
   s.equipped = filesOwned(s).includes(raw.equipped) ? raw.equipped : 'worn';
   s.lastFamily = s.families.includes(raw.lastFamily) ? raw.lastFamily : null;
   s.seen = raw.seen && typeof raw.seen === 'object' && !Array.isArray(raw.seen) ? { ...raw.seen } : {};
-  for (const k of ['t', 'heat', 'cool', 'no', 'mailNo', 'parcel', 'boxes']) s[k] = num(raw[k], 0, k === 'heat' ? 5 : 1e9);
+  for (const k of ['t', 'heat', 'night', 'clock', 'opened', 'xp', 'no', 'mailNo', 'parcel', 'boxes']) s[k] = num(raw[k], 0, k === 'heat' ? 5 : 1e9);
   const objs = (a, ok) => (Array.isArray(a) ? a.filter((x) => x && typeof x === 'object' && ok(x)) : []), map = (o, ok) => Object.fromEntries(Object.entries(o && typeof o === 'object' && !Array.isArray(o) ? o : {}).filter(([, v]) => ok(v)));
   const strings = (a) => (Array.isArray(a) ? [...new Set(a.filter((x) => typeof x === 'string'))] : []);
   s.used = strings(raw.used); s.finished = strings(raw.finished); s.recent = strings(raw.recent); s.booted = !!raw.booted;
   s.rel = map(raw.rel, Number.isFinite); s.flags = map(raw.flags, Boolean);
   s.jobs = objs(raw.jobs, (j) => Number.isInteger(j.no) && s.families.includes(j.family) && typeof j.status === 'string' && Array.isArray(j.depths) && Number.isFinite(j.price) && (!j.ref || storyById(j.ref)))
     .map((j) => ({ ...j, copies: Math.max(1, j.copies | 0), made: Array.isArray(j.made) ? j.made.slice(0, j.copies) : [] }));
-  s.mail = objs(raw.mail, (m) => typeof m.subject === 'string' && typeof m.body === 'string' && typeof m.from === 'string').map((m) => (typeof m.at === 'number' ? { ...m, night: clockOf(m.at).night, at: stamp({ t: m.at }) } : m));
+  s.mail = objs(raw.mail, (m) => typeof m.subject === 'string' && typeof m.body === 'string' && typeof m.from === 'string').map((m) => (typeof m.at === 'number' ? { ...m, night: Math.floor(m.at / 2400) + 1, at: stamp({ clock: m.at % 2400 }) } : m));
+  s.night = Math.max(1, s.night);
+  for (const j of s.jobs) if (!['offered', 'done', 'declined'].includes(j.status) && !Number.isInteger(j.due)) j.due = s.night + 2;
+  const numbers = (o) => map(o, Number.isFinite);
+  s.books = numbers(raw.books); s.tonight = { ...freshNight(s), ...numbers(raw.tonight), hot: !!raw.tonight?.hot }; s.history = objs(raw.history, (x) => Number.isFinite(x.night) && Number.isFinite(x.net)); s.page = raw.page && Number.isFinite(raw.page.net) && raw.page.books ? raw.page : null;
   s.orders = objs(raw.orders, (o) => Number.isInteger(o.no) && ((o.kind === 'tool' && itemById(o.id) && !s.tools.includes(o.id)) || (['family', 'blanks'].includes(o.kind) && typeById(o.id)))).map((o) => ({ ...o, size: num(o.size, 24, 96) }));
-  s.later = objs(raw.later, (x) => Number.isFinite(x.at) && typeof x.do === 'string');
+  s.later = objs(raw.later, (x) => Number.isFinite(x.at) && ['mail', 'arrive', 'parcel'].includes(x.do));
   // Nothing may be lost between two saves: whatever was on its way is sent again
   for (const o of s.orders) if (!o.here && !s.later.some((x) => x.do === 'parcel' && x.no === o.no)) s.later.push({ at: s.t + 3, do: 'parcel', no: o.no });
   for (const j of s.jobs) if (j.status === 'coming' && !s.later.some((x) => x.do === 'arrive' && x.no === j.no)) s.later.push({ at: s.t + 3, do: 'arrive', no: j.no });
