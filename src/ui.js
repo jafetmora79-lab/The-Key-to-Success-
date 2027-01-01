@@ -85,7 +85,7 @@ export const ui = {
     if (!order) return;
     $('slip').classList.toggle('rush', !!order.rush);
     $('slip-no').textContent = `Job ${String(order.no || 1).padStart(3, '0')}`;
-    const type = order.family && typeById(order.family);
+    const type = !(order.tech && !order.blade) && order.family && typeById(order.family);
     $('slip-pic').innerHTML = type ? keyIcon(type, `#${FINISHES[type.finish].color.toString(16)}`) : '';
     $('slip-name').textContent = order.name;
     const bits = [`$${order.price * (order.copies || 1)}`];

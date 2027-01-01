@@ -4,6 +4,7 @@ import { CATALOG, filesOwned, itemById } from './economy.js';
 import { storyById } from './story.js';
 import { stamp, freshNight } from './jobs.js';
 import { LEVELS } from './levels.js';
+import { productById } from './tech.js';
 import { thingById, boxById } from './items.js';
 import { sellerById } from './market.js';
 
@@ -64,7 +65,7 @@ export function readState(text) {
   const strings = (a) => (Array.isArray(a) ? [...new Set(a.filter((x) => typeof x === 'string'))] : []);
   s.used = strings(raw.used); s.finished = strings(raw.finished); s.recent = strings(raw.recent); s.booted = !!raw.booted;
   s.rel = map(raw.rel, Number.isFinite); s.flags = map(raw.flags, Boolean);
-  s.jobs = objs(raw.jobs, (j) => Number.isInteger(j.no) && (s.families.includes(j.family) || (j.tech && typeById(j.family))) && typeof j.status === 'string' && Array.isArray(j.depths) && Number.isFinite(j.price) && (!j.ref || storyById(j.ref)))
+  s.jobs = objs(raw.jobs, (j) => Number.isInteger(j.no) && (s.families.includes(j.family) || (productById(j.tech) && typeById(j.family))) && typeof j.status === 'string' && Array.isArray(j.depths) && Number.isFinite(j.price) && (!j.ref || storyById(j.ref)))
     .map((j) => ({ ...j, copies: Math.max(1, j.copies | 0), made: Array.isArray(j.made) ? j.made.slice(0, j.copies) : [] }));
   s.mail = objs(raw.mail, (m) => typeof m.subject === 'string' && typeof m.body === 'string' && typeof m.from === 'string').map((m) => (typeof m.at === 'number' ? { ...m, night: Math.floor(m.at / 2400) + 1, at: stamp({ clock: m.at % 2400 }) } : m));
   s.night = Math.max(1, s.night);

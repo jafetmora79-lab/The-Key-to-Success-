@@ -26,6 +26,9 @@ export const CATALOG = [
   { id: 'annex', lvl: 5, tier: 6, price: 450, name: 'The room next door', text: 'Number 3D has been empty for years. Odessa will knock the boards out of the doorway.' },
   { id: 'semi', lvl: 6, tier: 6, price: 1100, needs: 'annex', name: 'Semi-automatic duplicator', text: 'Takes an ordinary order and a stack of your blanks, and cuts it while you do something else.' },
   { id: 'packer', lvl: 7, tier: 6, price: 1900, needs: 'semi', name: 'Packaging station', text: 'Seals finished orders and posts them. Paid without you lifting a finger.' },
+  { id: 'autobench', lvl: 7, tier: 7, price: 1400, needs: 'annex', name: 'Vehicle key workstation', text: 'Rubber mat, parts trays and a test set. Scooter, motorcycle and car keys start coming in.' },
+  { id: 'elecbench', lvl: 8, tier: 7, price: 2400, needs: 'annex', name: 'Electronics workstation', text: 'A clean mat, a scope and a wall of little drawers. Remotes, and later gates and passes.' },
+  { id: 'assembly', lvl: 9, tier: 7, price: 6500, needs: 'autobench', name: 'Assembly workstation', text: 'A press and a lens over the mat. Parts find their own place, and the test puzzles show more.' },
   { id: 'auto', lvl: 8, tier: 6, price: 4200, needs: 'semi', name: 'Automatic duplicator', text: 'Nearly twice as fast and accurate enough for precision jobs. Three orders can wait.' },
   { id: 'feeder', lvl: 8, tier: 6, price: 2600, needs: 'auto', name: 'Automatic blank feeder', text: 'Keeps the jaws full. Every key is quicker, and three more orders can queue.' },
   { id: 'finisher', lvl: 9, tier: 6, price: 5200, needs: 'auto', name: 'Finishing station', text: 'Polishes as it goes, so orders that want a smooth finish can go on the line.' },
@@ -44,7 +47,7 @@ export const CATALOG = [
   { id: 'heavy', lvl: 6, tier: 5, price: 380, needs: 'hatch', name: 'Heavy-duty table', text: 'Steel top, clamps, thicker legs. Now you can accept safes.' },
 ];
 export const itemById = (id) => CATALOG.find((i) => i.id === id);
-export const TIERS = { 1: 'Hand tools', 2: 'Workspace', 3: 'Machines', 4: 'Business', 5: 'Locked objects', 6: 'Back room' };
+export const TIERS = { 1: 'Hand tools', 2: 'Workspace', 3: 'Machines', 4: 'Business', 5: 'Locked objects', 6: 'Production', 7: 'Workstations' };
 // What each purchase puts in your hand during filing
 export const FILES_FROM = { worn: ['worn'], tri: ['tri'], needle: ['needle'], flat: ['flat'], half: ['half'], premium: ['premium', 'coarse'], rotary: ['rotary'], assist: ['assist'] };
 // How each compares, for the belt: [group, comparison]

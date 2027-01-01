@@ -10,11 +10,11 @@ export const LEVELS = [
   { name: 'Salvager', xp: 390, open: ['BlindBid, a market for locked containers', 'Precision jobs'] },
   { name: 'Underground Locksmith', xp: 640, open: ['Personal deliveries at the hatch', 'Locked objects from clients'] },
   { name: 'Mechanical Specialist', xp: 1150, open: ['Antique mechanisms', 'Safes', 'Four-key contracts'] },
-  { name: 'Automotive Apprentice', xp: 2500, open: [] },
-  { name: 'Electronics Technician', xp: 4200, open: [] },
-  { name: 'Automotive Specialist', xp: 6300, open: [] },
-  { name: 'Access Technician', xp: 9000, open: [] },
-  { name: 'Security Specialist', xp: 12500, open: ['Plant keys for industry'] },
+  { name: 'Automotive Apprentice', xp: 2500, open: ['Scooter, motorcycle and car keys'] },
+  { name: 'Electronics Technician', xp: 4200, open: ['Remote repairs, batteries and housings'] },
+  { name: 'Automotive Specialist', xp: 6300, open: ['Flip keys and smart fobs', 'Premium fobs'] },
+  { name: 'Access Technician', xp: 9000, open: ['Garage remotes and gate controllers', 'Access cards and panels'] },
+  { name: 'Security Specialist', xp: 12500, open: ['Vault sequencers and clockwork relays', 'Plant keys for industry'] },
   { name: 'Master Locksmith', xp: 17000, open: [] },
 ];
 export const MAX = LEVELS.length;
@@ -29,7 +29,7 @@ export function gainXp(s, n) { const was = levelOf(s); n = Math.max(0, Math.roun
 export const unlocksAt = (n) => [...(LEVELS[n - 1]?.open || []).map((name) => ({ name, activity: true })), ...CATALOG.filter((c) => c.lvl === n).map((c) => ({ name: c.name, id: c.id, price: c.price }))];
 
 // What to aim for: soon, in a while, and one day. Each: [label, text, 0..1 or null]
-export const LANDMARKS = [[4, 'BlindBid: locked containers, sold unopened'], [5, 'A service hatch in your own front door'], [6, 'A key duplicator'], [12, 'Master Locksmith']];
+export const LANDMARKS = [[4, 'BlindBid: locked containers, sold unopened'], [5, 'A service hatch in your own front door'], [6, 'Machines that work while you do'], [7, 'Vehicle keys, at a bench of their own'], [8, 'Electronics: remotes, and what’s in them'], [9, 'Flip keys and smart fobs'], [10, 'Gates, garages and passes'], [12, 'Master Locksmith']];
 export function goals(s, { blocked, owns, pending }) {
   const n = levelOf(s), p = progress(s), out = [];
   const buy = CATALOG.filter((c) => !owns(s, c.id) && !pending(s, 'tool', c.id) && !blocked(s, c)).sort((a, b) => a.price - b.price), next = buy.find((c) => c.price > s.money) || buy[0];

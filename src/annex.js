@@ -73,7 +73,7 @@ function electronics(g) {
 }
 function automotive(g, pro) {
   const o = bench(g, AUTO.x, AUTO.y, AUTO.z, 1.9, 0.62, Math.PI);
-  const rub = mat(0x1b1d1f, { roughness: 1, wear: { cell: 0.006, grain: 0.3 } }); box(o, 0.66, 0.008, 0.42, rub, 0, AUTO.y + 0.004, 0.06); for (let i = 0; i < 9; i++) box(o, 0.66, 0.0015, 0.004, mat(0x2b2e31), 0, AUTO.y + 0.0085, -0.12 + i * 0.045, false);
+  const rub = mat(0x4a5158, { roughness: 1, wear: { cell: 0.006, grain: 0.3 } }); box(o, 0.66, 0.008, 0.42, rub, 0, AUTO.y + 0.004, 0.06); for (let i = 0; i < 9; i++) box(o, 0.66, 0.0015, 0.004, mat(0x363c42), 0, AUTO.y + 0.0085, -0.12 + i * 0.045, false);
   box(o, 1.8, 0.62, 0.02, metal(0x4b5054, 0.55, { rust: 0.2 }), 0, AUTO.y + 0.42, -0.29); for (let i = 0; i < 6; i++) { const x = -0.78 + i * 0.1; rod(o, 0.011, 0.011, 0.07, 8, mat([0xb0452c, 0xc79a2e, 0x2f5d73][i % 3]), x, AUTO.y + 0.58, -0.26, 'y'); rod(o, 0.004, 0.004, 0.1, 6, steel(), x, AUTO.y + 0.5, -0.26, 'y'); }
   for (let r = 0; r < 2; r++) for (let k = 0; k < 5; k++) { box(o, 0.16, 0.05, 0.12, paint([0x3a444e, 0x5b2a20][r]), 0.1 + k * 0.17, AUTO.y + 0.24 + r * 0.16, -0.21); for (let q = 0; q < 3; q++) box(o, 0.03, 0.02, 0.05, mat([0x1b1d1f, 0x7a8084, 0x2f6f8f][(q + k) % 3]), 0.06 + k * 0.17 + q * 0.035, AUTO.y + 0.27 + r * 0.16, -0.2, false); }
   box(o, 0.3, 0.16, 0.18, paint(0x6a5a30), 0.68, AUTO.y + 0.08, -0.08); for (let i = 0; i < 3; i++) add(o, new THREE.SphereGeometry(0.014, 8, 6), glow([0x6dff5a, 0xffb52e, 0x3a1410][i]), 0.6 + i * 0.07, AUTO.y + 0.11, 0.012, false); sign(o, 0.18, 0.03, [['TEST SET', 0.85]], { bg: '#c9bf9d', fg: '#1c2a30' }, 0.68, AUTO.y + 0.045, 0.0125);

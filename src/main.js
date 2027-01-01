@@ -29,6 +29,8 @@ import { OS } from './os.js';
 import { levelOf, levelName, progress, goals, unlocksAt } from './levels.js';
 import { showSummary } from './summary.js';
 import { makeSalvage } from './salvage.js';
+import { makeTechBench } from './techbench.js';
+import { productById, takeParts, techScore } from './tech.js';
 import { makeBackroom } from './backroom.js';
 import * as line from './line.js';
 import * as market from './market.js';
@@ -618,7 +620,7 @@ async function home() {
   }
 }
 
-async function backRoom() { await back.visit(async (app) => { await useComputer(app); }); }
+async function backRoom() { for (;;) { const job = await back.visit(async (app) => { await useComputer(app); }, () => withStatus('bench').filter((j) => j.tech)); if (!job) return; await back.leave(); await doJob(job); layOut(); } }
 // Everything that comes in comes in here. Returns a job if you carried exactly one to an empty bench.
 async function atDoor() {
   const left = () => withStatus('left')[0], visit = () => withStatus('visiting')[0], parcels = () => state.orders.filter((o) => o.here), slot = () => withStatus('slot');
@@ -655,7 +657,24 @@ async function atDoor() {
 }
 
 const levelNews = (n) => (n ? `Workshop level ${n}: ${levelName(n)}${unlocksAt(n).length ? `\nNow open: ${unlocksAt(n).map((u) => u.name.toLowerCase()).join(', ')}` : ''}` : '');
+// A vehicle key or a gadget: cut the blade here if it has one, then put it together next door
+async function techJob(job) {
+  const p = productById(job.tech), env = envs.get(job.no); Object.assign(game, { clock: 0, ticking: true, order: job }); job.now = 0; ui.slip(job); shavings.clear(); gear.vise.set(0);
+  if (!job.parts) { job.parts = true; takeParts(state, p); applyMoney(); persist(); }
+  let key = null;
+  if (p.blade && !job.made.length) {
+    const { type, target, original } = originalOf(job); Object.assign(game, { type, target, original }); world.add(original); original.scale.setScalar(KEY); original.position.copy(room.envelopeSpot.p).add(V(0, 0.05, 0)); sfx.tear();
+    let out = 'restart'; while (out === 'restart') { key = withGrab(new Key(type)); key.scale.setScalar(KEY); world.add(key); key.position.copy(room.blankSpot.p).add(V(0, 0.08, 0)); out = await workOn(job, original, key, true); if (out === 'restart') { scrap(); gear.vise.set(0); key.dispose(); } }
+    job.made.push({ family: type.id, h: Array.from(key.profile.h, (v) => Math.round(v * 1e4) / 1e4), score: out.score, input: out.input }); persist(); original.dispose(); key.removeFromParent();
+  } else if (p.blade) key = rebuilt(job.made[0]).key;
+  env.visible = false; await back.enter(); const done = await techWork(job, key); key?.dispose(); game.ticking = false; await back.leave();
+  if (!done) { env.visible = true; ui.slip(null); return; }
+  const blade = job.made[0]?.input, match = techScore(done.slips, blade ? blade.match : null), pay = (game.pay = jobs.finish(state, job.no, [{ match, right: true, excess: 0, finish: blade ? blade.finish : 1, clean: blade ? blade.clean : true }], game.clock)); persist(); envs.delete(job.no); env.removeFromParent();
+  if (pay) { applyState(); pay.graded[0].parts[0].label = 'Assembly and test'; pay.graded[0].parts[0].note = done.slips ? `${done.slips} slip${done.slips > 1 ? 's' : ''}${blade ? `, blade ${blade.match}%` : ''}` : blade ? `no slips, blade ${blade.match}%` : 'no slips'; if (!blade) pay.graded[0].parts.length = 1; pay.tip_text = ''; sfx.cash(); await ui.result({ pay, order: job, news: levelNews(pay.up) }); }
+  ui.slip(null);
+}
 async function doJob(job) {
+  if (job.tech) return techJob(job);
   const env = envs.get(job.no);
   // The one being worked on gets the good spot under the lamp
   const here = withStatus('bench').find((j) => j !== job && envs.get(j.no).position.distanceTo(benchSpots[0].p) < 0.05);
@@ -1186,6 +1205,7 @@ const lensAt = V(0, 0, 0);
 
 setMuted(state.settings.muted); setVolumes(state.settings.vol);
 const back = makeBackroom({ state, goTo, view, ask, say, persist, room, camera, game, wait, apply: applyState }, scene);
+const techWork = makeTechBench({ state, rig, goTo, view, ask, hands, say, teach, world, camera, game }, back);
 const table = makeTable({
   world, room, state, rig, camera, game, mood, goTo, view, ask, hands, say, teach, tween, wait, flyTo, persist, hold, pivot, sizeHold, Inspecting, apply: applyState,
   cutKey: cutOne, recut(job, original, key) { const grab = new THREE.Group(); key.add(grab); key.userData.grab = grab; key.userData.recut = true; return workOn(job, original, key).then((o) => (o === 'restart' ? (scrap(), gear.vise.set(0), key.dispose(), cutOne(job, original)) : o)); },

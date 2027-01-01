@@ -6,9 +6,11 @@ import { CLIENTS, clientById } from './clients.js';
 import { STORY, storyById } from './story.js';
 import { stockMarket } from './market.js';
 import * as line from './line.js';
+import { TECH_ORDERS, TECH_ASKS, productById, techXp } from './tech.js';
 import { typeById } from './keytypes.js';
 import { randomDepths } from './profile.js';
 
+const KINDS = [...ORDERS, ...TECH_ORDERS];
 const pick = (a, r) => a[Math.floor(r() * a.length)];
 const NIGHT = 2400; // seconds of play from ten in the evening to just before six. The clock never ends a night for you.
 export function clockOf(s) { const m = 22 * 60 + Math.min(475, Math.floor(((s.clock || 0) / NIGHT) * 480)); return { night: s.night, h: Math.floor(m / 60) % 24, m: m % 60 }; }
@@ -54,7 +56,7 @@ const stocked = (s) => s.families.filter((f) => (s.stock[f] || 0) > 0);
 
 function makeJob(s, r, part) {
   const pool = stocked(s).length ? stocked(s) : s.families, fresh = pool.filter((f) => f !== s.lastFamily);
-  const family = part.family && s.families.includes(part.family) ? part.family : pick(fresh.length ? fresh : pool, r);
+  const family = part.tech ? productById(part.tech).blade || s.families[0] : part.family && s.families.includes(part.family) ? part.family : pick(fresh.length ? fresh : pool, r);
   const level = levelOf(s), job = { no: (s.no = (s.no || 0) + 1), status: 'offered', copies: 1, needs: null, rush: 0, worn: r() < 0.35, made: [], ...part, family };
   job.depths ||= randomDepths(typeById(family), r, Math.min(1, 0.45 + 0.1 * level));
   s.jobs.push(job);
@@ -80,10 +82,10 @@ export function offerOrdinary(s, r = Math.random, again = false) {
     // Some people only write again once they have introduced themselves
     const first = STORY.find((e) => e.from === c.id && e.job);
     if (s.rep < c.rep || (first && !s.finished.includes(first.id)) || (c.heat && s.heat >= 4) || (s.rel[c.id] || 0) <= -4 || here.has(c.id)) continue;
-    c.asks.forEach((a, i) => {
-      const o = ORDERS.find((x) => x.id === a[0]);
+    [...c.asks, ...(TECH_ASKS[c.id] || [])].forEach((a, i) => {
+      const o = KINDS.find((x) => x.id === a[0]);
       if (o.lvl > level || (o.rep || 0) > s.rep || (o.family && !pool.includes(o.family)) || (o.tool && !owns(s, o.tool)) || s.recent.includes(`${c.id}${i}`)) return;
-      list.push({ c, o, a, key: `${c.id}${i}`, w: o.weight * (1 + 0.2 * o.lvl) * (1 + 0.12 * Math.max(0, s.rel[c.id] || 0)) });
+      list.push({ c, o, a, key: `${c.id}${i}`, w: (level - o.lvl > 5 ? 0.25 : 1) * o.weight * (1 + 0.2 * o.lvl) * (1 + 0.12 * Math.max(0, s.rel[c.id] || 0)) });
     });
   }
   if (!list.length && !again) { s.recent = []; return offerOrdinary(s, r, true); } // everybody has written lately: start over
@@ -91,8 +93,8 @@ export function offerOrdinary(s, r = Math.random, again = false) {
   let roll = r() * list.reduce((n, x) => n + x.w, 0);
   const { c, o, a, key } = list.find((x) => (roll -= x.w) < 0) || list[0];
   s.recent = [...s.recent, key].slice(-5);
-  const job = makeJob(s, r, { client: c.id, kind: o.id, name: o.name, copies: o.copies || 1, needs: o.needs || null, rush: o.rush || 0, family: o.family });
-  job.price = payFor(o, level, typeById(job.family), c.pay);
+  const job = makeJob(s, r, { client: c.id, kind: o.id, name: o.name, copies: o.copies || 1, needs: o.needs || null, rush: o.rush || 0, family: o.family, ...(o.tech && { tech: o.tech, blade: !!productById(o.tech).blade }) });
+  job.price = payFor(o, o.tech ? 1 + (level - o.lvl) / 2 : level, typeById(job.family), c.pay);
   return mail(s, { from: c.id, subject: a[1], body: a[2], job: job.no });
 }
 
@@ -182,7 +184,7 @@ export const shipCrate = (s, c) => later(s, owns(s, 'express') ? 3 : 10, { do: '
 const LESSON = { perfect: 1.3, good: 1.15, ok: 1, poor: 0.6, fail: 0.2 };
 export function xpFor(s, j, grade = 'good') {
   const key = j.box ? `box:${j.box}` : `${j.kind}`, first = !s.seen[`did:${key}`] ? 25 : 0;
-  return Math.round((j.box ? 110 : (28 + 7 * typeById(j.family).level + (j.needs?.match ? 14 : 0) + (j.needs?.finish ? 10 : 0) + 10 * (j.copies - 1) + (j.ref ? 12 : 0)) * (LESSON[grade] || 1)) + first);
+  return Math.round((j.box ? 110 : j.tech ? techXp(productById(j.tech)) * (LESSON[grade] || 1) : (28 + 7 * typeById(j.family).level + (j.needs?.match ? 14 : 0) + (j.needs?.finish ? 10 : 0) + 10 * (j.copies - 1) + (j.ref ? 12 : 0)) * (LESSON[grade] || 1)) + first);
 }
 function close(s, j, rep, grade, share = 1) {
   const xp = Math.round(xpFor(s, j, grade) * share); s.seen[`did:${j.box ? `box:${j.box}` : j.kind}`] = 1;
