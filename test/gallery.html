@@ -4,7 +4,7 @@
 // Development page: look at models on their own. ?show=keys|vise|tools|machines|work
 import * as THREE from '../vendor/three.module.js';
 import { KEY_TYPES, FINISHES } from '../src/keytypes.js';
-import { Key, wallGeometry, keyMaterial } from '../src/keys.js';
+import { Key, wallGeometry, keyMaterial, plasticMaterial } from '../src/keys.js';
 import { cutProfile } from '../src/profile.js';
 import { environment } from '../src/light.js';
 import { makeVise, WORK_Y, ORIGINAL } from '../src/vise.js';
@@ -24,6 +24,7 @@ if (show === 'keys') {
     const cut = i % 2 ? cutProfile(t, t.cuts.map((_, k) => [0.95, 0.45, 1.45, 0.7, 1.2, 0.5][k])) : undefined;
     const k = new Key(t, cut); k.rotation.z = -Math.PI / 2; k.position.set((i % 6) * 11, -Math.floor(i / 6) * 22, 0); g.add(k);
     const w = new THREE.Mesh(wallGeometry(t), keyMaterial(t.finish)); w.rotation.z = -Math.PI / 2; w.scale.setScalar(0.4); w.position.set((i % 6) * 11 - 5, -Math.floor(i / 6) * 22 - 6, 0); g.add(w);
+    if (w.geometry.userData.plastic) w.add(new THREE.Mesh(w.geometry.userData.plastic, plasticMaterial(t.plastic)));
   });
   g.scale.setScalar(KEY);
 } else if (show === 'vise' || show === 'work') {

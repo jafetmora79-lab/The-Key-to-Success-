@@ -313,11 +313,10 @@ export class Key extends THREE.Group {
     }
     if (original) {
       // The customer's key wears a dab of red nail varnish, so it is never confused with the copy.
-      const dot = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.06, 10), plasticMaterial(0xcf352f));
+      const dot = new THREE.Mesh(new THREE.CylinderGeometry(0.44, 0.44, 0.1, 14), plasticMaterial(0xcf352f));
       dot.rotation.x = Math.PI / 2;
-      dot.position.set(-1.0, 1.5, type.plastic ? 0.89 : 0.4);
+      dot.position.set(-1.9, CY, type.plastic ? 0.9 : 0.44);
       this.bow.add(dot);
-      dot.position.y = CY + 0.9;
     }
   }
   dispose() { this.removeFromParent(); this.blade.geometry.dispose(); }
