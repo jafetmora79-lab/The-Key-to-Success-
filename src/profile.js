@@ -24,8 +24,8 @@ export function baseBottom(x) {
 }
 
 export class HeightProfile {
-  constructor() {
-    this.n = BLADE.n;
+  constructor(samples = BLADE.n) {
+    this.n = samples;
     this.dx = (BLADE.x1 - BLADE.x0) / (this.n - 1);
     this.base = Float32Array.from({ length: this.n }, (_, i) => baseTop(this.xAt(i)));
     this.h = this.base.slice();

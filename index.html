@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>The Key to Success</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="view" aria-label="Key-cutting booth"></canvas>
+
+<div id="hud" hidden>
+  <div id="task" class="card" aria-live="polite">
+    <ol id="steps" aria-hidden="true"></ol>
+    <h2 id="task-title"></h2>
+    <p id="task-text"></p>
+  </div>
+  <div id="corner">
+    <output id="money" class="card">$0.00</output>
+    <button id="mute" class="card" aria-pressed="false">Sound on</button>
+  </div>
+  <div id="actions"></div>
+  <p id="toast" role="status"></p>
+</div>
+
+<div id="bubble" hidden><span></span></div>
+
+<section id="title" class="overlay">
+  <div>
+    <h1>The Key to Success</h1>
+    <p>One booth. One file. Steady hands.</p>
+    <button id="start" class="primary" disabled>Loading…</button>
+  </div>
+</section>
+
+<section id="result" class="overlay" hidden>
+  <div class="ticket" role="dialog" aria-labelledby="r-title">
+    <h2 id="r-title"></h2>
+    <p id="r-match"></p>
+    <svg id="r-plot" viewBox="0 0 400 140" role="img" aria-label="Your cut compared with the original"></svg>
+    <p id="r-legend"><span class="k-orig">Original</span><span class="k-copy">Your copy</span></p>
+    <p id="r-tip"></p>
+    <dl id="r-pay"></dl>
+    <button id="again" class="primary">Cut another key</button>
+  </div>
+</section>
+
+<script type="module" src="src/main.js"></script>
+</body>
+</html>

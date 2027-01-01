@@ -61,3 +61,9 @@ test('pay tiers and random bitting', () => {
   assert.equal(d.length, type.cuts.length);
   for (let i = 1; i < d.length; i++) assert.notEqual(d[i], d[i - 1]);
 });
+
+test('the low-detail wall key keeps the blade shape', () => {
+  const p = new HeightProfile(23);
+  assert.equal(p.heightAt(5), BLADE.height);
+  assert.ok(p.h[22] < BLADE.height && p.h[0] > BLADE.height);
+});
