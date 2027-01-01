@@ -40,7 +40,7 @@ export const CATALOG = [
   { id: 'line2', lvl: 11, tier: 8, price: 30000, needs: 'feeder', name: 'Second production line', text: 'The same again, one deck up. Two orders at once.' },
   { id: 'express', lvl: 3, tier: 4, price: 60, name: 'Express account', text: 'Ferrow Supply delivers in moments instead of minutes.' },
   { id: 'slots2', lvl: 3, tier: 4, price: 60, name: 'Second job tray', text: 'Take on two commissions at a time.' },
-  { id: 'computer2', lvl: 4, tier: 4, price: 140, name: 'Computer upgrade', text: 'More memory and a modem that stays awake. One more offer every night.' },
+  { id: 'computer2', lvl: 4, tier: 4, price: 140, name: 'Computer upgrade', text: 'More memory and a modem that stays awake. More mail every night, and one more offer at a time.' },
   { id: 'slots3', lvl: 5, tier: 4, price: 260, name: 'Third job tray', text: 'Take on three commissions at a time.' },
   { id: 'network', lvl: 6, tier: 4, price: 420, rep: 20, name: 'Client network', text: 'A line to people who order in bulk. Brings four-key contracts.' },
   { id: 'hatch', lvl: 5, tier: 5, price: 130, rep: 15, name: 'Service hatch', text: 'A steel shutter in your front door. Clients can bring you locked things in person.' },

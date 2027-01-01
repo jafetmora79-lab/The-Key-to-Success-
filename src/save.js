@@ -2,7 +2,7 @@
 import { KEY_TYPES, ALL_TYPES, typeById } from './keytypes.js';
 import { CATALOG, filesOwned, itemById } from './economy.js';
 import { storyById } from './story.js';
-import { stamp, freshNight } from './jobs.js';
+import { perNight, stamp, freshNight } from './jobs.js';
 import { LEVELS } from './levels.js';
 import { readShown } from './collection.js';
 import { productById } from './tech.js';
@@ -24,7 +24,7 @@ export function freshState() {
     t: 0, heat: 0, no: 0, mailNo: 0, parcel: 0, boxes: 0, mail: [], jobs: [], later: [], orders: [], rel: {}, flags: {}, used: [], finished: [], recent: [], booted: false,
     settings: { muted: false, quick: false, solid: false, noLens: false, left: false, full: false, quality: 'retro', vol: { ...VOL } },
     // v3: nights, experience and the ledger
-    night: 1, clock: 0, opened: 0, xp: 0, books: {}, history: [], page: null,
+    night: 1, clock: 0, opened: 0, more: 0, xp: 0, books: {}, history: [], page: null,
     // salvage: tonight's listings, containers you own, what came out of them, and every kind of thing you have ever found
     market: { night: 0, lots: [] }, crates: [], salvage: [], found: {}, parts: 0, opens: 0, boxNo: 0,
     // the production line: orders queued and finished, and tonight's wholesale
@@ -86,7 +86,8 @@ export function readState(text) {
   s.bulk = objs(raw.bulk, lot); s.line = { jobs: objs(raw.line?.jobs, run), out: objs(raw.line?.out, run) };
   for (const j of s.jobs) if (['line', 'tray'].includes(j.status) && ![...s.line.jobs, ...s.line.out].some((x) => x.no === j.no && !x.bulk)) j.status = 'bench';
   s.salvage = objs(raw.salvage, thing); s.found = numbers(raw.found); s.shown = readShown(raw.shown); s.vault = raw.vault && Number.isInteger(raw.vault.stage) ? { stage: Math.min(5, Math.max(0, raw.vault.stage)), made: Array.isArray(raw.vault.made) ? raw.vault.made.slice(0, 1) : [] } : null;
-  s.later = objs(raw.later, (x) => Number.isFinite(x.at) && ['mail', 'arrive', 'parcel', 'crate'].includes(x.do));
+  s.later = objs(raw.later, (x) => Number.isFinite(x.at) && ['mail', 'arrive', 'parcel', 'crate', 'next'].includes(x.do));
+  s.more = Number.isFinite(raw.more) ? num(raw.more, 0, 20) : s.opened === s.night ? perNight(s) : 0; // saves from when a night had a fixed few jobs
   // Nothing may be lost between two saves: whatever was on its way is sent again
   for (const o of s.orders) if (!o.here && !s.later.some((x) => x.do === 'parcel' && x.no === o.no)) s.later.push({ at: s.t + 3, do: 'parcel', no: o.no });
   for (const j of s.jobs) if (j.status === 'coming' && !s.later.some((x) => x.do === 'arrive' && x.no === j.no)) s.later.push({ at: s.t + 3, do: 'arrive', no: j.no });

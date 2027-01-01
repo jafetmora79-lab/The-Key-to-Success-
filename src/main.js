@@ -408,7 +408,7 @@ function envelopeUp(env, seconds = 0.7) {
   return flyTo(env, camera, { p: V(0, -0.045, -far), r: FRONT.r, arc: 0.03, seconds });
 }
 const inPocket = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(V(0, 0, 1), V(1, 0, 0), V(0, 1, 0))); // flat between the sheets, head towards the mouth
-const pocketSpot = (env, out, i = 0) => V(i * 0.02 - 0.004, 0.0044, out ? -env.userData.depth / 2 - 0.05 : 0.002);
+const pocketSpot = (env, out, i = 0) => V(i * 0.02 - 0.004, out ? 0.0075 : 0.0044, out ? -env.userData.depth / 2 - 0.05 : 0.002);
 
 async function openEnvelope(order, env) {
   game.step = 'open-env';
@@ -424,7 +424,7 @@ async function openEnvelope(order, env) {
   sfx.paper();
   await flyTo(original, env, { p: pocketSpot(env, true), q: inPocket, s: KEY, seconds: 0.55 }); // up and out of the mouth
   sfx.clink();
-  const spot = benchSpots[0], down = () => atSpot(env, spot, 0.8);
+  const spot = benchSpots[0], down = () => { tween(0.8, (k) => env.userData.flap(1 - 0.1 * k)); return atSpot(env, spot, 0.8); }; // the flap may not go through the table
   if (state.settings.quick) { world.attach(original); await down(); } else {
     game.step = 'look';
     sizeHold(0.12, 0.1);
@@ -466,7 +466,7 @@ async function pack(order, original, copies, env) {
   const all = [original, ...copies.map((c) => c.key)];
   await goTo('bench', 0.6);
   say('Pack it up', all.length > 2 ? 'The original and every copy go back in the envelope.' : 'Both keys go back in the envelope.');
-  await envelopeUp(env, 0.6);
+  tween(0.6, (k) => env.userData.flap(0.9 + 0.1 * k)); await envelopeUp(env, 0.6);
   for (const [i, k] of all.entries()) { const x = Math.min(2, i) - Math.min(2, all.length - 1) / 2; await flyTo(k, env, { p: pocketSpot(env, true, x), q: inPocket, s: KEY, seconds: 0.45 }); await flyTo(k, env, { p: pocketSpot(env, false, x), q: inPocket, s: KEY, seconds: 0.3 }); sfx.clink(); }
   teach('Seal it', 'Tap the envelope to press the flap down.', 'Tap to seal.');
   if (!state.settings.quick) await ask([env]);
@@ -582,13 +582,14 @@ function prompt() {
   if (state.orders.length) return ['Waiting for Ferrow Supply', 'There may be work in the inbox meanwhile.'];
   const open = jobs.offers(state).length;
   if (open) return [open > 1 ? `${open} commissions on offer` : 'One commission on offer', 'In the inbox. They go elsewhere when you end the night.'];
-  if (state.done === 1 && state.tools.length < 2) return ['Your first wages', 'A better file is under Workshop on the computer. Then end the night.'];
+  if (state.done === 1 && state.tools.length < 2) return ['Your first wages', 'A better file is under Workshop on the computer. More work is on its way.'];
+  if (state.more) return ['Another message is on its way', 'Or end the night with the moon.'];
   return ['No work left tonight', 'The rest of the night is yours.'];
 }
 
 const QUICK = [{ id: 'crt', label: 'Computer', icon: 'computer' }, { id: 'inventory', label: 'Inventory', icon: 'bag' }, { id: 'workshop', label: 'Workshop upgrades', icon: 'wrench' }, { id: 'night', label: 'End the night', icon: 'moon' }];
 // Nothing in hand and nothing on its way
-const calm = () => !jobs.active(state).length && !jobs.offers(state).length && !state.orders.length && !state.crates.length;
+const calm = () => !state.more && !jobs.active(state).length && !jobs.offers(state).length && !state.orders.length && !state.crates.length;
 async function endNight() {
   const open = jobs.unfinished(state), offers = jobs.offers(state).filter((j) => !j.ref).length, n = (j) => `${String(j.no).padStart(3, '0')} ${j.name}`;
   const text = [...open.map((u) => `${n(u.job)}: ${['line', 'tray'].includes(u.job.status) ? 'on the line, which runs on for a while' : u.lost ? 'will be lost, and noticed' : u.nights > 1 ? `keeps until night ${u.job.due}` : 'keeps until tomorrow night'}`), offers ? `${offers} offer${offers > 1 ? 's' : ''} you haven’t taken will go elsewhere.` : '', jobs.rentOf(state) ? `Rent tonight: $${jobs.rentOf(state)}.` : ''].filter(Boolean).join('\n') || 'Everything is done. The rest can wait.';

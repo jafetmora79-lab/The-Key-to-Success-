@@ -30,7 +30,7 @@ export function simulate(seed, skill = 0, until = 100, list = ROUTE) {
   const r = mulberry(seed), s = freshState(), log = { level: { 1: 0 }, bought: {}, nights: [] };
   let n = 0;
   const min = () => +(s.t / 60).toFixed(1);
-  const pass = (secs) => { for (let k = 0; k < secs; k += 2) for (const e of jobs.tick(s, 2)) if (e.parcel) { const o = unpack(s, e.parcel.no); if (o.kind === 'tool') log.bought[o.id] ??= { min: min(), night: s.night, job: n }; } const l = levelOf(s); for (let k = l; !log.level[k] && k > 1; k--) log.level[k] = { min: min(), night: s.night }; };
+  const pass = (secs) => { for (let k = 0; k < secs; k += 2) for (const e of jobs.tick(s, 2, r)) if (e.parcel) { const o = unpack(s, e.parcel.no); if (o.kind === 'tool') log.bought[o.id] ??= { min: min(), night: s.night, job: n }; } const l = levelOf(s); for (let k = l; !log.level[k] && k > 1; k--) log.level[k] = { min: min(), night: s.night }; };
   const shop = () => {
     for (const f of s.families) if (s.stock[f] < (line.has(s) ? 20 : 5) && !s.orders.some((o) => o.id === f)) { const o = order(s, 'blanks', f); if (o) jobs.ship(s, o); }
     for (const k of KEY_TYPES) if (s.money > k.price * 2.5) { const o = order(s, 'family', k.id); if (o) jobs.ship(s, o); }
@@ -42,7 +42,7 @@ export function simulate(seed, skill = 0, until = 100, list = ROUTE) {
     for (const m of s.mail) { m.read = true; if (storyById(m.ref)?.ask && !m.answered) jobs.answer(s, m.id, 0); }
     for (;;) {
       const best = jobs.offers(s).sort((a, b) => b.price * b.copies - a.price * a.copies).find((j) => jobs.accept(s, j.no));
-      if (!best) break;
+      if (!best) { if (s.more && jobs.inHand(s).length < jobs.slots(s)) { pass(6); continue; } break; }
       if (!line.unfit(s, Object.assign(best, { status: 'bench' })) && best.price * best.copies < 400) { line.assign(s, best.no); pass(8); tend(); continue; }
       pass(best.box ? 12 : s.done < 1 ? 30 : 14);
       const type = typeById(best.family);

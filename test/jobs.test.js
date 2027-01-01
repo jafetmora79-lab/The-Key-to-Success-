@@ -43,7 +43,7 @@ test('the first night: one message, accept, envelope, pay once', () => {
   const pay = jobs.finish(s, no, [top], 60), money = s.money;
   assert.ok(pay.total >= 18); assert.equal(jobs.finish(s, no, [top], 60), null); assert.equal(s.money, money);
   const mail = run(s, 30, r).filter((e) => e.mail).map((e) => e.mail);
-  assert.ok(mail.some((m) => m.from === 'miles' && m.cash === pay.total), 'a receipt'); assert.equal(jobs.offers(s).length, 0, 'and no more work until tomorrow');
+  assert.ok(mail.some((m) => m.from === 'miles' && m.cash === pay.total), 'a receipt'); assert.equal(jobs.offers(s).length, 1, 'and the next job');
 });
 
 test('trays limit what you can hold, and only one locked object at a time', () => {
@@ -55,17 +55,14 @@ test('trays limit what you can hold, and only one locked object at a time', () =
   assert.equal(jobs.accept(s, 901), false);
 });
 
-test('a night brings a fixed amount of work and nothing replaces it', () => {
-  const r = mulberry(11), s = first(r), want = { 1: 1, 2: 2, 3: 2, 4: 3, 5: 3, 7: 3, 8: 4, 14: 4, 15: 5, 20: 5 };
-  s.stock.penny = s.stock.larch = 999;
-  for (let n = 1; n <= 20; n++) {
-    const open = jobs.offers(s); if (want[n]) assert.equal(open.length, want[n], `night ${n}`);
-    if (n > 7) assert.ok(new Set(open.filter((j) => !j.ref).map((j) => j.client)).size === open.filter((j) => !j.ref).length, 'different people');
-    for (const j of open) { assert.ok(jobs.accept(s, j.no)); run(s, 3); assert.equal(j.due >= n, true); jobs.finish(s, j.no, Array(j.copies).fill(top), 60); }
-    const made = s.no; run(s, 4000); assert.equal(s.no, made, 'an hour of waiting brings no job'); assert.equal(jobs.offers(s).length, 0);
-    assert.deepEqual(jobs.begin(s, r), [], 'opening the same night twice does nothing');
-    jobs.endNight(s, r); assert.equal(s.night, n + 1);
-  }
+test('work comes one job at a time at first, and piles up later', () => {
+  const r = mulberry(11), s = first(r); s.stock.penny = s.stock.larch = 999;
+  const night = () => { let n = 0, most = 0; for (let i = 0; i < 60; i++) { const open = jobs.offers(s); most = Math.max(most, open.length); if (!open.length) { if (!s.more) break; run(s, 6, r); continue; } run(s, 60, r); const j = jobs.offers(s)[0]; most = Math.max(most, jobs.offers(s).length); assert.ok(jobs.accept(s, j.no)); run(s, 4, r); if (j.box) { j.status = 'table'; jobs.finishBox(s, j.no, { looked: [], took: [] }); } else jobs.finish(s, j.no, Array(j.copies).fill(top), 60); n++; } return { n, most }; };
+  assert.deepEqual(night(), { n: 5, most: 1 }, 'the first night: five, one after another');
+  const made = s.no; run(s, 4000, r); assert.equal(s.no, made, 'a night does end'); assert.deepEqual(jobs.begin(s, r), [], 'opening the same night twice does nothing');
+  s.xp = 0; jobs.endNight(s, r); s.more = 3; for (const j of jobs.offers(s)) j.status = 'declined'; run(s, 300, r); assert.equal(jobs.offers(s).length, 1, 'waiting does not pile them up yet');
+  s.xp = at(7); run(s, 60, r); assert.ok(jobs.offers(s).length >= 3, 'later it does');
+  const old = JSON.parse(JSON.stringify(s)); delete old.more; assert.ok(readState(JSON.stringify(old)).more > 0, 'an older save gets its work too');
 });
 
 test('ending a night: offers expire, accepted work has a deadline, the books balance', () => {

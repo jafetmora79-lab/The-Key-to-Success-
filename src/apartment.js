@@ -430,7 +430,7 @@ export function makeEnvelope(no) {
   if (!stampTex.has(key)) stampTex.set(key, canvasTexture(56, 24, (c) => { c.clearRect(0, 0, 56, 24); c.strokeStyle = '#1d140c'; c.strokeRect(2.5, 2.5, 51, 19); c.fillStyle = '#1d140c'; c.font = '16px "Silkscreen", monospace'; c.textAlign = 'center'; c.fillText(key, 28, 18); }));
   const s = add(hinge, new THREE.PlaneGeometry(0.068, 0.03), new THREE.MeshStandardMaterial({ map: stampTex.get(key), transparent: true, roughness: 1 }), 0, 0.0012, 0.032, false); s.rotation.x = -Math.PI / 2;
   box(hinge, 0.04, 0.0006, 0.006, mat(0x8a2a1e), 0.045, 0.0012, 0.012, false);
-  g.userData = { flap(k) { hinge.rotation.x = -k * 2.6; }, inside: new THREE.Vector3(0, 0.004, 0), depth: D };
+  g.userData = { flap(k) { hinge.rotation.x = -k * 3.4; /* all the way over, behind the mouth, so what comes out is in front of it */ }, inside: new THREE.Vector3(0, 0.004, 0), depth: D };
   const hit = box(g, W * 1.15, 0.05, D * 1.3, unseen, 0, 0.02, 0, false); g.userData.hit = hit;
   return g;
 }
