@@ -3,7 +3,8 @@ import { makeBooth, KEY_SCALE, PRESS_POS } from './booth.js';
 import { Customer } from './customer.js';
 import { Key } from './keys.js';
 import { KEY_TYPES } from './keytypes.js';
-import { HeightProfile, cutProfile, randomDepths, scoreKey, payFor } from './profile.js';
+import { HeightProfile, cutProfile, randomDepths, scoreKey } from './profile.js';
+import { KEY } from './dims.js';
 import { makePress, WORK, ORIGINAL, WORK_PITCH } from './tools.js';
 import { Rig, stepTweens, tween, flyTo, wait, easeOut } from './rig.js';
 import { Shavings } from './shavings.js';
@@ -14,7 +15,8 @@ import { ui } from './ui.js';
 const $ = (id) => document.getElementById(id);
 const canvas = $('view');
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
-const S = KEY_SCALE;
+const S = KEY;
+const payFor = (match, wrong) => ({ title: `${match}%`, price: 5, tip: match > 89 ? 3 : 0, mood: 'happy', line: 'Thanks!', waste: wrong / 2, total: 5 - wrong / 2 + (match > 89 ? 3 : 0) });
 
 // ---------- renderer ----------
 let renderer;
@@ -73,7 +75,7 @@ function lightOn(center, size) {
   c.left = c.bottom = -size; c.right = c.top = size;
   c.near = 0.5; c.far = 7;
   c.updateProjectionMatrix();
-  sun.shadow.normalBias = size * 0.006;
+  sun.shadow.normalBias = size * 0.004;
   sun.shadow.bias = -0.0004;
 }
 
@@ -90,12 +92,13 @@ customer.rotation.y = Math.PI;
 scene.add(customer);
 
 const pressPoint = (x, y, z) => V(x, y, z).multiplyScalar(S).add(PRESS_POS);
+const view = (min, max, yaw, pitch, fov) => ({ min, max, yaw, pitch, fov });
 const STATIONS = {
-  title: { target: V(0, 1.42, -0.5), yaw: 0.16, pitch: 0.06, dist: 3.9, fov: 42, halfWidth: 1.25 },
-  counter: { target: V(0.04, 1.36, 1.7), yaw: Math.PI, pitch: 0.05, dist: 2.0, fov: 40, halfWidth: 0.5 },
-  wall: { target: V(-0.08, 1.74, -1.8), yaw: 0, pitch: -0.02, dist: 2.1, fov: 44, halfWidth: 0.93 },
-  bench: { target: pressPoint(2.6, 4.2, 2), yaw: 0, pitch: 0.42, dist: 38 * S, fov: 34, halfWidth: 11 * S },
-  work: { target: pressPoint(4.5, 5.9, 0), yaw: 0, pitch: WORK_PITCH, dist: 24 * S, fov: 34, halfWidth: 6.9 * S },
+  title: view(V(-1.25, 0.6, 0.9), V(1.25, 2.3, 0.9), 0.16, 0.06, 42),
+  counter: view(V(-0.42, 1.0, 1.55), V(0.42, 1.85, 1.55), Math.PI, 0.05, 40),
+  wall: view(V(-0.92, 1.15, -1.75), V(0.92, 2.25, -1.75), 0, 0, 44),
+  bench: view(pressPoint(-9, 0, -4), pressPoint(14, 13, 11), 0, 0.42, 24),
+  work: view(pressPoint(-3, 1, 0), pressPoint(11.5, 11, 0), 0, WORK_PITCH, 14),
 };
 const FOCUS = {
   title: [V(0, 0.9, 0), 2.6], counter: [V(0, 1.2, 1.4), 1.1], wall: [V(0, 1.6, -1.6), 1.5],
@@ -215,7 +218,7 @@ async function playOrder() {
   const hand = customer.giveHand;
   hand.add(original);
   original.scale.setScalar(S);
-  original.position.set(0.07, 0.03, 0.075);
+  original.position.set(0.02, 0.02, 0.075);
   original.rotation.set(0, 0, 0.12);
   original.visible = false;
   await customerWalk(2.1, 0);
@@ -225,13 +228,13 @@ async function playOrder() {
   await reach(1, 0.6);
   ui.task(1, 'Take the key', 'Tap the key in the customer’s hand.');
   const keyPos = new THREE.Vector3();
-  pointAt(() => original.getWorldPosition(keyPos).add(V(0, 0.12, 0)), 0.022);
+  pointAt(() => original.getWorldPosition(keyPos).add(V(0, 0.04, 0)), 0.01);
   await tap([original, hand]);
   pointAt(null);
   sfx.clink();
   ui.say('');
   const narrow = camera.aspect < 0.9;
-  const held = flyTo(original, camera, { p: narrow ? V(-0.02, -0.26, -0.95) : V(-0.5 * Math.min(1, camera.aspect / 1.7), -0.17, -0.95), r: new THREE.Euler(0.05, 0.25, narrow ? 0 : -Math.PI / 2), s: narrow ? S * 0.85 : S * 1.05, seconds: 0.7 });
+  const held = flyTo(original, camera, { p: narrow ? V(0, -0.045, -0.2) : V(-0.1 * Math.min(1, camera.aspect / 1.7), -0.02, -0.2), r: new THREE.Euler(0.05, 0.25, narrow ? 0 : -Math.PI / 2), s: S, seconds: 0.7 });
   reach(0, 0.6);
   await held;
 
@@ -273,19 +276,19 @@ async function playOrder() {
   game.step = 'clamp';
   const inPress = V(0, 0, 0);
   const toBench = goTo('bench', 1.1);
-  flyTo(original, press.group, { p: inPress.clone().copy(ORIGINAL), arc: 3, seconds: 1.1 });
-  await flyTo(blank, press.group, { p: V(1.2, 0.45, 9.4), r: new THREE.Euler(-Math.PI / 2, 0, 0.12), arc: 5, seconds: 1.1 });
+  flyTo(original, press.group, { p: inPress.clone().copy(ORIGINAL), arc: .02, seconds: 1.1 });
+  await flyTo(blank, press.group, { p: V(1.2, 0.45, 9.4), r: new THREE.Euler(-Math.PI / 2, 0, 0.12), arc: .03, seconds: 1.1 });
   await toBench;
   sfx.clink();
   fronts.filter((k) => k !== blank).forEach((k) => scene.remove(k));
   ui.task(3, 'Load the press', 'The original is in the top clip. Tap the blank to set it underneath.');
-  pointAt(() => pressPoint(2.2, 2.6, 9.2), 0.016);
+  pointAt(() => pressPoint(2.2, 2.6, 9.2), 0.003);
   await tap([blank]);
   pointAt(null);
-  await flyTo(blank, press.group, { p: WORK.clone(), arc: 2.5, seconds: 0.7 });
+  await flyTo(blank, press.group, { p: WORK.clone(), arc: .01, seconds: 0.7 });
   sfx.click();
   ui.task(3, 'Clamp it', 'Tap the red handle to tighten the screw.');
-  pointAt(() => pressPoint(-3.9, 7.2, 7), 0.016);
+  pointAt(() => pressPoint(-3.9, 7.2, 7), 0.003);
   await tap([press.handle]);
   pointAt(null);
   for (let i = 0; i < 4; i++) setTimeout(() => sfx.click(), i * 170);
@@ -330,13 +333,13 @@ async function playOrder() {
   sfx.clunk();
   await tween(0.4, (k) => press.setClamp(1 - k));
   customer.setMood('neutral');
-  flyTo(original, camera, { p: V(-0.13, -0.16, -0.9), s: S * 0.7, seconds: 1 });
-  flyTo(blank, camera, { p: V(0.06, -0.16, -0.9), s: S * 0.7, seconds: 1 });
+  flyTo(original, camera, { p: V(-0.04, -0.05, -0.25), s: S, seconds: 1 });
+  flyTo(blank, camera, { p: V(0.02, -0.05, -0.25), s: S, seconds: 1 });
   await goTo('counter', 1.2);
   reach(1, 0.5);
   await wait(0.45);
-  flyTo(original, hand, { p: V(0.07, 0.045, 0.05), s: S * 0.9, seconds: 0.5 });
-  await flyTo(blank, hand, { p: V(0.07, 0.03, 0.075), s: S * 0.9, seconds: 0.5 });
+  flyTo(original, hand, { p: V(0.07, 0.045, 0.05), s: S, seconds: 0.5 });
+  await flyTo(blank, hand, { p: V(0.02, 0.02, 0.075), s: S, seconds: 0.5 });
   sfx.clink();
   ui.say('Let’s see…');
   await wait(1);

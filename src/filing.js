@@ -4,7 +4,7 @@ import { BLADE } from './profile.js';
 import { makeFile, makeChisel, WORK } from './tools.js';
 import { mat } from './build.js';
 import { fileSound, sfx } from './audio.js';
-import { tween, easeOut } from './rig.js';
+import { tween, easeOut, damp } from './rig.js';
 
 const WORK_RATE = 0.02;     // metal removed per unit of rubbing, pushing
 const PULL_RATE = 0.65;     // the return stroke bites less
@@ -12,7 +12,6 @@ const STROKE = [-3.4, 3.8]; // how far the file can slide before you must come b
 const SNAP = 0.25;          // the file settles into a chisel mark this close
 const X_MIN = 0.45, X_MAX = 9.2;
 const clampX = (x) => Math.min(X_MAX, Math.max(X_MIN, x));
-const damp = (a, b, rate, dt) => a + (b - a) * (1 - Math.exp(-rate * dt));
 
 export class Workpiece {
   constructor(press, key) {
@@ -105,7 +104,7 @@ export class Filing {
 
   move(e) {
     if (!this.pressed) { this.want = clampX(bladeX(this.rig, this.scale, this.work.press, e.nx)); return; }
-    const upp = (2 * Math.tan((this.rig.camera.fov * Math.PI) / 360) * 24) / window.innerHeight;
+    const upp = 15 / window.innerHeight;
     // A sideways drag steers; otherwise hold the line, because real rubbing wanders.
     const sideways = Math.abs(e.dx) > Math.abs(e.dy) * 1.3;
     this.steer = sideways ? (this.steer || 0) * 0.9 + e.dx * upp : 0;

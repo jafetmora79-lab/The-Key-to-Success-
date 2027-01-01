@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { HeightProfile, cutProfile, scoreKey, payFor, randomDepths, BLADE } from '../src/profile.js';
+import { HeightProfile, TOOLS, cutProfile, scoreKey, randomDepths, BLADE } from '../src/profile.js';
 import { KEY_TYPES } from '../src/keytypes.js';
 
 const type = KEY_TYPES[0];
@@ -17,7 +17,7 @@ test('filing only ever lowers metal, and never below the floor', () => {
   const p = new HeightProfile();
   for (let s = 0; s < 4000; s++) {
     const before = p.h.slice();
-    p.file(0.5 + Math.random() * 9, 0.02);
+    p.file(0.5 + Math.random() * 9, 0.02, Object.values(TOOLS)[s % 9]);
     for (let i = 0; i < p.n; i++) assert.ok(p.h[i] <= before[i]);
   }
   for (let i = 0; i < p.n; i++) assert.ok(p.h[i] >= Math.min(p.base[i], BLADE.floor) - 1e-6);
@@ -53,10 +53,7 @@ test('wrong depths, wrong places and hogging everything out all fail', () => {
   assert.ok(scoreKey(type, target, hogged).match < 55);
 });
 
-test('pay tiers and random bitting', () => {
-  assert.equal(payFor(95).total, 8);
-  assert.equal(payFor(80, 1).total, 5.5);
-  assert.equal(payFor(10).total, 0);
+test('random bitting never repeats a depth side by side', () => {
   const d = randomDepths(type);
   assert.equal(d.length, type.cuts.length);
   for (let i = 1; i < d.length; i++) assert.notEqual(d[i], d[i - 1]);

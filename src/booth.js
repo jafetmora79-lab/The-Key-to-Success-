@@ -6,8 +6,9 @@ import { KEY_TYPES } from './keytypes.js';
 import { bowGeometry, BladeMesh } from './keys.js';
 import { HeightProfile } from './profile.js';
 import { makeFile } from './tools.js';
+import { KEY } from './dims.js';
 
-export const KEY_SCALE = 0.018;
+export const KEY_SCALE = KEY;
 export const WALL_Z = -1.8;
 export const BENCH_Y = 0.9;
 export const PRESS_POS = new THREE.Vector3(-0.08, BENCH_Y + 0.006, -1.42);
@@ -100,27 +101,27 @@ function wallKeys(g) {
       hooks.push({ p: [hx, hy, WALL_Z + 0.05], r: [Math.PI / 2, 0, 0], s: [0.6, 1, 0.6] });
     }
   }
-  small.forEach((list, gi) => addKeys(gi, list.map((k) => hang(KEY_TYPES[gi], k.hx, k.hy, 0.0076, (Math.random() - 0.5) * 0.25))));
+  small.forEach((list, gi) => addKeys(gi, list.map((k) => hang(KEY_TYPES[gi], k.hx, k.hy, KEY, (Math.random() - 0.5) * 0.25))));
 
   const boards = KEY_TYPES.map((type, i) => {
     const x = (i - 1) * 0.6;
     const color = [RED, 0xe0cfa6, TEAL][i];
     panel(x, color, 0.56, `${type.name.toUpperCase()}  ${type.code}`);
     const list = [];
-    for (let r = 0; r < 3; r++) for (let c = 0; c < 4; c++) {
-      const hx = x - 0.195 + c * 0.13, hy = 2.06 - r * 0.33;
+    for (let r = 0; r < 12; r++) for (let c = 0; c < 14; c++) {
+      const hx = x - 0.235 + c * 0.036, hy = 2.11 - r * 0.076;
       hooks.push({ p: [hx, hy, WALL_Z + 0.05], r: [Math.PI / 2, 0, 0] });
-      if (r === 1 && c === 1) continue; // the one you take is a real Key, added per order
+      if (r === 5 && c === 6) continue; // the one you take is a real Key, added per order
       list.push(hang(type, hx, hy, KEY_SCALE, (Math.random() - 0.5) * 0.12));
     }
     addKeys(i, list);
     const hit = box(g, 0.58, 1.15, 0.12, new THREE.MeshBasicMaterial({ visible: false }), x, 1.74, WALL_Z + 0.08, false);
     hit.userData.type = type;
-    const h = hang(type, x - 0.065, 1.73, KEY_SCALE, 0);
+    const h = hang(type, x - 0.019, 1.73, KEY_SCALE, 0);
     h.p[2] += 0.02;
     return { type, hit, hang: { p: new THREE.Vector3(...h.p), r: new THREE.Euler(...h.r), s: h.s } };
   });
-  instanced(g, new THREE.CylinderGeometry(0.0045, 0.0045, 0.1, 5), hookMat, hooks, false);
+  instanced(g, new THREE.CylinderGeometry(0.0018, 0.0018, 0.07, 5), hookMat, hooks, false);
   return boards;
 }
 
@@ -194,12 +195,12 @@ function counter(g) {
   for (const [y, rows] of [[0.165, 2], [0.43, 2], [0.71, 1]]) for (let r = 0; r < rows; r++) for (let i = 0; i < 16; i++) {
     const x = -1.17 + i * 0.156, zz = z + 0.18 - r * 0.2;
     trays.push({ p: [x, y + 0.02, zz], s: [0.125, 0.04, 0.15], c: pick([0x3a3f45, 0xd8d3c6, 0x4b2e23]) });
-    locks.push({ p: [x, y + 0.065, zz], s: [0.075, 0.05, 0.06], c: pick([0xd9a441, 0xc23b33, 0x3f7fa8, 0xe8863a, 0x3f9a72, 0xb8bec3]) });
-    shackles.push({ p: [x, y + 0.09, zz] });
+    locks.push({ p: [x, y + 0.06, zz], s: [0.045, 0.035, 0.018], c: pick([0xd9a441, 0xc23b33, 0x3f7fa8, 0xe8863a, 0x3f9a72, 0xb8bec3]) });
+    shackles.push({ p: [x, y + 0.08, zz] });
   }
   instanced(g, unitBox, plain, trays);
   instanced(g, unitBox, new THREE.MeshStandardMaterial({ roughness: 0.4, metalness: 0.3 }), locks);
-  instanced(g, new THREE.TorusGeometry(0.024, 0.007, 5, 8, Math.PI), metal(0xc4cacf), shackles, false);
+  instanced(g, new THREE.TorusGeometry(0.015, 0.004, 5, 8, Math.PI), metal(0xc4cacf), shackles, false);
 
   const card = sign(g, 0.5, 0.3, [['KEYS CUT', 0.3], ['$5', 0.5]], {}, -0.85, 0.72, z + D / 2 + 0.012);
   card.rotation.z = 0.12;
