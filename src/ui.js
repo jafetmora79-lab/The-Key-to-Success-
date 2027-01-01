@@ -1,5 +1,4 @@
 // DOM overlay: task card, buttons, result ticket.
-import { CATALOG, TIERS, PACK, LEVELS, levelOf } from './economy.js';
 import { KEY_TYPES, FINISHES } from './keytypes.js';
 import { headOutline } from './keys.js';
 const $ = (id) => document.getElementById(id);
@@ -31,6 +30,12 @@ export const ui = {
     this.toastTimer = setTimeout(() => t.classList.remove('show'), 2600);
   },
   setMoney(v) { this.money = v; $('money').textContent = `$${Math.round(v)}`; },
+  setHeat(n) { const h = $('heat'); [...h.children].forEach((e, i) => e.classList.toggle('on', i < n)); h.setAttribute('aria-label', `Heat ${n} of 5`); },
+  // A page held up to read. buttons: [{ id, label, kind }] -> the one chosen
+  note(title, text, buttons = [{ id: 'ok', label: 'Put it down' }]) {
+    $('n-title').textContent = title; $('n-text').textContent = text; $('note').hidden = false;
+    return new Promise((done) => { $('n-row').replaceChildren(...buttons.map((b) => { const e = document.createElement('button'); e.textContent = b.label; e.className = b.kind || 'primary'; e.onclick = () => { $('note').hidden = true; done(b.id); }; return e; })); $('n-row').lastElementChild.focus({ preventScroll: true }); });
+  },
   slip(order) {
     $('slip').hidden = !order;
     if (!order) return;
@@ -64,7 +69,7 @@ export const ui = {
   },
   readout(text) { $('readout').hidden = !text; if (text && $('readout').textContent !== text) $('readout').textContent = text; },
 
-  result({ target, copy, score, pay, order, news, onCatalog }) {
+  result({ target, copy, score, pay, order, news }) {
     $('r-title').textContent = pay.title;
     $('r-match').textContent = `${pay.points} points of 100${order.copies > 1 ? `, average of ${order.copies} copies` : ''}`;
     $('r-plot').innerHTML = plot(target, copy);
@@ -81,53 +86,14 @@ export const ui = {
     $('result').hidden = false;
     $('result').scrollTop = 0;
     $('again').focus({ preventScroll: true });
-    $('r-catalog').onclick = onCatalog;
     return new Promise((done) => ($('again').onclick = () => { $('result').hidden = true; done(); }));
   },
 
-  // actions: { buyTool, buyFamily, restock } return true when the sale went through
-  catalog(state, actions, tab = 'tools') {
-    const level = levelOf(state.rep), next = LEVELS[level + 1];
-    $('c-money').textContent = `$${state.money}`;
-    $('c-rep').textContent = `Reputation level ${level + 1}${next ? `, ${next - state.rep} more to reach level ${level + 2}` : ''}. Better work brings better-paid orders.`;
-    for (const b of $('c-tabs').children) { b.setAttribute('aria-selected', b.dataset.tab === tab); b.onclick = () => this.catalog(state, actions, b.dataset.tab); }
-    const list = $('c-list'), keep = list.dataset.tab === tab ? list.scrollTop : 0;
-    list.dataset.tab = tab;
-    list.replaceChildren();
-    const item = ({ name, text, price, have, pic, label, lock, act }) => {
-      const row = document.createElement('div');
-      row.className = pic ? 'item pic' : 'item';
-      if (pic) row.innerHTML = pic;
-      const info = document.createElement('div'), h = document.createElement('strong'), p = document.createElement('p');
-      h.textContent = name; p.textContent = text; info.append(h, p); row.append(info);
-      if (have || lock) { const s = document.createElement('span'); s.className = 'have'; s.textContent = have || lock; row.append(s); } else {
-        const b = document.createElement('button');
-        b.textContent = label || `$${price}`;
-        b.setAttribute('aria-label', `Buy ${name} for $${price}`);
-        b.disabled = state.money < price;
-        b.onclick = () => { if (act()) this.catalog(state, actions, tab); };
-        row.append(b);
-      }
-      list.append(row);
-    };
-    const heading = (t) => { const h = document.createElement('h3'); h.textContent = t; list.append(h); };
-    if (tab === 'tools') {
-      for (const t of [1, 2, 3]) { heading(TIERS[t]); for (const i of CATALOG.filter((c) => c.tier === t)) item({ ...i, have: state.tools.includes(i.id) && 'On bench', act: () => actions.buyTool(i.id) }); }
-    } else {
-      heading('On your wall');
-      for (const t of KEY_TYPES.filter((k) => state.families.includes(k.id))) item({ name: `${t.name} ${t.code}`, text: `${state.stock[t.id] || 0} left`, price: PACK.price, label: `+${PACK.size} for $${PACK.price}`, pic: keyIcon(t), act: () => actions.restock(t.id) });
-      const more = KEY_TYPES.filter((k) => !state.families.includes(k.id));
-      if (more.length) heading('New lines');
-      for (const t of more) item({ name: `${t.name} ${t.code}`, text: `New customers will ask for it. Comes with ${PACK.size} blanks.`, price: t.price, pic: keyIcon(t), lock: level < t.level && `Level ${t.level + 1}`, act: () => actions.buyFamily(t.id) });
-    }
-    list.scrollTop = keep;
-    $('catalog').hidden = false;
-  },
 };
 
-// Flat silhouette for the catalog page
+// Flat silhouette, for the order plate and the computer
 const icons = new Map();
-function keyIcon(type, fill = '#8a6a3a') {
+export function keyIcon(type, fill = '#8a6a3a') {
   const id = type.id + fill;
   if (!icons.has(id)) {
     const pts = headOutline(type).getPoints?.(8) || headOutline(type);

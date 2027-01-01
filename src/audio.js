@@ -1,15 +1,17 @@
 // Every sound is synthesised, so there is nothing to download.
-let ctx, out, rasp, muted = false;
+let ctx, out, rasp, master, muted = false, bus;
+const buses = {}, vol = { all: 0.8, work: 1, room: 0.7, ui: 0.8 };
 
 export function initAudio() {
   if (ctx) { if (ctx.state === 'suspended') ctx.resume(); return; }
   const AC = window.AudioContext || window.webkitAudioContext;
   if (!AC) return;
   ctx = new AC();
-  out = ctx.createGain();
-  out.gain.value = muted ? 0 : 0.8;
-  const limit = ctx.createDynamicsCompressor();
-  out.connect(limit).connect(ctx.destination);
+  master = ctx.createGain();
+  master.gain.value = muted ? 0 : vol.all;
+  master.connect(ctx.createDynamicsCompressor()).connect(ctx.destination);
+  for (const k of ['work', 'room', 'ui']) { buses[k] = ctx.createGain(); buses[k].gain.value = vol[k]; buses[k].connect(master); }
+  out = bus = buses.work;
 
   // File teeth: noise chopped into uneven little ticks. Played faster as the hand moves faster.
   const sr = ctx.sampleRate;
@@ -28,11 +30,41 @@ export function initAudio() {
   src.connect(body).connect(ring).connect(gain).connect(out);
   src.start();
   rasp = { src, body, ring, gain };
+  startRoom();
 }
 
-export function setMuted(m) {
-  muted = m;
-  if (ctx) out.gain.setTargetAtTime(m ? 0 : 0.8, ctx.currentTime, 0.02);
+const setGain = (g, v) => ctx && g.gain.setTargetAtTime(v, ctx.currentTime, 0.03);
+export function setMuted(m) { muted = m; if (ctx) setGain(master, m ? 0 : vol.all); }
+export function setVolumes(v) { Object.assign(vol, v); if (!ctx) return; setMuted(muted); for (const k in buses) setGain(buses[k], vol[k]); }
+
+// ---------- the room: rain, hum, far traffic, pipes ----------
+let room;
+function loop(filter, freq, q, rate = 1) {
+  const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+  s.buffer = room.noise; s.loop = true; s.playbackRate.value = rate; f.type = filter; f.frequency.value = freq; f.Q.value = q; g.gain.value = 0;
+  s.connect(f).connect(g).connect(buses.room); s.start(0, Math.random() * 3); return { g, f };
+}
+function startRoom() {
+  const n = ctx.sampleRate * 4, b = ctx.createBuffer(1, n, ctx.sampleRate), d = b.getChannelData(0);
+  for (let i = 0, lo = 0; i < n; i++) { const w = Math.random() * 2 - 1; lo += (w - lo) * 0.35; d[i] = lo * 1.3 + (Math.random() < 0.0009 ? (Math.random() - 0.5) * 2.4 : 0); }
+  room = { noise: b, t: 0, next: 6, hush: 1 };
+  room.rain = loop('bandpass', 1500, 0.4); room.patter = loop('highpass', 3600, 0.3, 1.3); room.road = loop('lowpass', 170, 0.7, 0.5); room.fan = loop('bandpass', 320, 1.5, 0.8);
+  const o = ctx.createOscillator(), g = ctx.createGain(); o.type = 'triangle'; o.frequency.value = 100; g.gain.value = 0.012; o.connect(g).connect(buses.room); o.start(); room.hum = { g };
+  const w = ctx.createOscillator(), wg = ctx.createGain(); w.type = 'sine'; w.frequency.value = 600; wg.gain.value = 0; w.connect(wg).connect(buses.room); w.start(); room.siren = { o: w, g: wg };
+}
+// near: 0..1 how close you sit to the computer. quiet: somebody is at the door and the room holds its breath.
+export function ambience(dt, { near = 0, quiet = false, siren = 0 } = {}) {
+  if (!room) return;
+  room.t += dt; room.hush += ((quiet ? 0.12 : 1) - room.hush) * Math.min(1, dt * 1.6);
+  const t = ctx.currentTime, set = (g, v) => g.gain.setTargetAtTime(v * room.hush, t, 0.2), slow = 0.75 + 0.25 * Math.sin(room.t * 0.11);
+  set(room.rain.g, 0.085 * slow); set(room.patter.g, 0.02 * (0.7 + 0.3 * Math.sin(room.t * 0.23)));
+  set(room.road.g, 0.1 + 0.22 * Math.max(0, Math.sin(room.t * 0.13) * Math.sin(room.t * 0.041)) ** 2); set(room.fan.g, 0.018 + near * 0.05); set(room.hum.g, 0.01 + near * 0.012);
+  room.siren.o.frequency.setTargetAtTime(560 + 190 * (Math.sin(room.t * 3.2) > 0 ? 1 : 0), t, 0.06); room.siren.g.gain.setTargetAtTime(siren * 0.02, t, 0.8);
+  if ((room.next -= dt) < 0 && !quiet) { room.next = 14 + Math.random() * 30; bus = buses.room; const k = Math.random(); // old building noises
+    if (k < 0.45) for (let i = 0, n = 2 + Math.floor(Math.random() * 3); i < n; i++) { noise(0.05, 700, 0.12, i * 0.22); tone(240 - i * 9, 0.3, { vol: 0.03, at: i * 0.22 }); }
+    else if (k < 0.75) for (let i = 0; i < 5; i++) { noise(0.07, 210, 0.16, i * 0.52); tone(70, 0.08, { vol: 0.05, at: i * 0.52 }); } // steps upstairs
+    else tone(92, 1.6, { type: 'sawtooth', vol: 0.008, to: 70 });
+    bus = buses.work; }
 }
 
 // speed 0..1, push = away from you, depth 0..1 into the notch, pitch by tool, bite = metal coming off right now
@@ -90,7 +122,7 @@ function tone(freq, dur, { type = 'sine', vol = 0.2, at = 0, to } = {}) {
   g.gain.setValueAtTime(0, t);
   g.gain.linearRampToValueAtTime(vol, t + 0.004);
   g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-  o.connect(g).connect(out);
+  o.connect(g).connect(bus);
   o.start(t); o.stop(t + dur + 0.02);
 }
 function noise(dur, freq, vol, at = 0) {
@@ -101,7 +133,7 @@ function noise(dur, freq, vol, at = 0) {
   f.type = 'bandpass'; f.frequency.value = freq; f.Q.value = 0.8;
   g.gain.setValueAtTime(vol, t);
   g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-  s.connect(f).connect(g).connect(out);
+  s.connect(f).connect(g).connect(bus);
   s.start(t, Math.random()); s.stop(t + dur);
 }
 
@@ -119,7 +151,26 @@ export const sfx = {
   buy() { tone(880, 0.25, { vol: 0.12 }); tone(1320, 0.4, { vol: 0.12, at: 0.09 }); noise(0.06, 400, 0.6, 0.02); },
   level() { [784, 988, 1175, 1568].forEach((f, i) => tone(f, 0.5, { vol: 0.11, at: i * 0.1 })); },
   wrong() { tone(190, 0.16, { type: 'triangle', vol: 0.25 }); tone(150, 0.25, { type: 'triangle', vol: 0.25, at: 0.13 }); },
-  bell() { [1568, 3136, 4710].forEach((f, i) => tone(f, 1.1 - i * 0.3, { vol: 0.13 / (i + 1) })); },
   cash() { noise(0.05, 2500, 0.6); [1319, 1760, 2637].forEach((f, i) => tone(f, 0.5, { vol: 0.12, at: 0.07 + i * 0.07 })); },
-  blip(pitch = 1) { tone(210 * pitch * (0.9 + Math.random() * 0.3), 0.055, { type: 'triangle', vol: 0.13 }); },
+  // the computer
+  key() { noise(0.022, 2600 + Math.random() * 900, 0.35); tone(170, 0.03, { vol: 0.08 }); },
+  mail() { tone(880, 0.09, { type: 'square', vol: 0.045 }); tone(1175, 0.16, { type: 'square', vol: 0.045, at: 0.11 }); },
+  boot() { tone(60, 0.7, { type: 'sawtooth', vol: 0.05, to: 120 }); tone(1000, 0.12, { type: 'square', vol: 0.04, at: 0.5 }); for (let i = 0; i < 7; i++) noise(0.05, 1100, 0.18, 0.7 + i * 0.13); },
+  // the door
+  knock(n = 3) { for (let i = 0; i < n; i++) { noise(0.06, 260, 1.5, i * 0.42); tone(112, 0.16, { vol: 0.5, at: i * 0.42, to: 78 }); } },
+  steps(n = 4) { for (let i = 0; i < n; i++) { noise(0.06, 300, 0.4 * (1 - i / n * 0.7), i * 0.45); tone(85, 0.07, { vol: 0.12 * (1 - i / n * 0.7), at: i * 0.45 }); } },
+  latch() { noise(0.04, 2200, 0.8); tone(620, 0.09, { type: 'square', vol: 0.05 }); noise(0.07, 800, 0.9, 0.12); tone(140, 0.12, { vol: 0.35, at: 0.12 }); },
+  shutter() { for (let i = 0; i < 12; i++) noise(0.06, 700 + i * 70, 0.3, i * 0.045); noise(0.1, 420, 1.1, 0.56); tone(90, 0.2, { vol: 0.45, at: 0.56, to: 60 }); },
+  thump() { noise(0.12, 180, 1.4); tone(66, 0.25, { vol: 0.6, to: 44 }); },
+  tape() { for (let i = 0; i < 12; i++) noise(0.045, 1500 + i * 170, 0.4, i * 0.028); },
+  // locked things
+  hinge() { tone(330, 0.5, { type: 'sawtooth', vol: 0.018, to: 410 }); tone(247, 0.6, { type: 'sawtooth', vol: 0.014, at: 0.06, to: 300 }); noise(0.3, 900, 0.14); },
+  tumbler(k = 0) { noise(0.03, 2400, 0.6); tone(420 + k * 90, 0.12, { type: 'triangle', vol: 0.14 }); tone(1260 + k * 200, 0.07, { vol: 0.05 }); },
+  ratchet() { noise(0.018, 3200, 0.4); tone(300, 0.025, { type: 'square', vol: 0.03 }); },
+  slip() { noise(0.1, 500, 0.7); tone(160, 0.2, { type: 'triangle', vol: 0.16, to: 105 }); },
+  unlock() { noise(0.05, 1800, 0.9); tone(180, 0.2, { vol: 0.5, to: 110 }); [523, 659, 988].forEach((f, i) => tone(f, 0.5, { type: 'triangle', vol: 0.06, at: 0.15 + i * 0.09 })); },
+  smash(k = 1) { noise(0.16, 900, 1.3 * k); noise(0.25, 2600, 0.7 * k, 0.02); tone(120, 0.25, { vol: 0.6 * k, to: 55 }); },
+  sting() { [98, 103.8, 146.8].forEach((f) => tone(f, 2.6, { type: 'triangle', vol: 0.07 })); },
 };
+const ROOM = ['slot', 'knock', 'steps', 'latch', 'shutter', 'thump', 'tape', 'sting'], UI = ['key', 'mail', 'boot', 'buy', 'level', 'wrong', 'cash', 'click'];
+for (const [list, name] of [[ROOM, 'room'], [UI, 'ui']]) for (const k of list) { const f = sfx[k]; sfx[k] = (...a) => { if (!ctx) return; bus = buses[name]; f.apply(sfx, a); bus = buses.work; }; }

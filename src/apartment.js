@@ -6,6 +6,7 @@ import { weather } from './pixel.js';
 import { KEY_TYPES } from './keytypes.js';
 import { wallGeometry, keyMaterial, plasticMaterial } from './keys.js';
 import { KEY, BENCH } from './dims.js';
+import { clockOf } from './jobs.js';
 
 const WALL_Z = BENCH.back, TOP = BENCH.top, SOUTH = 1.75, WEST = -2.15, EAST = 2.15, CEIL = 2.5;
 // The vise's origin on the bench; the blade's spine sits WORK_Y above it.
@@ -326,7 +327,7 @@ function frontDoor(g, fixed) {
   const api = {
     group: d, hit, slotHit, hatchHit, latch, visitor, light, hallLight, space: d,
     basket: (i = 0) => ({ p: at(0.02 * (i % 3) - 0.02, 0.795 + i * 0.012, 0.115), r: E(-0.12, Math.PI + 0.1 * (i % 3) - 0.08, 0) }),
-    outside: at(0, 0.985, -0.1), slotIn: at(0, 0.985, 0.1), crate: (i = 0) => at(0.82 + (i % 2) * 0.1, 0, 0.5 + Math.floor(i) * 0.46),
+    outside: at(0, 0.985, -0.1), slotIn: at(0, 0.985, 0.1), crate: (i = 0) => at(-0.78 - (i % 2) * 0.5, 0, 0.4 + Math.floor(i / 2) * 0.46),
     shelfIn: at(0, hy - hh / 2 + 0.013, 0.12), shelfOut: at(0, hy - hh / 2 + 0.013, -0.24),
     flap(k) { flap.rotation.x = k * 1.1; },
     setHatch(owned) { hatch.visible = owned; cover.visible = !owned; },
@@ -334,7 +335,7 @@ function frontDoor(g, fixed) {
     turnLatch(k) { latch.rotation.z = -k * 1.5; },
     knock: 0,
     update(dt, t) {
-      const n = new Date(), m = n.getMinutes() / 60; hands[0].rotation.z = -((n.getHours() % 12) + m) / 12 * 6.283; hands[1].rotation.z = -m * 6.283;
+      const c = clockOf(api.time || 0), m = c.m / 60; hands[0].rotation.z = -((c.h % 12) + m) / 12 * 6.283; hands[1].rotation.z = -m * 6.283;
       if (api.knock > 0) { api.knock = Math.max(0, api.knock - dt * 5); d.rotation.x = Math.sin(api.knock * 20) * 0.004 * api.knock; } else d.rotation.x = 0;
       if (visitor.visible) { visitor.userData.body.position.y = Math.sin(t * 1.5) * 0.004; visitor.userData.head.rotation.y = Math.sin(t * 0.6) * 0.12; }
     },
@@ -384,7 +385,7 @@ function upgrades(g) {
   const make = (fn) => { const o = new THREE.Group(); fn(o); bake(o); o.visible = false; g.add(o); return o; };
   const steel = metal(0x6d7276, 0.45, { rust: 0.1 });
   return {
-    cabinet: make((o) => { const c = painted(0x46543f, 0x777c80, { chip: 0.25 }); box(o, 0.56, 0.72, 0.3, c, 1.64, 1.35, WALL_Z + 0.16); for (let r = 0; r < 6; r++) for (let k = 0; k < 4; k++) { box(o, 0.122, 0.1, 0.012, c, 1.445 + k * 0.13, 1.055 + r * 0.116, WALL_Z + 0.316); box(o, 0.045, 0.012, 0.014, steel, 1.445 + k * 0.13, 1.04 + r * 0.116, WALL_Z + 0.326); box(o, 0.06, 0.022, 0.002, mat(0x9a8f76), 1.445 + k * 0.13, 1.07 + r * 0.116, WALL_Z + 0.323, false); } }),
+    cabinet: make((o) => { const c = painted(0x46543f, 0x777c80, { chip: 0.25, cell: 0.004 }), X = WEST + 0.17, Z = -0.72; box(o, 0.32, 1.3, 0.62, c, X, 0.65, Z); for (let r = 0; r < 9; r++) for (let k = 0; k < 4; k++) { const z = Z - 0.219 + k * 0.146, y = 0.1 + r * 0.136; box(o, 0.012, 0.118, 0.136, c, X + 0.165, y, z); box(o, 0.014, 0.012, 0.05, steel, X + 0.174, y - 0.03, z); box(o, 0.002, 0.026, 0.07, mat(0x9a8f76), X + 0.172, y + 0.02, z, false); } }),
     organizer: make((o) => { const c = painted(0x3a444e); box(o, 0.34, 0.05, 0.06, c, RACK.x, RACK.y - RACK.h / 2 - 0.05, WALL_Z + 0.04); for (let i = 0; i < 12; i++) box(o, 0.014, 0.014, 0.004, new THREE.MeshBasicMaterial({ color: i % 5 === 2 ? 0x6dff5a : 0x1d3a1d }), RACK.x - 0.14 + i * 0.0255, RACK.y - RACK.h / 2 - 0.045, WALL_Z + 0.072, false); pipe(o, [RACK.x + 0.17, RACK.y - RACK.h / 2 - 0.05, WALL_Z + 0.03], [RACK.x + 0.62, RACK.y - RACK.h / 2 - 0.05, WALL_Z + 0.03], 0.006, steel); }),
     vac: make((o) => { const c = painted(0x6a5a30); cyl(o, 0.13, 0.14, 0.34, 12, c, 0.1, 0.42, WALL_Z + 0.38); cyl(o, 0.1, 0.13, 0.07, 12, steel, 0.1, 0.62, WALL_Z + 0.38); add(o, new THREE.TubeGeometry(new THREE.CatmullRomCurve3([V(0.1, 0.64, -1.42), V(0.3, 0.8, -1.1), V(0.3, 1.0, -1.16), V(0.16, 1.02, -1.3), V(0.11, TOP + 0.05, -1.36)]), 24, 0.014, 7), mat(0x1d1f21), 0, 0, 0); cyl(o, 0.02, 0.014, 0.04, 8, steel, 0.105, TOP + 0.045, -1.37).rotation.z = 0.7; }),
     slots2: make((o) => { const c = painted(0x3a444e); for (let i = 0; i < 2; i++) { const y = TOP + 0.01 + i * 0.06; box(o, 0.24, 0.004, 0.17, c, -1.0, y, -1.27); for (const s of [-1, 1]) box(o, 0.004, 0.03, 0.17, c, -1.0 + s * 0.12, y + 0.015, -1.27); } for (const s of [-1, 1]) for (const q of [-1, 1]) box(o, 0.006, 0.1, 0.006, steel, -1.0 + s * 0.116, TOP + 0.05, -1.27 + q * 0.08); }),

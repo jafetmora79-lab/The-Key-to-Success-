@@ -59,67 +59,60 @@ test('a wrong blank fails, needs are enforced, and every grade says why', () => 
   assert.ok(fussy.total < 20 && fussy.notes.length === 1);
   const rush = { ...order, rush: 100 };
   assert.ok(eco.settle(rush, [top], 90).rush > 0); assert.equal(eco.settle(rush, [top], 110).rush, 0);
-  for (const m of [100, 85, 70, 50, 10]) { const s = eco.settle(order, [{ ...top, match: m }], 60); assert.ok(s.title && s.line && s.graded[0].parts.every((q) => q.note)); }
+  const voices = [100, 85, 70, 50, 10].map((m) => { const r = eco.settle(order, [{ ...top, match: m }], 60); assert.ok(r.title && r.graded[0].parts.every((q) => q.note)); return r.voice; });
+  assert.deepEqual(voices, ['ok', 'ok', 'meh', 'bad', 'bad']);
   const two = eco.settle({ ...order, copies: 2 }, [top, { ...top, match: 40 }], 60);
   assert.equal(two.worst, 1);
 });
 
-test('buying: costs money once, arms the file, respects the price', () => {
-  const s = freshState();
-  assert.equal(eco.buy(s, 'tri'), false);
+test('ordering: pays once, arrives in a carton, counts when unpacked', () => {
+  const s = freshState(); s.money = 10;
+  assert.equal(eco.order(s, 'tool', 'tri'), false);
   s.money = 50;
-  assert.ok(eco.buy(s, 'tri')); assert.equal(s.money, 30); assert.equal(s.equipped, 'tri');
-  assert.equal(eco.buy(s, 'tri'), false); assert.equal(eco.buy(s, 'nonsense'), false); assert.equal(s.money, 30);
-  s.money = 250; eco.buy(s, 'premium');
+  const o = eco.order(s, 'tool', 'tri');
+  assert.ok(o); assert.equal(s.money, 30); assert.equal(eco.owns(s, 'tri'), false);
+  assert.equal(eco.order(s, 'tool', 'tri'), false, 'not twice while it is on its way'); assert.equal(eco.order(s, 'tool', 'nonsense'), false); assert.equal(s.money, 30);
+  assert.equal(eco.unpack(s, o.no), null, 'not before it arrives');
+  o.here = true;
+  assert.ok(eco.unpack(s, o.no)); assert.equal(s.equipped, 'tri'); assert.equal(eco.unpack(s, o.no), null); assert.equal(eco.order(s, 'tool', 'tri'), false);
+  s.money = 1000; const p = eco.order(s, 'tool', 'premium'); p.here = true; eco.unpack(s, p.no);
   assert.deepEqual(eco.filesOwned(s), ['worn', 'tri', 'premium', 'coarse']);
+  assert.equal(eco.order(s, 'tool', 'hatch'), false, 'the hatch waits for your standing'); assert.equal(eco.order(s, 'tool', 'picks'), false);
+  s.rep = 30; s.done = 12; assert.ok(eco.order(s, 'tool', 'hatch'));
 });
 
-test('families need reputation, and nobody gets stuck without blanks', () => {
+test('patterns need standing, and nobody gets stuck without blanks', () => {
   const s = freshState(); s.money = 500;
-  assert.equal(eco.buyFamily(s, 'octave'), false);
+  assert.equal(eco.order(s, 'family', 'octave'), false);
   s.rep = eco.LEVELS[1];
-  assert.ok(eco.buyFamily(s, 'octave')); assert.equal(s.stock.octave, eco.PACK.size); assert.equal(s.money, 500 - typeById('octave').price);
-  assert.equal(eco.buyFamily(s, 'bastion'), false);
+  const o = eco.order(s, 'family', 'octave'); o.here = true; eco.unpack(s, o.no);
+  assert.equal(s.stock.octave, eco.PACK.size); assert.equal(s.money, 500 - typeById('octave').price);
+  assert.equal(eco.order(s, 'family', 'bastion'), false);
   s.money = 0; s.stock.penny = 0;
-  assert.equal(eco.restock(s, 'penny'), false); assert.ok(eco.rescue(s, 'penny')); assert.ok(s.stock.penny > 0); assert.equal(eco.rescue(s, 'penny'), false);
-});
-
-test('repeated orders stay varied and always possible', () => {
-  for (let level = 0; level < eco.LEVELS.length; level++) {
-    const s = freshState(), r = mulberry(level + 1), kinds = new Set();
-    s.rep = eco.LEVELS[level];
-    for (const t of KEY_TYPES) if (eco.canStock(s, t) && !s.families.includes(t.id)) { s.families.push(t.id); s.stock[t.id] = 24; }
-    for (let i = 0; i < 300; i++) {
-      const o = eco.makeOrder(s, r);
-      assert.ok(s.families.includes(o.family) && eco.orderById(o.kind).level <= level && o.price > 0 && o.copies >= 1);
-      assert.notEqual(o.family, s.families.length > 1 && o.kind !== 'mail' ? s.lastFamily : null);
-      if (level) assert.notEqual(o.kind, s.lastOrder);
-      const d = randomDepths(typeById(o.family), r, o.spread);
-      assert.equal(d.length, typeById(o.family).cuts.length);
-      kinds.add(o.kind); s.lastOrder = o.kind; s.lastFamily = o.family;
-    }
-    assert.ok(kinds.size >= Math.min(8, 1 + level), `level ${level}: ${[...kinds]}`);
-  }
+  assert.equal(eco.order(s, 'blanks', 'penny'), false); assert.ok(eco.rescue(s, 'penny')); assert.ok(s.stock.penny > 0); assert.equal(eco.rescue(s, 'penny'), false);
+  s.money = 100; s.tools.push('cabinet'); assert.equal(eco.order(s, 'blanks', 'penny').size, 48);
 });
 
 test('saving: round trip, damaged data, unknown items, future versions', () => {
   const box = new Map();
   globalThis.localStorage = { getItem: (k) => box.get(k) ?? null, setItem: (k, v) => box.set(k, v), removeItem: (k) => box.delete(k) };
-  const s = freshState(); Object.assign(s, { money: 321, rep: 14, done: 9 }); s.money += 20; eco.buy(s, 'tri'); s.stock.penny = 7; s.settings.quick = true;
+  const s = freshState(); Object.assign(s, { money: 321, rep: 14, done: 9 }); s.tools.push('tri'); s.stock.penny = 7; s.settings.quick = true;
   assert.ok(save(s)); assert.deepEqual(load(), s);
   for (const bad of ['', 'null', '[]', '{', '7', '{"v":"x"}', JSON.stringify({ ...s, v: VERSION + 1 })]) { assert.deepEqual(readState(bad), freshState()); }
   const odd = readState(JSON.stringify({ v: VERSION, money: -5, rep: 'lots', tools: ['tri', 'cheat', 'tri'], families: 3, stock: null, equipped: 'rotary', seen: [] }));
   assert.equal(odd.money, 0); assert.equal(odd.rep, 0); assert.deepEqual(odd.tools, ['worn', 'tri']); assert.equal(odd.equipped, 'worn'); assert.deepEqual(odd.families, freshState().families);
+  box.set(SAVE_KEY, JSON.stringify({ v: 1, money: 5 })); assert.equal(load().money, 5); assert.equal(JSON.parse(box.get(`${SAVE_KEY}-backup`)).v, 1, 'the old save is kept');
   reset(); assert.equal(box.has(SAVE_KEY), false); assert.deepEqual(load(), freshState());
   globalThis.localStorage = { getItem() { throw new Error('blocked'); }, setItem() { throw new Error('blocked'); } };
   assert.deepEqual(load(), freshState()); assert.equal(save(s), false);
   delete globalThis.localStorage;
 });
 
-test('pacing: first purchase, first powered machine and the duplicator arrive when planned', () => {
-  const runs = Array.from({ length: 60 }, (_, i) => simulate(i + 1, ((i % 5) - 2) * 3, DIRECT));
-  const mid = (id, k) => runs.map((r) => r[id][k]).sort((a, b) => a - b)[30];
-  assert.ok(mid('tri', 'order') >= 3 && mid('tri', 'order') <= 5);
-  assert.ok(mid('polisher', 'min') >= 20 && mid('polisher', 'min') <= 35);
-  assert.ok(mid('duplicator', 'min') >= 45 && mid('duplicator', 'min') <= 75);
+test('pacing: first purchase, first powered machine, hatch and duplicator arrive when planned', () => {
+  const runs = Array.from({ length: 40 }, (_, i) => simulate(i + 1, ((i % 5) - 2) * 3, DIRECT));
+  const mid = (id, k) => runs.map((r) => r[id][k]).sort((a, b) => a - b)[20];
+  assert.ok(mid('tri', 'order') <= 3 && mid('tri', 'min') < 10);
+  assert.ok(mid('polisher', 'min') >= 12 && mid('polisher', 'min') <= 27, `powered ${mid('polisher', 'min')}`);
+  assert.ok(mid('hatch', 'min') >= 25 && mid('hatch', 'min') <= 43, `hatch ${mid('hatch', 'min')}`);
+  assert.ok(mid('duplicator', 'min') >= 45 && mid('duplicator', 'min') <= 75, `duplicator ${mid('duplicator', 'min')}`);
 });

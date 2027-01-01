@@ -1,5 +1,5 @@
 import * as THREE from '../vendor/three.module.js';
-import { makeApartment, makeEnvelope, VISE_POS, RACK, CRT, DOOR_X, TABLE } from './apartment.js';
+import { makeApartment, makeEnvelope, makeCarton, VISE_POS, RACK, CRT, DOOR_X, TABLE } from './apartment.js';
 import { linesFor } from './pixel.js';
 import { Key } from './keys.js';
 import { typeById } from './keytypes.js';
@@ -16,9 +16,12 @@ import { Placing, Clamping, Marking, Filing, Brushing, Inspecting, Workpiece } f
 import { WheelWork, Duplicating } from './powered.js';
 import { Equipment } from './equipment.js';
 import * as eco from './economy.js';
+import * as jobs from './jobs.js';
 import * as saves from './save.js';
-import { initAudio, setMuted, sfx } from './audio.js';
+import { initAudio, setMuted, setVolumes, ambience, sfx } from './audio.js';
 import { ui } from './ui.js';
+import { OS } from './os.js';
+import { senderOf } from './clients.js';
 
 const $ = (id) => document.getElementById(id);
 const canvas = $('view');
@@ -70,6 +73,7 @@ function lightOn(center, size, from = [-0.9, 2.9, 1.5]) {
 }
 
 // ---------- world ----------
+const mood = { siren: 0, quiet: false };
 let state = saves.load();
 const room = makeApartment(scene);
 const gear = new Equipment(scene, room.homes);
@@ -93,7 +97,15 @@ function applyState() {
   for (const [id, o] of Object.entries(room.extras)) o.visible = eco.owns(state, id);
   room.door.setHatch(eco.owns(state, 'hatch'));
   ui.setMoney(state.money);
-  $('open-catalog').classList.toggle('glow', eco.CATALOG.some((i) => !eco.owns(state, i.id) && i.price <= state.money) && !state.seen.catalog);
+  ui.setHeat(state.heat);
+  paintTube();
+}
+// What the monitor shows while you are across the room
+function paintTube() {
+  const unread = state.mail.filter((m) => !m.read), m = unread[0], cut = (t, n) => (t.length > n ? `${t.slice(0, n - 1)}.` : t);
+  const lines = m ? [[`INBOX / ${String(unread.length).padStart(3, '0')}`, 12, 30, 30], ['-', 12, 38, 200, '#2b9a48'], [`FROM: ${cut(senderOf(m.from).name.toUpperCase(), 17)}`, 12, 62, 22], [cut(m.subject, 23), 12, 92, 22]] : [['HOLLOW/OS', 12, 30, 30], ['-', 12, 38, 200, '#2b9a48'], ['NO NEW MAIL', 12, 64, 22, '#37c25a']];
+  const j = m?.job && jobs.jobOf(state, m.job); if (j) lines.push([`$${j.price * j.copies}`, 12, 128, 34]);
+  room.crt.show(lines, !!m);
 }
 const persist = () => saves.save(state);
 function applySettings() {
@@ -113,8 +125,9 @@ const precise = (x0, x1, y0, y1, pad) => ({ ...view(atWork(x0, y0, 0), atWork(x1
 const STATIONS = {
   title: view(V(-0.95, 0.95, -1.2), V(1.1, 1.9, -1.2), 0.16, 0.14, 40, 2.4),
   home: view(V(-0.6, 0.9, -1.45), V(0.88, 1.58, -1.45), 0, 0.22, 46, 1.9),
-  crt: view(V(0, 0, 0), V(0, 0, 0), CRT.yaw, 0, 30, 0.7),
+  crt: view(V(0, 0, 0), V(0, 0, 0), CRT.yaw, 0, 30, 0.7, 1.04),
   door: view(V(DOOR_X - 0.62, 0.5, 1.7), V(DOOR_X + 0.62, 2.0, 1.7), Math.PI, 0.06, 46, 1.5),
+  floor: view(V(DOOR_X - 0.3, -0.42, 1.2), V(DOOR_X + 1.45, 1.15, 1.6), Math.PI - 0.12, 0.34, 46, 1.6),
   slot: view(V(DOOR_X - 0.24, 0.72, 1.6), V(DOOR_X + 0.24, 1.08, 1.6), Math.PI + 0.1, 0.5, 38, 0.6),
   wall: { ...view(V(RACK.x - RACK.w / 2, RACK.y - RACK.h / 2, -1.78), V(RACK.x + RACK.w / 2, RACK.y + RACK.h / 2, -1.78), 0, 0, 40, 1.1, 1.22), from: FRONTAL, sun: 1.15 },
   bench: view(atBench(-0.27, -0.08, -0.1), atBench(0.25, 0.24, 0.16), -0.1, 0.4, 34, 0.5),
@@ -127,7 +140,7 @@ const STATIONS = {
   around: view(atBench(-0.24, -0.08, -0.1), atBench(0.25, 0.23, 0.14), -0.12, 0.38, 32, 0.45),
 };
 { // straight on to the glass of the tube
-  const c = room.crt.center, h = CRT.h / 2 + 0.012, w = CRT.w / 2 + 0.012;
+  const c = room.crt.center, h = CRT.h / 2 + 0.002, w = CRT.w / 2 + 0.002;
   STATIONS.crt.min.set(c.x - w * Math.cos(CRT.yaw), c.y - h, c.z); STATIONS.crt.max.set(c.x + w * Math.cos(CRT.yaw), c.y + h, c.z);
 }
 function stationOf(b) { // room on the left for the key you are matching
@@ -172,7 +185,7 @@ let picking = null;   // { objects, done } for "tap that" steps
 let secondary = null; // right-click: look closer, or step back
 let activePointer = null, lastType = 'mouse';
 let last = { x: 0, y: 0 };
-const overlayOpen = () => !$('catalog').hidden || !$('menu').hidden || !$('result').hidden;
+const overlayOpen = () => !$('menu').hidden || !$('result').hidden || !$('note').hidden;
 
 function event(e) {
   const nx = (e.clientX / innerWidth) * 2 - 1, ny = 1 - (e.clientY / innerHeight) * 2;
@@ -233,10 +246,12 @@ canvas.addEventListener('contextmenu', (e) => {
 });
 
 // Wait for a tap on one of the objects, or on a button: [{ id, label, kind }]
-function ask(objects, buttons = [], second = null) {
+// live: news (mail, a knock) ends the wait with 'news', so the caller can offer something else
+function ask(objects, buttons = [], second = null, live = false) {
   return new Promise((resolve) => {
-    const done = (o) => { picking = secondary = null; game.ready = false; canvas.style.cursor = ''; ui.actions(); resolve(o); };
+    const done = (o) => { picking = secondary = game.news = null; game.ready = false; canvas.style.cursor = ''; ui.actions(); resolve(o); };
     picking = { objects, done };
+    if (live) game.news = () => done('news');
     secondary = second && ((e) => { const r = second(e); if (r) done(r); });
     ui.actions(buttons.map((b) => ({ ...b, onClick: () => done(b.id) })));
     game.ready = true;
@@ -268,28 +283,11 @@ function teach(title, long, short) {
 }
 
 // ---------- shop menus ----------
-const sale = (ok) => { if (ok) { sfx.buy(); applyState(); persist(); game.onSale?.(); } else sfx.wrong(); return ok; };
-function openCatalog(tab) {
-  state.seen.catalog = true;
-  $('open-catalog').classList.remove('glow');
-  sfx.paper();
-  ui.catalog(state, {
-    buyTool: (id) => sale(eco.buy(state, id)),
-    buyFamily: (id) => sale(eco.buyFamily(state, id)),
-    restock: (id) => sale(eco.restock(state, id)),
-  }, tab);
-  $('c-close').focus({ preventScroll: true });
-}
-const closeCatalog = () => { $('catalog').hidden = true; sfx.paper(); game.onCatalogClosed?.(); };
-$('c-close').onclick = closeCatalog;
-$('open-catalog').onclick = () => openCatalog();
-// Nothing on the bench may change while a key is being worked on
-const allowShopping = (on) => { $('open-catalog').hidden = !on; };
-
 function openMenu() {
   $('m-sound').checked = !state.settings.muted; $('m-quick').checked = state.settings.quick;
   $('m-see').checked = !state.settings.solid; $('m-lens').checked = !state.settings.noLens; $('m-left').checked = state.settings.left;
-  $('m-stats').textContent = `Orders done: ${state.done}. Perfect matches: ${state.perfect}. Earned so far: $${state.earned}.`;
+  for (const k of Object.keys(saves.VOL)) $(`v-${k}`).value = state.settings.vol[k];
+  $('m-stats').textContent = `Jobs done: ${state.done}. Perfect matches: ${state.perfect}. Earned so far: $${state.earned}.`;
   $('m-quality').value = state.settings.quality;
   $('m-confirm').hidden = true; $('m-reset').hidden = false;
   $('menu').hidden = false;
@@ -300,6 +298,7 @@ $('m-close').onclick = () => { $('menu').hidden = true; };
 $('m-sound').onchange = (e) => { state.settings.muted = !e.target.checked; setMuted(state.settings.muted); persist(); };
 $('m-quick').onchange = (e) => { state.settings.quick = e.target.checked; persist(); };
 const setting = (id, key, invert) => { $(id).onchange = (e) => { state.settings[key] = e.target.checked !== invert; applySettings(); persist(); if (key === 'left' && rig.station) goTo(rig.station, 0.4); }; };
+for (const k of Object.keys(saves.VOL)) $(`v-${k}`).oninput = (e) => { state.settings.vol[k] = +e.target.value; setVolumes(state.settings.vol); persist(); };
 $('m-quality').onchange = (e) => { state.settings.quality = e.target.value; resize(); persist(); };
 setting('m-see', 'solid', true); setting('m-lens', 'noLens', true); setting('m-left', 'left', false);
 $('lens-toggle').onclick = () => { state.settings.noLens = !state.settings.noLens; sfx.click(); applySettings(); persist(); };
@@ -308,7 +307,7 @@ $('m-keep').onclick = () => { $('m-confirm').hidden = true; $('m-reset').hidden 
 $('m-erase').onclick = () => { saves.reset(); location.reload(); };
 addEventListener('keydown', (e) => {
   if (e.key !== 'Escape') return;
-  if (!$('menu').hidden) $('menu').hidden = true; else if (!$('catalog').hidden) closeCatalog();
+  if (!$('menu').hidden) $('menu').hidden = true; else if (os.open) game.leave?.();
 });
 
 // Something held up in front of you, free to turn over. Keys hang off `pivot`, centred on it.
@@ -327,14 +326,21 @@ const sizeHold = (width, height) => { // hold `pivot` where width x height metre
   pivot.rotation.set(0, 0, 0);
 };
 
+const makeTable = () => ({ update() {}, knock() {}, left() {} });
+
 // ---------- an envelope of work, start to finish ----------
 // Carry an envelope in front of you while you turn round with it
 const carry = (env, seconds = 0.5) => { hold.position.set(0, 0, 0); pivot.rotation.set(0, 0, 0); pivot.add(env); return flyTo(env, camera, { p: V(0.05, -0.1, -0.34), r: E(0.85, 0, 0.06), seconds }); };
 const atSpot = (env, spot, seconds = 0.7) => flyTo(env, world, { p: spot.p, r: spot.r, arc: 0.05, seconds });
 
-function newJob(order) {
-  const type = typeById(order.family), target = cutProfile(type, order.depths ||= randomDepths(type, Math.random, order.spread));
-  return { type, target, make: () => new Key(type, target, { original: true, finish: order.worn ? (/brass/i.test(type.finish) ? 'agedBrass' : 'steel') : type.finish }) };
+function originalOf(job) {
+  const type = typeById(job.family), target = cutProfile(type, job.depths);
+  return { type, target, original: new Key(type, target, { original: true, finish: job.worn ? (/brass/i.test(type.finish) ? 'agedBrass' : 'steel') : type.finish }) };
+}
+// A copy finished before the game was closed
+function rebuilt(made) {
+  const key = new Key(typeById(made.family)); key.profile.h.set(made.h); key.blade.refresh(); key.scale.setScalar(KEY); key.visible = false; scene.add(key);
+  return { key, right: made.input.right, score: made.score, input: made.input };
 }
 
 // Through the slot, into the basket
@@ -354,7 +360,7 @@ async function openEnvelope(order, env) {
   teach('Open the envelope', 'Tap the flap to tear it open.', 'Tap the envelope.');
   if (!state.settings.quick) await ask([env]);
   sfx.tear();
-  const { type, target, make } = newJob(order), original = make();
+  const { type, target, original } = originalOf(order);
   Object.assign(game, { type, target, original });
   original.scale.setScalar(KEY);
   env.add(original); original.position.set(0.012, 0.0045, -0.01); original.rotation.set(-Math.PI / 2, 0, 0.1);
@@ -378,13 +384,14 @@ async function workOrder(order, env) {
   shavings.clear();
   gear.vise.set(0);
   ui.slip(order);
-  const original = await openEnvelope(order, env), copies = [];
+  const original = await openEnvelope(order, env), copies = order.made.map(rebuilt);
   while (copies.length < order.copies) {
     order.now = copies.length;
     ui.slip(order);
     const copy = await cutOne(order, original);
     if (!copy) break;
     copies.push(copy);
+    order.made.push({ family: copy.key.type.id, h: Array.from(copy.key.profile.h, (v) => Math.round(v * 1e4) / 1e4), score: copy.score, input: copy.input }); persist();
   }
   game.ticking = false;
   if (copies.length < order.copies) { // set aside: everything goes back in its envelope
@@ -418,39 +425,204 @@ async function pack(order, original, copies, env) {
   await flyTo(env, world, { p: room.door.slotIn, r: E(0, Math.PI, 0), seconds: 0.3 });
   await flyTo(env, world, { p: room.door.outside.clone().add(V(0, -0.02, 0.1)), r: E(0.2, Math.PI, 0), seconds: 0.25 });
   env.visible = false;
-  return { original, all, copies, pay: eco.settle(order, copies.map((c) => c.input), game.clock) };
+  return { original, all, copies, seconds: game.clock };
 }
 
-async function playOrder() { // one envelope after another
-  const order = eco.makeOrder(state), env = makeEnvelope((order.no = state.done + 1));
-  game.step = 'home';
+// ---------- living here: the desk, the computer, the door ----------
+const envs = new Map(), cartons = new Map(); // what is lying about, by job or parcel number
+const benchSpots = [room.envelopeSpot, ...[0, 1, 2].map((i) => ({ p: V(-1.0, TOP + 0.013 + i * 0.06, -1.27), r: E(0, 0.05, 0) }))];
+const withStatus = (...st) => state.jobs.filter((j) => st.includes(j.status));
+const envOf = (job) => envs.get(job.no) || envs.set(job.no, makeEnvelope(job.no)).get(job.no);
+function cartonOf(o) {
+  if (!cartons.has(o.no)) {
+    const big = o.kind === 'tool' && eco.itemById(o.id).tier >= 3, c = makeCarton(...(o.kind !== 'tool' ? [0.24, 0.13, 0.19] : big ? [0.46, 0.34, 0.4] : [0.34, 0.22, 0.27]), o.kind === 'tool' ? 'FERROW' : 'BLANKS');
+    cartons.set(o.no, c); world.add(c);
+  }
+  return cartons.get(o.no);
+}
+function layOut() { // put everything the save says is here where it belongs
+  withStatus('slot').forEach((j, i) => { const e = envOf(j), t = room.door.basket(i); world.add(e); e.position.copy(t.p); e.rotation.copy(t.r); });
+  withStatus('bench').forEach((j, i) => { const e = envOf(j), t = benchSpots[i]; world.add(e); e.position.copy(t.p); e.rotation.copy(t.r); });
+  state.orders.filter((o) => o.here).forEach((o, i) => { const c = cartonOf(o); c.position.copy(room.door.crate(i)); c.rotation.y = Math.PI + 0.2 * (i % 3) - 0.15; });
+}
+
+function news(e) {
+  if (e.mail) { sfx.mail(); paintTube(); if (os.open) os.draw(); else if (game.step === 'home') ui.toast(`Mail from ${senderOf(e.mail.from).name}`); }
+  if (e.slot) dropIn(envOf(e.slot), withStatus('slot').length - 1);
+  if (e.parcel) { sfx.knock(2); setTimeout(() => sfx.thump(), 900); layOut(); ui.toast('A delivery, inside your door.'); }
+  e.visit && table.knock(e.visit); e.left && table.left(e.left);
+  applyMoney(); persist();
+  game.news?.();
+}
+const applyMoney = () => { ui.setMoney(state.money); ui.setHeat(state.heat); };
+
+const os = new OS({
+  accept(no) { const ok = jobs.accept(state, no); if (ok) { sfx.click(); applyMoney(); persist(); if (jobs.active(state).length >= jobs.slots(state) || !jobs.offers(state).length) setTimeout(() => game.leave?.(), 650); } else sfx.wrong(); return ok; },
+  decline(no) { jobs.decline(state, no); sfx.key(); persist(); },
+  answer(id, i) { const ok = jobs.answer(state, id, i); if (ok) { sfx.key(); applyMoney(); persist(); } else sfx.wrong(); return ok; },
+  order(kind, id) { const o = eco.order(state, kind, id); if (o) { jobs.ship(state, o); sfx.buy(); applyMoney(); persist(); } else sfx.wrong(); return o; },
+  read() { paintTube(); persist(); }, settings: openMenu, leave: () => game.leave?.(),
+  rect() { // the glass, as it lies on the screen; the whole screen where that would be too small to read
+    if (innerWidth < 760 || innerHeight < 520) return { x: 0, y: 0, w: innerWidth, h: innerHeight };
+    const c = room.crt.center, at = (sx, sy) => V(c.x + Math.cos(CRT.yaw) * sx * CRT.w / 2, c.y + sy * CRT.h / 2, c.z - Math.sin(CRT.yaw) * sx * CRT.w / 2).project(camera), a = at(-1, 1), b = at(1, -1);
+    const x = (a.x + 1) * innerWidth / 2, y = (1 - a.y) * innerHeight / 2; return { x, y, w: (b.x + 1) * innerWidth / 2 - x, h: (1 - b.y) * innerHeight / 2 - y };
+  },
+});
+document.addEventListener('contextmenu', (e) => { if (os.open && e.target.closest('#os')) { e.preventDefault(); game.leave?.(); } });
+
+async function useComputer() {
+  game.step = 'crt-go';
+  sfx.click();
+  await goTo('crt', 0.7);
+  rig.update(0);
+  document.body.classList.add('at-crt');
+  game.step = 'crt'; game.ready = true;
+  await new Promise((done) => { game.leave = done; os.show(state); });
+  game.leave = null; game.ready = false;
+  os.hide(); document.body.classList.remove('at-crt');
+  sfx.click(); paintTube(); persist();
+}
+
+// What would be worth doing now, for the line at the bottom
+function prompt() {
+  const bench = withStatus('bench'), slot = withStatus('slot'), here = state.orders.some((o) => o.here), unread = state.mail.filter((m) => !m.read).length, n = (j) => String(j.no).padStart(3, '0');
+  if (withStatus('visiting').length) return ['Somebody is at the door', 'Three knocks. Then nothing.'];
+  if (withStatus('left').length) return ['Something heavy is inside your door', 'They let themselves out.'];
+  if (slot.length) return [slot.length > 1 ? `${slot.length} envelopes in the basket` : `Job ${n(slot[0])} is in the basket`, 'Turn round to the door and collect it.'];
+  if (here) return ['A box by the door', 'Ferrow Supply has been. Go and open it.'];
+  if (withStatus('table').length) return ['It’s still on the side table', 'Closed, for now.'];
+  if (bench.length) return [`Job ${n(bench[0])} is on the bench`, 'Tap the envelope when you’re ready.'];
+  if (unread) return [unread > 1 ? `${unread} unread messages` : 'One unread message', 'Tap the computer to read your mail.'];
+  if (withStatus('coming').length) return ['On its way', 'Listen for the mail slot.'];
+  if (state.orders.length) return ['Waiting for Ferrow Supply', 'There may be work in the inbox meanwhile.'];
+  return ['Quiet', jobs.offers(state).length ? 'There are offers in the inbox.' : 'Rain. Something will come.'];
+}
+
+async function home() {
   goTo('home', 0.9);
-  await wait(0.8);
-  dropIn(env);
-  say('Something came through the slot', 'Tap the door to turn round.');
-  game.step = 'mail';
-  await ask([room.door.hit], [{ id: 'door', label: 'Turn to the door' }]);
-  game.step = 'collect';
-  await goTo('slot', 1);
-  teach('Collect it', 'Tap the envelope in the basket.', 'Tap the envelope.');
-  await ask([env]);
-  sfx.paper();
-  carry(env);
-  goTo('bench', 1);
-  await wait(0.7);
-  await atSpot(env, room.envelopeSpot);
-  const out = await workOrder(order, env);
-  if (!out) { state.lastOrder = order.kind; env.removeFromParent(); return; }
-  const { pay, copies, original, all } = out, level = eco.levelOf(state.rep);
-  game.pay = pay; game.score = copies[pay.worst].score;
-  state.money += pay.total; state.earned += pay.total; state.rep = Math.max(0, state.rep + pay.rep);
-  state.done++; if (pay.grade === 'perfect') state.perfect++;
-  state.lastOrder = order.kind; state.lastFamily = order.family;
-  persist(); applyState();
-  pay.total > 0 ? sfx.cash() : sfx.wrong();
-  await ui.result({ target: original.profile, copy: copies[pay.worst].key.profile, score: game.score, pay, order, news: eco.levelOf(state.rep) > level ? 'Word is getting round. New kinds of work, and new blanks at the supplier.' : '', onCatalog: () => openCatalog() });
+  for (;;) {
+    game.step = 'home'; ui.slip(null);
+    say(...prompt());
+    const bench = withStatus('bench'), visit = withStatus('visiting')[0], left = withStatus('left')[0], onTable = withStatus('table')[0], door = visit || left || withStatus('slot').length || state.orders.some((o) => o.here);
+    mood.quiet = !!visit;
+    const b = [{ id: 'crt', label: 'Computer', kind: door || onTable || bench.length ? 'secondary' : 'primary' }];
+    if (bench.length) b.push({ id: bench[0].no, label: `Job ${String(bench[0].no).padStart(3, '0')}`, kind: door ? 'secondary' : 'primary' });
+    if (onTable) b.push({ id: 'table', label: 'Side table', kind: 'primary' });
+    b.push({ id: 'door', label: 'Door', kind: door ? 'primary' : 'secondary' });
+    const o = await ask([room.crt.hit, ...bench.map((j) => envs.get(j.no))], b, null, true);
+    if (o === 'news') continue;
+    if (o === 'crt' || o === room.crt.hit) { await useComputer(); goTo('home', 0.6); continue; }
+    if (o === 'table') { await table.work(onTable); goTo('home', 0.9); continue; }
+    if (o === 'door') { const job = await atDoor(); if (job) await doJob(job); goTo('home', 0.9); continue; }
+    const job = bench.find((j) => j.no === o || envs.get(j.no) === o);
+    if (job) { await doJob(job); goTo('home', 0.9); }
+  }
+}
+
+// Everything that comes in comes in here. Returns a job if you carried exactly one to an empty bench.
+async function atDoor() {
+  const left = () => withStatus('left')[0], visit = () => withStatus('visiting')[0], parcels = () => state.orders.filter((o) => o.here), slot = () => withStatus('slot');
+  let first = true;
+  for (;;) {
+    if (visit()) { await table.answerDoor(visit()); return null; }
+    const only = slot().length && !parcels().length && !left();
+    game.step = only ? 'collect' : 'door';
+    await goTo(only ? 'slot' : parcels().length || left() ? 'floor' : 'door', first ? 1 : 0.6);
+    if (!slot().length && !parcels().length && !left() && !first) return null;
+    first = false;
+    if (only) teach('Collect it', 'Tap the envelope in the basket.', 'Tap the envelope.');
+    else say(parcels().length ? 'Open the delivery' : left() ? 'They left it here' : 'The corridor is quiet', parcels().length ? 'Tap a box to cut the tape.' : left() ? 'Tap it to haul it to the side table.' : 'Nothing in the basket.');
+    const boxes = parcels().map((o) => cartonOf(o)), mine = slot().map((j) => envs.get(j.no)), big = left() && table.meshOf(left());
+    const o = await ask([...boxes, ...mine, ...(big ? [big] : [])], [{ id: 'back', label: 'Turn back', kind: 'secondary' }, ...(mine.length && !only ? [{ id: 'mail', label: 'Collect the mail', kind: 'secondary' }] : []), ...(boxes.length ? [{ id: 'box', label: 'Open a box' }] : [])], () => 'back', true);
+    if (o === 'news') continue;
+    if (o === 'back') return null;
+    if (big && o === big) { await table.haul(left()); return null; }
+    if (o === 'box' || boxes.includes(o)) { await openParcel(parcels()[Math.max(0, boxes.indexOf(o))]); if (!parcels().length && !slot().length && !left()) return null; continue; }
+    // Take the whole basket at once
+    const list = slot(), had = withStatus('bench').length;
+    sfx.paper();
+    list.forEach((j) => { j.status = 'bench'; });
+    persist();
+    list.forEach((j, i) => { const e = envs.get(j.no); setTimeout(() => carry(e), i * 120); });
+    goTo('bench', 1);
+    await wait(0.75);
+    await Promise.all(list.map((j, i) => atSpot(envs.get(j.no), benchSpots[had + i])));
+    sfx.paper();
+    return list.length === 1 && !had ? list[0] : null;
+  }
+}
+
+async function doJob(job) {
+  const env = envs.get(job.no);
+  // The one being worked on gets the good spot under the lamp
+  const here = withStatus('bench').find((j) => j !== job && envs.get(j.no).position.distanceTo(benchSpots[0].p) < 0.05);
+  if (here) atSpot(envs.get(here.no), benchSpots[1 + withStatus('bench').indexOf(here) % 3]);
+  atSpot(env, benchSpots[0], 0.5);
+  const out = await workOrder(job, env);
+  if (!out) return;
+  const { copies, original, all, seconds } = out, level = eco.levelOf(state.rep);
+  const pay = (game.pay = jobs.finish(state, job.no, copies.map((c) => c.input), seconds));
+  persist();
+  envs.delete(job.no);
+  if (pay) {
+    game.score = copies[pay.worst].score;
+    applyState();
+    pay.total > 0 ? sfx.cash() : sfx.wrong();
+    await ui.result({ target: original.profile, copy: copies[pay.worst].key.profile, score: game.score, pay, order: job, news: eco.levelOf(state.rep) > level ? 'Word is getting round. Expect new kinds of work, and new patterns at Ferrow Supply.' : '' });
+  }
   ui.slip(null);
   all.forEach((k) => k.dispose()); env.removeFromParent();
+}
+
+// ---------- deliveries ----------
+const boundsOf = (o, pad = 0.1) => { const b = new THREE.Box3().setFromObject(o); return { min: b.min.addScalar(-pad), max: b.max.addScalar(pad) }; };
+async function openParcel(o) {
+  const c = cartonOf(o), { min, max } = boundsOf(c, 0.06);
+  game.step = 'parcel';
+  await goTo(view(min, max, Math.PI - 0.25, 0.75, 34, 0.6), 0.6);
+  const name = o.kind === 'tool' ? eco.itemById(o.id).name : `${typeById(o.id).name} blanks`;
+  say(name, 'Tap to cut the tape.');
+  await ask([c]);
+  sfx.tape();
+  await tween(0.55, (k) => c.userData.lid(k));
+  const got = eco.unpack(state, o.no);
+  persist(); cartons.delete(o.no);
+  if (got) await (got.kind === 'tool' ? install(got.id, c) : shelve(got, c));
+  await tween(0.25, (k) => { c.scale.set(1, 1 - k * 0.97, 1); });
+  c.removeFromParent(); layOut();
+}
+async function shelve(o, carton) {
+  const type = typeById(o.id), board = room.boards.find((b) => b.type === type), old = o.kind === 'family' ? null : state.stock[type.id] - o.size;
+  const keys = Array.from({ length: 6 }, (_, i) => { const k = new Key(type); k.scale.setScalar(KEY); world.add(k); k.position.copy(carton.position).add(V((i - 2.5) * 0.02, 0.06, 0)); return k; });
+  sfx.clink();
+  board.setStock(old);
+  goTo(stationOf(board), 1.1);
+  await Promise.all(keys.map((k, i) => wait(0.07 * i + 0.01).then(() => flyTo(k, world, { p: V(board.x + (i - 2.5) * 0.045, board.y + 0.05, -1.76), r: E(0, 0, -Math.PI / 2), s: KEY, arc: 0.35, seconds: 1 })).then(() => sfx.clink())));
+  applyState(); keys.forEach((k) => k.dispose());
+  say(`${type.name} ${type.code}`, o.kind === 'family' ? 'A new pattern on the rack. People who use it will start writing.' : `${state.stock[type.id]} on the hooks.`);
+  await wait(0.9);
+}
+// Out of the carton, across the room, on to the bench
+async function install(id, carton) {
+  const item = eco.itemById(id);
+  game.step = 'install';
+  if (id === 'hatch') { await table.fitHatch(); applyState(); } else {
+    applyState();
+    const files = (eco.FILES_FROM[id] || []).map((f) => gear.tools[f]?.obj).filter(Boolean);
+    const things = gear.machines[id] ? [gear.machines[id].group] : files.length ? files : id === 'vise2' ? [gear.vise.group] : [room.extras[id]];
+    const fixed = things[0] === room.extras[id], ends = things.map((t) => ({ p: t.position.clone(), q: t.quaternion.clone(), s: t.scale.x }));
+    const target = boundsOf(things[0], gear.machines[id] ? 0.07 : 0.14);
+    if (!fixed) things.forEach((t, i) => { t.position.copy(carton.position).add(V(0, 0.1 + i * 0.03, 0)); t.scale.setScalar(ends[i].s * 0.5); });
+    else things[0].visible = false;
+    if (!fixed) await Promise.all(things.map((t, i) => flyTo(t, world, { p: t.position.clone().add(V(0, 0.28, -0.1)), q: ends[i].q, s: ends[i].s * 0.62, seconds: 0.6 })));
+    const yaw = id === 'heavy' || id === 'stand' || id === 'picks' || id === 'cabinet' ? Math.PI / 2 : id === 'express' ? Math.PI : -0.1;
+    goTo(view(target.min, target.max, yaw, 0.3, 34, 0.7), 1.2);
+    if (fixed) { await wait(1.1); things[0].visible = true; await tween(0.45, (k) => things[0].position.set(0, 0.22 * (1 - k), 0), (t) => t * t); } else await Promise.all(things.map((t, i) => flyTo(t, world, { p: ends[i].p, q: ends[i].q, s: ends[i].s, arc: 0.3, seconds: 1.3 })));
+    sfx.clunk(); sfx.thump(); rig.shake = 0.012;
+  }
+  sfx.level();
+  say(item.name, item.text);
+  await ask([], [{ id: 'ok', label: 'Good' }]);
 }
 
 const held = () => camera.aspect < 0.9;
@@ -490,23 +662,31 @@ async function compareInHand(original, board) {
   return r;
 }
 
+// The organizer's lamps: the right family and one decoy, if you own it
+const hintLamps = [0, 1].map(() => { const l = new THREE.PointLight(0x6dff5a, 0, 0.5, 1.2); scene.add(l); return l; });
+function hintLights(type, boards) {
+  const on = eco.owns(state, 'organizer') && boards.length > 2, others = boards.filter((b) => b.type !== type);
+  const two = on ? [boards.find((b) => b.type === type), others[type.cuts.length % others.length]].filter(Boolean) : [];
+  hintLamps.forEach((l, i) => { l.intensity = two[i] ? 0.5 : 0; if (two[i]) l.position.set(two[i].x, two[i].y - 0.02, -1.66); });
+}
+
 async function pickBlank(order, original) {
   game.step = 'pick';
-  allowShopping(true);
   const narrow = held();
   carryOriginal(original);
   await goTo('wall', 0.9);
-  game.onSale = () => {};
   try {
     for (;;) {
       const boards = room.boards.filter((b) => b.stock > 0);
+      hintLights(original.type, boards);
       const mine = room.boards.find((b) => b.type === original.type);
       if (mine.stock < 1) {
-        // Never stuck: the supplier sends a few samples when you can't pay for a box
-        teach('Out of blanks', `The ${original.type.name} hooks are empty. Order more from the catalog.`);
-        if (state.money < eco.PACK.price) { eco.rescue(state, original.type.id); applyState(); persist(); ui.toast('Your supplier sent six samples, free of charge.'); continue; }
-        const b = await ask([], [{ id: 'order', label: `Order ${eco.PACK.size} for $${eco.PACK.price}` }]);
-        if (b) sale(eco.restock(state, original.type.id));
+        const pack = eco.packOf(state);
+        teach('Out of blanks', `The ${original.type.name} hooks are empty. A runner can bring a box now.`);
+        if (state.money < pack.price) { eco.rescue(state, original.type.id); applyState(); persist(); ui.toast('Ferrow Supply pushed six samples through the slot. No charge.'); continue; }
+        const b = await ask([], [{ id: 'giveup', label: 'Set the job aside', kind: 'secondary' }, { id: 'order', label: `${pack.size} for $${pack.price}` }]);
+        if (b === 'giveup') return null;
+        state.money -= pack.price; state.stock[original.type.id] += pack.size; sfx.slot(); sfx.buy(); applyState(); persist();
         continue;
       }
       teach('Find the matching blank', 'Compare the key in your hand with the wall. Tap a panel to walk up to it.', 'Tap a panel to walk up to it.');
@@ -541,7 +721,7 @@ async function pickBlank(order, original) {
       if (narrow) hold.position.z = -0.2;
       return blank;
     }
-  } finally { game.onSale = null; allowShopping(false); }
+  } finally { clip.visible = false; hintLamps.forEach((l) => (l.intensity = 0)); }
 }
 
 const toTray = (key, seconds = 0.8) => flyTo(key, world, { p: room.blankSpot.p, r: room.blankSpot.r, s: KEY, arc: 0.03, seconds });
@@ -660,6 +840,7 @@ async function file(original, piece) {
 
 // 7. Sweep up
 async function brush(piece) {
+  if (eco.owns(state, 'vac')) { shavings.clear(); piece.key.userData.dirty = false; return; }
   piece.key.userData.dirty = shavings.left() > 12;
   if (!piece.key.userData.dirty || state.settings.quick) { piece.key.userData.dirty = false; return; }
   game.step = 'brush';
@@ -703,7 +884,6 @@ async function finishing(blank) {
 // 10. Compare the two before you let it go
 async function lookOver(original, blank) {
   game.step = 'check';
-  allowShopping(false);
   goTo('bench', 0.5);
   sizeHold(0.085, 0.098);
   await Promise.all([holdUp(original, { y: 0.0255, seconds: 0.5 }), holdUp(blank, { y: -0.0055, seconds: 0.5 })]);
@@ -774,12 +954,12 @@ async function duplicate(original, blank) {
 async function jump({ type: id = 'larch', stage = 'file', tool, done = 1, marks = true } = {}) {
   const type = typeById(id), depths = [1.2, 0.7, 1.45, 0.7, 0.95, 0.7].slice(0, type.cuts.length);
   const target = cutProfile(type, depths), original = new Key(type, target, { original: true }), blank = new Key(type);
-  const order = { name: 'House key', copies: 1, price: 12, now: 0, no: state.done + 1, family: id };
+  const order = { name: 'House key', copies: 1, price: 12, now: 0, no: 1, family: id };
   $('title').hidden = true;
   Object.assign(game, { type, target, original, order });
   state.seen = Object.fromEntries(['Mark the notches', 'File the notches', 'Brush it off'].map((k) => [k, 3]));
   if (tool) state.equipped = tool;
-  ui.setMoney(state.money); ui.slip(order); allowShopping(false);
+  ui.setMoney(state.money); ui.slip(order);
   for (const k of [original, blank]) { k.scale.setScalar(KEY); scene.add(k); }
   const grab = new THREE.Object3D(); blank.add(grab); blank.userData.grab = grab;
   const piece = (game.work = new Workpiece(blank));
@@ -801,11 +981,12 @@ function resize() {
   renderer.setPixelRatio(dpr / n);
   renderer.setSize(innerWidth, innerHeight, false);
   camera.aspect = innerWidth / innerHeight;
-  rig.resize();
+  rig.resize(); rig.update(0);
+  os.place();
 }
 addEventListener('resize', resize);
 
-const mood = { siren: 0 };
+
 let prev = performance.now(), slow = 0, frames = 0;
 function frame(now) {
   requestAnimationFrame(frame);
@@ -824,7 +1005,11 @@ function frame(now) {
   game.active?.update(dt);
   game.active?.tick?.();
   if (game.ticking && !overlayOpen() && !document.hidden) { game.clock += Math.min(raw, 1); if (game.order.rush) ui.clock(game.order, game.clock); }
+  if (game.living && !overlayOpen() && !document.hidden) { const all = jobs.tick(state, Math.min(raw, 1)); all.forEach(news); if ((game.saved = (game.saved || 0) + raw) > 20) { game.saved = 0; persist(); } }
+  ambience(dt, { near: rig.station === STATIONS.crt ? 1 : 0.2, quiet: mood.quiet, siren: mood.siren });
+  room.door.time = state.t;
   room.update(dt, mood);
+  table.update(dt, now / 1000);
   shavings.update(dt);
   for (const s of Object.values(sparks)) s.update(dt);
   rig.update(dt);
@@ -843,19 +1028,19 @@ function frame(now) {
 }
 const lensAt = V(0, 0, 0);
 
-setMuted(state.settings.muted);
-applyState();
+setMuted(state.settings.muted); setVolumes(state.settings.vol);
+const table = makeTable();
+applyState(); layOut();
 applySettings();
 for (const l of scene.children) if (l.isLight) inLens(l);
 inLens(shavings.mesh);
 resize();
-room.crt.show([['1 UNREAD', 14, 34, 30], ['-', 14, 44, 196, '#2b9a48'], ['SPARE KEY', 14, 74, 24]]);
 goTo('title', 0);
 requestAnimationFrame(frame);
 if (DEV) {
   Object.assign(window, {
     game, gameView: { renderer, camera, rig, scene, gear, goTo, STATIONS, work, machineView, room },
-    dev: { jump, get state() { return state; }, grant(s = {}) { Object.assign(state, s); for (const f of state.families) state.stock[f] ??= 24; applyState(); persist(); } },
+    dev: { jump, get state() { return state; }, grant(s = {}) { Object.assign(state, s); for (const f of state.families) state.stock[f] ??= 24; applyState(); layOut(); persist(); }, jobs, eco, news },
   });
 }
 $('start').disabled = false;
@@ -865,6 +1050,10 @@ $('start').onclick = async () => {
   initAudio();
   sfx.click();
   $('title').hidden = true;
-  ui.setMoney(state.money);
-  for (;;) await playOrder();
+  applyMoney();
+  $('hud').hidden = false;
+  game.living = true;
+  if (jobs.begin(state)) { sfx.mail(); paintTube(); persist(); }
+  if (!jobs.active(state).length && !jobs.offers(state).length && !state.later.length) { jobs.refill(state); paintTube(); persist(); }
+  await home();
 };

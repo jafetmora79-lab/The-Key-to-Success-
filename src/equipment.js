@@ -9,8 +9,8 @@ import { VISE_POS } from './apartment.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z), TOP = BENCH.top;
 const MACHINES = {
-  maglamp: [0.135, -1.69, 0], caliper: [0.37, -1.27, 0.1], jig: [0.53, -1.29, -0.12], rotary: [0.67, -1.52, 0], assist: [0.86, -1.55, 0],
-  duplicator: [1.17, -1.53, 0], mpress: [-0.76, -1.6, 0], polisher: [-1.06, -1.55, 0], deburr: [-1.38, -1.55, 0],
+  maglamp: [0.135, -1.69, 0], caliper: [-0.76, -1.22, 0.1], jig: [-0.78, -1.4, 0.3], rotary: [1.27, -1.34, 0], assist: [1.84, -1.5, 0],
+  duplicator: [1.5, -1.5, 0], mpress: [-0.98, -1.62, 0], polisher: [-1.25, -1.55, 0], deburr: [-1.53, -1.55, 0],
 };
 const FILES = { worn: 'worn', tri: 'tri', needle: 'needle', flat: 'flat', half: 'half', premium: 'premium', coarse: 'premium' };
 
@@ -23,7 +23,7 @@ export class Equipment {
     this.work.scale.setScalar(KEY);
     this.work.position.copy(VISE_POS).y += WORK_Y * MM;
     scene.add(this.work);
-    this.homes = { ...homes, rotary: { p: V(0.67, TOP + 0.026, -1.565), r: new THREE.Euler(0.16, 0, 0) }, assist: { p: V(0.86, TOP + 0.109, -1.67), r: new THREE.Euler() } };
+    this.homes = { ...homes, rotary: { p: V(1.27, TOP + 0.026, -1.385), r: new THREE.Euler(0.16, 0, 0) }, assist: { p: V(1.84, TOP + 0.109, -1.62), r: new THREE.Euler() } };
     this.tools = {};
     this.machines = {};
     this.#tool('chisel', makeChisel());

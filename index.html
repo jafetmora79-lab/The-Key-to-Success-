@@ -18,7 +18,7 @@
   </div>
   <div id="corner">
     <div id="slip" class="plate" hidden><strong id="slip-no"></strong><span id="slip-pic" aria-hidden="true"></span><span id="slip-name"></span><span id="slip-info"></span><span id="slip-time"></span></div>
-    <div id="tabs"><button id="open-catalog">Supplier</button><button id="open-menu">Menu</button></div>
+    <div id="tabs"><button id="open-menu">Menu</button></div>
   </div>
   <div id="readout" hidden></div>
   <div id="chips" role="radiogroup" aria-label="File in hand"></div>
@@ -48,23 +48,22 @@
     <dl id="r-parts"></dl>
     <dl id="r-pay"></dl>
     <p id="r-news"></p>
-    <div class="row"><button id="again" class="primary">Back to work</button><button id="r-catalog" class="secondary">Supplier</button></div>
+    <div class="row"><button id="again" class="primary">Back to work</button></div>
   </div>
 </section>
 
-<section id="catalog" class="overlay" hidden>
-  <div class="clipboard" role="dialog" aria-modal="true" aria-labelledby="c-title">
-    <header><h2 id="c-title">Supplier</h2><output id="c-money"></output><button id="c-close" class="secondary">Close</button></header>
-    <p id="c-rep"></p>
-    <div id="c-tabs" role="tablist"><button role="tab" data-tab="tools">Equipment</button><button role="tab" data-tab="blanks">Key blanks</button></div>
-    <div id="c-list"></div>
-  </div>
+<section id="note" class="overlay" hidden>
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="n-title"><h2 id="n-title"></h2><p id="n-text"></p><div class="row" id="n-row"></div></div>
 </section>
 
 <section id="menu" class="overlay" hidden>
-  <div class="ticket" role="dialog" aria-modal="true" aria-labelledby="m-title">
+  <div class="ticket wide" role="dialog" aria-modal="true" aria-labelledby="m-title">
     <h2 id="m-title">Menu</h2>
     <label><input type="checkbox" id="m-sound"> Sound</label>
+    <label class="pick">Volume <input type="range" min="0" max="1" step="0.05" id="v-all"></label>
+    <label class="pick">Tools and machines <input type="range" min="0" max="1" step="0.05" id="v-work"></label>
+    <label class="pick">Room and weather <input type="range" min="0" max="1" step="0.05" id="v-room"></label>
+    <label class="pick">Computer and signals <input type="range" min="0" max="1" step="0.05" id="v-ui"></label>
     <label><input type="checkbox" id="m-quick"> Work faster: skip looking keys over, brushing, and tapping envelopes</label>
     <label class="pick">Picture <select id="m-quality"><option value="retro">Retro</option><option value="balanced">Balanced</option><option value="sharp">Sharp</option></select></label>
     <label><input type="checkbox" id="m-see"> See through the tool where it touches the key</label>
