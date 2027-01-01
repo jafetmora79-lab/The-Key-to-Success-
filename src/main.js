@@ -52,10 +52,12 @@ scene.add(new THREE.HemisphereLight(0xfff6ea, 0x8d7660, 0.95));
 const sun = new THREE.DirectionalLight(0xffe9cb, 2.7);
 sun.castShadow = true;
 sun.shadow.mapSize.set(1536, 1536);
+sun.shadow.radius = 3.5; // soft edges
 scene.add(sun, sun.target);
-const lamp = new THREE.PointLight(0xffc27a, 0.2, 1.4, 2);
-lamp.position.set(-0.17, TOP + 0.33, VISE_POS.z - 0.06);
-scene.add(lamp);
+const lamp = new THREE.SpotLight(0xffd6a0, 0.2, 1.6, 0.85, 0.9, 2);
+lamp.position.set(-0.19, TOP + 0.35, VISE_POS.z - 0.16);
+lamp.target.position.copy(VISE_POS).add(V(0.02, 0.09, 0));
+scene.add(lamp, lamp.target);
 // One light follows the action, so close-ups get crisp shadows from the same small map.
 function lightOn(center, size, from = [-1.1, 2.9, 1.9]) {
   sun.target.position.copy(center);
@@ -115,7 +117,7 @@ const STATIONS = {
   bench: view(atBench(-0.16, 0, -0.03), atBench(0.27, 0.15, 0.14), -0.3, 0.5, 30, 0.45),
   vise: view(atBench(-0.06, 0.01, 0), atBench(0.1, 0.12, 0.13), -0.42, 0.36, 26, 0.3, 1.12),
   // Precision: the blade fills two thirds of the width, the original right above it
-  work: { ...precise(-2.6, 11.8, -0.75, 8.35, 1), from: TASK },
+  work: { ...precise(-2.6, 11.8, -0.6, 8.7, 1), from: TASK },
   mark: { ...precise(-4.5, 15.5, -5.2, 8.6, 1), from: TASK },
   sweep: { ...precise(-6, 19, -6, 9, 1), from: TASK },
   // Workbench: step back from the same place to see the vise and the files around it
@@ -817,7 +819,7 @@ function frame(now) {
   const f = game.active, close = f instanceof Filing && rig.now.lift > 0.69, lens = close && !state.settings.noLens;
   if ($('lens').hidden === close) $('lens').hidden = !close;
   $('lens').classList.toggle('on', lens);
-  if (lens) drawLens(renderer, scene, rig, work.localToWorld(lensAt.copy(f.eye)), $('lens-glass'), (f.magnify ? 2.4 : 1.6) * (innerWidth < 700 ? 1.5 : 1));
+  if (lens) drawLens(renderer, scene, rig, work.localToWorld(lensAt.copy(f.eye)), $('lens-glass'), (f.magnify ? 1.9 : 1.15) * (innerWidth < 700 ? 2 : 1));
 }
 const lensAt = V(0, 0, 0);
 

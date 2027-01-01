@@ -11,7 +11,7 @@ import { see } from './see.js';
 
 const STROKE = 12;       // how far the file slides each way before you must come back (36 mm)
 const REACH = 62;        // key units of stroke per screen height dragged
-const GLIDE = 0.55;      // how much of that you see the file travel
+const GLIDE = 0.42;      // how much of that you see the file travel
 const SNAP = 0.25;       // the file settles into a chisel mark this close
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const ray = new THREE.Raycaster();
@@ -218,7 +218,7 @@ export class Marking {
     const tip = V(this.x, 2.1, BLADE.thickness / 2).addScaledVector(this.out, this.gap * 0.9);
     see.at(this.space.localToWorld(V(this.x, 2.1, BLADE.thickness / 2)), 2 * KEY, 2.2 * KEY, this.gap < 1 ? 1 : 0.55);
     this.chisel.pose(tip, this.q, dt);
-    const cap = tip.clone().addScaledVector(this.out, 69 * MM_IN_KEY + this.swing * 5);
+    const cap = tip.clone().addScaledVector(this.out, 52 * MM_IN_KEY + this.swing * 5);
     this.hammer.pose(cap, this.q, dt);
   }
   dispose() { this.chisel.release(); this.hammer.release(); }

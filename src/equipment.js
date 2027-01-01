@@ -3,6 +3,7 @@ import * as THREE from '../vendor/three.module.js';
 import { makeVise, WORK_Y } from './vise.js';
 import { makeFile, makeChisel, makeHammer, makeBrush } from './tools.js';
 import { MODELS, makeRotary, makeAssistHead } from './machines.js';
+import { contactShadows } from './build.js';
 import { KEY, MM, BENCH } from './dims.js';
 import { VISE_POS } from './booth.js';
 
@@ -46,6 +47,8 @@ export class Equipment {
       m.group.scale.setScalar(MM);
       m.group.position.set(x, TOP, z); m.group.rotation.y = yaw;
       this.world.add(m.group);
+      const b = new THREE.Box3().setFromObject(m.group), w = b.max.x - b.min.x, d = b.max.z - b.min.z;
+      contactShadows(this.world, [[(b.min.x + b.max.x) / 2, TOP + 0.001, (b.min.z + b.max.z) / 2, w * 1.25 + 0.02, d * 1.25 + 0.02]]);
       if (id === 'rotary') this.#tool('rotary', makeRotary());
       if (id === 'assist') this.#tool('assist', makeAssistHead());
     }

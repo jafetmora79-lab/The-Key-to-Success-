@@ -36,6 +36,7 @@ export const ui = {
   slip(order) {
     $('slip').hidden = !order;
     if (!order) return;
+    $('slip').classList.toggle('rush', !!order.rush);
     $('slip-name').textContent = order.name;
     const bits = [];
     if (order.copies > 1) bits.push(`Copy ${Math.min(order.copies, (order.now || 0) + 1)} of ${order.copies}`);

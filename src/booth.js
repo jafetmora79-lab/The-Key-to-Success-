@@ -1,7 +1,7 @@
 // The mall booth: pegboard wall of blanks, bench, glass counter, and a bit of mall outside. In metres.
 // World: wall at z=-1.8, you stand around z=-0.3, counter at z=0.9, customers beyond it.
 import * as THREE from '../vendor/three.module.js';
-import { box, cyl, rod, add, mat, metal, smoothMetal, instanced, sign, pegboard, canvasTexture, bake, slab, unseen } from './build.js';
+import { box, cyl, rod, add, mat, metal, smoothMetal, instanced, sign, pegboard, canvasTexture, bake, slab, unseen, contactShadows } from './build.js';
 import { KEY_TYPES } from './keytypes.js';
 import { wallGeometry, keyMaterial, plasticMaterial } from './keys.js';
 import { KEY, MM, BENCH, COUNTER } from './dims.js';
@@ -14,7 +14,7 @@ const pick = (a) => a[Math.floor(Math.random() * a.length)];
 
 const unitBox = new THREE.BoxGeometry(1, 1, 1);
 const plain = new THREE.MeshStandardMaterial({ roughness: 0.85 });
-const clear = (color, opacity) => new THREE.MeshStandardMaterial({ color, transparent: true, opacity, roughness: 0.08, metalness: 0.1, depthWrite: false });
+const clear = (color, opacity) => new THREE.MeshStandardMaterial({ color, transparent: true, opacity, roughness: 0.04, metalness: 0.15, envMapIntensity: 1.2, depthWrite: false });
 
 export function makeBooth(scene) {
   const g = new THREE.Group();
@@ -23,11 +23,12 @@ export function makeBooth(scene) {
   g.add(fixed);
 
   const floorTex = canvasTexture(256, 256, (c) => {
-    c.fillStyle = '#d3bf9f'; c.fillRect(0, 0, 256, 256);
+    c.fillStyle = '#a5917a'; c.fillRect(0, 0, 256, 256);
     for (let i = 0; i < 1100; i++) {
-      c.fillStyle = pick(['#b98f63', '#efe2c8', '#a67a55', '#8d8073']);
+      c.fillStyle = pick(['#94795c', '#bdab92', '#8c6c50', '#7b6f63']);
       c.fillRect(Math.random() * 256, Math.random() * 256, 1 + Math.random() * 3, 1 + Math.random() * 3);
     }
+    c.strokeStyle = 'rgba(70,52,38,.5)'; c.lineWidth = 3; c.strokeRect(0, 0, 256, 256);
   }, { repeat: [16, 16] });
   add(g, new THREE.PlaneGeometry(20, 20), new THREE.MeshStandardMaterial({ map: floorTex, roughness: 0.55 }), 0, 0, 4).rotation.x = -Math.PI / 2;
 
@@ -41,6 +42,7 @@ export function makeBooth(scene) {
   sidePanels(g, fixed);
   mall(fixed);
   header(fixed);
+  neighbours(fixed);
   bake(fixed);
   return { group: g, ...wall, ...bench, ...counter };
 }
@@ -64,14 +66,19 @@ function keyWall(g, fixed) {
     const tag = sign(g, 0.2, 0.075, [['SAMPLES ONLY', 0.4], ['order in the catalog', 0.28, '#3b2a20']], {}, x, y - 0.06, WALL_Z + 0.014);
     tag.rotation.z = (n % 3 - 1) * 0.05;
     label.userData.keep = true;
+    // Handwritten count card at the foot of the panel
+    const card = document.createElement('canvas'); card.width = 128; card.height = 64;
+    const count = new THREE.CanvasTexture(card); count.colorSpace = THREE.SRGBColorSpace;
+    const cardMesh = add(g, new THREE.PlaneGeometry(0.05, 0.025), new THREE.MeshStandardMaterial({ map: count, roughness: 0.9 }), x + PANEL.w / 2 - 0.035, y - PANEL.h / 2 + 0.018, WALL_Z + 0.013, false);
+    const write = (n) => { const c = card.getContext('2d'); c.fillStyle = '#fbf1d3'; c.fillRect(0, 0, 128, 64); c.fillStyle = n < 6 ? '#a3282c' : '#3b2a20'; c.font = '700 44px "Trebuchet MS", sans-serif'; c.textAlign = 'center'; c.fillText(`×${n}`, 64, 48); count.needsUpdate = true; };
 
     // Each hook carries up to three matching blanks, hung by the hole with the blade down
     const s = KEY, hx = type.hole.x - 0.9, hy = 1.5, list = [];
     for (let i = 0; i < WALL_CAP; i++) {
       const k = i % HOOKS, layer = Math.floor(i / HOOKS);
       const px = x + ((k % PANEL.cols) - (PANEL.cols - 1) / 2) * PANEL.dx, py = y + 0.128 - Math.floor(k / PANEL.cols) * PANEL.dy;
-      const a = -Math.PI / 2 + (Math.random() - 0.5) * 0.14;
-      list.push({ p: [px - (hx * Math.cos(a) - hy * Math.sin(a)) * s, py - (hx * Math.sin(a) + hy * Math.cos(a)) * s, WALL_Z + 0.016 + layer * 0.005], r: [-0.04, 0, a], s });
+      const a = -Math.PI / 2 + (Math.random() - 0.5) * 0.2;
+      list.push({ p: [px - (hx * Math.cos(a) - hy * Math.sin(a)) * s, py - (hx * Math.sin(a) + hy * Math.cos(a)) * s, WALL_Z + 0.016 + layer * 0.005], r: [-0.04 - Math.random() * 0.05, (Math.random() - 0.5) * 0.24, a], s });
       if (layer === 0) hooks.push({ p: [px, py + 0.001, WALL_Z + 0.02], r: [Math.PI / 2 - 0.12, 0, 0] });
     }
     const geo = wallGeometry(type);
@@ -86,7 +93,8 @@ function keyWall(g, fixed) {
         this.stock = n ?? 0;
         const locked = n === null || n === undefined; // a row of samples until the family is ordered
         meshes.forEach((m) => { m.count = locked ? PANEL.cols : Math.min(WALL_CAP, this.stock); m.visible = m.count > 0; });
-        tag.visible = locked;
+        tag.visible = locked; cardMesh.visible = !locked;
+        if (!locked) write(this.stock);
       },
       // Where the next blank to be taken is hanging
       front() {
@@ -96,6 +104,7 @@ function keyWall(g, fixed) {
     };
     boards.push(board);
   });
+  contactShadows(g, boards.map((k) => [k.x + 0.008, k.y - 0.012, WALL_Z + 0.003, PANEL.w + 0.07, PANEL.h + 0.07]), { wall: true });
   // Small bent wire hooks
   instanced(g, new THREE.CylinderGeometry(0.0013, 0.0013, 0.04, 5), metal(0xb9bec2), hooks, false);
   instanced(g, new THREE.SphereGeometry(0.0022, 6, 4), metal(0xb9bec2), hooks.map((h) => ({ p: [h.p[0], h.p[1] + 0.0025, h.p[2] + 0.02] })), false);
@@ -145,11 +154,12 @@ function shelves(g, fixed) {
 
 // ---------- workbench ----------
 function workbench(g, fixed) {
-  const woodTex = canvasTexture(1024, 256, (c) => {
-    c.fillStyle = '#a8754a'; c.fillRect(0, 0, 1024, 256);
-    for (let i = 0; i < 170; i++) {
-      c.strokeStyle = pick(['rgba(80,45,18,.2)', 'rgba(222,170,112,.2)']);
-      c.lineWidth = 0.8 + Math.random() * 1.8;
+  const woodTex = canvasTexture(2048, 512, (c) => {
+    c.scale(2, 2);
+    for (let i = 0; i < 4; i++) { c.fillStyle = ['#b07f4f', '#a97647', '#b58656', '#a67245'][i]; c.fillRect(0, i * 64, 1024, 64); }
+    for (let i = 0; i < 420; i++) {
+      c.strokeStyle = pick(['rgba(80,45,18,.16)', 'rgba(232,184,126,.16)']);
+      c.lineWidth = 0.3 + Math.random() * 1.3;
       const y = Math.random() * 256;
       c.beginPath(); c.moveTo(0, y); c.bezierCurveTo(340, y + 6, 680, y - 6, 1024, y); c.stroke();
     }
@@ -162,7 +172,7 @@ function workbench(g, fixed) {
     for (let i = 0; i < 7; i++) { const x = 400 + Math.random() * 260, y = 60 + Math.random() * 170, r = 8 + Math.random() * 26; const q = c.createRadialGradient(x, y, 0, x, y, r); q.addColorStop(0, 'rgba(45,25,12,.3)'); q.addColorStop(1, 'rgba(45,25,12,0)'); c.fillStyle = q; c.fillRect(x - r, y - r, 2 * r, 2 * r); }
   });
   const D = BENCH.depth, front = WALL_Z + D;
-  box(g, 3.9, 0.04, D, new THREE.MeshStandardMaterial({ map: woodTex, roughness: 0.66 }), 0, TOP - 0.02, WALL_Z + D / 2);
+  box(g, 3.9, 0.04, D, new THREE.MeshStandardMaterial({ map: woodTex, roughness: 0.58 }), 0, TOP - 0.02, WALL_Z + D / 2);
   const body = mat(0x7d5233), face = mat(0x9a6a42), brass = metal(0xb9a06b);
   box(fixed, 3.8, 0.84, D - 0.1, body, 0, 0.42, WALL_Z + D / 2 - 0.03);
   for (let i = 0; i < 8; i++) {
@@ -172,6 +182,27 @@ function workbench(g, fixed) {
       rod(fixed, 0.011, 0.008, 0.018, 10, brass, x, y, front - 0.057);
     }
   }
+  // Front edge, rounded and rubbed pale by years of sleeves
+  rod(fixed, 0.02, 0.02, 3.9, 12, mat(0xc89a66, { roughness: 0.5, flatShading: false }), 0, TOP - 0.02, front, 'x');
+
+  // Worn cutting mat under the vise
+  const matTex = canvasTexture(1024, 768, (c) => {
+    c.fillStyle = '#2b5a5c'; c.fillRect(0, 0, 1024, 768);
+    c.lineWidth = 1.5;
+    for (let i = 0; i <= 42; i++) { c.strokeStyle = i % 5 ? 'rgba(220,235,215,.13)' : 'rgba(230,240,220,.34)'; c.beginPath(); c.moveTo(20 + i * 23.4, 20); c.lineTo(20 + i * 23.4, 748); c.stroke(); if (i <= 31) { c.beginPath(); c.moveTo(20, 20 + i * 23.4); c.lineTo(1004, 20 + i * 23.4); c.stroke(); } }
+    for (let i = 0; i < 150; i++) { const x = Math.random() * 1024, y = Math.random() * 768; c.strokeStyle = pick(['rgba(10,30,30,.4)', 'rgba(200,225,215,.22)']); c.lineWidth = 0.6 + Math.random(); c.beginPath(); c.moveTo(x, y); c.lineTo(x + (Math.random() - 0.5) * 130, y + (Math.random() - 0.5) * 60); c.stroke(); }
+  });
+  const sheet = add(g, new THREE.PlaneGeometry(0.46, 0.345), new THREE.MeshStandardMaterial({ map: matTex, roughness: 0.82 }), 0, TOP + 0.0012, -1.435);
+  sheet.rotation.x = -Math.PI / 2; sheet.castShadow = false;
+  // Soft pools of shade under everything that stands here
+  const at = VISE_POS;
+  contactShadows(g, [[at.x + 0.0296, TOP + 0.0016, at.z + 0.036, 0.19, 0.24], [0, TOP + 0.0006, -1.435, 0.52, 0.41], [1.62, TOP + 0.001, WALL_Z + 0.1, 0.42, 0.3], [-0.46, TOP + 0.001, WALL_Z + 0.09, 0.14, 0.14], [0.42, TOP + 0.001, -1.6, 0.34, 0.24], [-0.27, TOP + 0.001, WALL_Z + 0.13, 0.2, 0.2], [0, TOP + 0.0005, WALL_Z + 0.03, 4.4, 0.16]]);
+  contactShadows(g, [[0, 2.2, WALL_Z + 0.004, 4.6, 0.3], [0, TOP + 0.05, WALL_Z + 0.004, 4.6, 0.22]], { wall: true });
+
+  // Order slips pinned on a cork strip, an oil bottle, a tin of pencils' neighbour: a spool of ring wire
+  box(fixed, 0.46, 0.1, 0.008, mat(0xb98d5e, { roughness: 1 }), -0.78, 1.14, WALL_Z + 0.006);
+  for (let i = 0; i < 5; i++) { box(fixed, 0.062, 0.08, 0.001, mat([0xfdf3cf, 0xf6dfa0, 0xe9efe4][i % 3]), -0.95 + i * 0.086, 1.125 - (i % 2) * 0.012, WALL_Z + 0.012, false).rotation.z = (i % 3 - 1) * 0.07; add(fixed, new THREE.SphereGeometry(0.0045, 8, 6), mat([0xb8433b, 0x2f8577][i % 2]), -0.95 + i * 0.086, 1.155, WALL_Z + 0.014, false); }
+  cyl(fixed, 0.018, 0.02, 0.062, 16, mat(0xd9a93c, { roughness: 0.35, flatShading: false }), -0.58, TOP + 0.031, WALL_Z + 0.11); cyl(fixed, 0.002, 0.009, 0.05, 10, mat(0xa83c3a), -0.58, TOP + 0.087, WALL_Z + 0.11);
   // Parts drawers
   const drawers = [], pulls = [];
   box(fixed, 0.3, 0.24, 0.14, mat(0x474e54), 1.62, TOP + 0.12, WALL_Z + 0.08);
@@ -186,14 +217,14 @@ function workbench(g, fixed) {
   [0xd9a93c, 0xb8433b, 0x3c8a68].forEach((c, i) => { cyl(fixed, 0.0036, 0.0036, 0.17, 6, mat(c), -0.47 + i * 0.011, TOP + 0.1, WALL_Z + 0.09).rotation.z = 0.16 - i * 0.16; });
 
   // Task lamp on a weighted foot, arched over the vise from the left rear
-  const red = mat(0xa83c3a, { roughness: 0.45, flatShading: false }), arm = smoothMetal(0xaab0b5);
+  const red = mat(0x2f6b52, { roughness: 0.4, flatShading: false }), arm = smoothMetal(0xaab0b5);
   const lampAt = new THREE.Vector3(-0.27, TOP, WALL_Z + 0.13);
   cyl(fixed, 0.055, 0.062, 0.018, 24, red, lampAt.x, TOP + 0.009, lampAt.z);
   const pipe = (a, b, r = 0.0045) => { const m = cyl(fixed, r, r, a.distanceTo(b), 8, arm, ...a.clone().add(b).multiplyScalar(0.5)); m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), b.clone().sub(a).normalize()); };
   const e1 = new THREE.Vector3(-0.33, TOP + 0.24, lampAt.z + 0.01), e2 = new THREE.Vector3(-0.2, TOP + 0.36, lampAt.z + 0.06);
   pipe(lampAt.clone().setY(TOP + 0.01), e1); pipe(e1, e2);
   add(fixed, new THREE.SphereGeometry(0.01, 10, 8), red, ...e1);
-  const shade = add(fixed, new THREE.LatheGeometry([[0.016, 0.05], [0.022, 0.045], [0.03, 0.025], [0.056, -0.02], [0.054, -0.02], [0.027, 0.02]].map((p) => new THREE.Vector2(...p)), 20), mat(0xa83c3a, { roughness: 0.45, flatShading: false, side: THREE.DoubleSide }), e2.x + 0.012, e2.y - 0.01, e2.z + 0.012);
+  const shade = add(fixed, new THREE.LatheGeometry([[0.016, 0.05], [0.022, 0.045], [0.03, 0.025], [0.056, -0.02], [0.054, -0.02], [0.027, 0.02]].map((p) => new THREE.Vector2(...p)), 20), mat(0x2f6b52, { roughness: 0.4, flatShading: false, side: THREE.DoubleSide }), e2.x + 0.012, e2.y - 0.01, e2.z + 0.012);
   shade.rotation.set(0.35, 0, 0.45);
   add(g, new THREE.SphereGeometry(0.018, 10, 8), new THREE.MeshBasicMaterial({ color: 0xfff0c4 }), e2.x + 0.018, e2.y - 0.022, e2.z + 0.02, false);
 
@@ -203,7 +234,7 @@ function workbench(g, fixed) {
     box(fixed, w, 0.0015, d, tin, x, TOP + 0.0015, z);
     for (const s of [-1, 1]) { box(fixed, 0.0015, 0.011, d, tin, x + (s * w) / 2, TOP + 0.006, z); box(fixed, w, 0.011, 0.0015, tin, x, TOP + 0.006, z + (s * d) / 2); }
   };
-  tray(-0.155, -1.38, 0.12, 0.17);
+  tray(-0.15, -1.375, 0.11, 0.16);
   tray(0.155, -1.31, 0.16, 0.1);
 
   // File rack: two notched rails on a board
@@ -233,7 +264,8 @@ function glassCounter(g, fixed) {
   box(fixed, W - 0.08, 0.82, 0.02, mat(0xe6d9bd), 0, 0.55, z - D / 2 + 0.04);
   box(g, W - 0.07, 0.008, D - 0.07, clear(0xcfe9e4, 0.24), 0, 0.99, z, false).receiveShadow = false;
   box(g, W - 0.08, 0.8, 0.006, clear(0xcfe9e4, 0.16), 0, 0.55, z + D / 2 - 0.016, false);
-  const glass = clear(0xbfe0da, 0.35);
+  const glass = clear(0xbfe0da, 0.35), rim = clear(0x6fb3a6, 0.75); // you see the thickness as a green edge
+  for (const dz of [-1, 1]) box(g, W - 0.07, 0.008, 0.003, rim, 0, 0.9905, z + dz * (D / 2 - 0.036), false);
   for (const y of [0.42, 0.7]) box(g, W - 0.1, 0.008, D - 0.14, glass, 0, y, z + 0.02, false);
 
   // Padlocks in little trays, key-ring cards behind
@@ -305,6 +337,8 @@ function glassCounter(g, fixed) {
   add(clip, new THREE.BoxGeometry(0.26, 0.08, 0.32), unseen, 0, 0.02, 0, false);
   clip.userData.live = true;
 
+  contactShadows(g, [[0.62, y + 0.0008, z + 0.02, 0.44, 0.44], [-0.27, y + 0.0008, z - 0.12, 0.25, 0.32], [1.08, y + 0.0008, z, 0.28, 0.28], [-0.86, y + 0.0008, z + 0.12, 0.2, 0.2], [0.36, y + 0.0008, z - 0.1, 0.14, 0.16]]);
+  contactShadows(g, [[0, 0.004, z, W + 0.5, D + 0.5], [0, 0.004, WALL_Z + 0.4, 4.6, 1.1]]);
   // Felt pad where keys change hands
   box(fixed, 0.16, 0.003, 0.11, mat(0x2f5f55, { roughness: 1 }), 0, y + 0.0015, z - 0.1);
   return { catalog: clip, pad: new THREE.Vector3(0, y + 0.0045, z - 0.1) };
@@ -355,6 +389,21 @@ function mall(fixed) {
       const leaf = add(fixed, new THREE.ConeGeometry(0.11, 0.8, 5), mat(0x5f8a4c), x + Math.cos(i * 1.05) * 0.11, 0.78, 5 + Math.sin(i * 1.05) * 0.11, false);
       leaf.rotation.set(Math.sin(i * 1.05) * 0.4, 0, -Math.cos(i * 1.05) * 0.4);
     }
+  }
+}
+
+// Either side of the booth, seen from the concourse: a cream wall with a dark skirting, and lit shop windows
+function neighbours(fixed) {
+  const z = WALL_Z - 0.5, wall = mat(0xd9bf95), trim = mat(0x6a4630);
+  box(fixed, 20, 4.6, 0.1, wall, 0, 2.3, z, false); box(fixed, 20, 0.28, 0.14, trim, 0, 0.14, z + 0.02, false); box(fixed, 20, 0.5, 0.3, mat(0xefe0c2), 0, 4.1, z + 0.1, false);
+  for (const s of [-1, 1]) {
+    const x = s * 4.1;
+    box(fixed, 2.9, 2.35, 0.06, new THREE.MeshBasicMaterial({ color: 0xc99a5c }), x, 1.45, z + 0.06, false);
+    for (const d of [-1.45, -0.5, 0.5, 1.45]) box(fixed, 0.08, 2.45, 0.1, trim, x + d, 1.45, z + 0.09, false);
+    box(fixed, 3, 0.08, 0.1, trim, x, 2.66, z + 0.09, false); box(fixed, 2.9, 0.05, 0.12, mat(0x8a5c38), x, 1.25, z + 0.08, false);
+    for (let i = 0; i < 10; i++) box(fixed, 0.16 + (i % 3) * 0.05, 0.2 + ((i * 7) % 4) * 0.09, 0.05, mat([0x9c5a3c, 0x547d78, 0xe0c48e, 0x7d4a2b][i % 4]), x - 1.2 + (i % 5) * 0.58, i < 5 ? 0.55 : 1.48, z + 0.1, false);
+    sign(fixed, 2.9, 0.42, [[s > 0 ? 'SHOE REPAIR' : 'BOOKS & CARDS', 0.75]], { bg: s > 0 ? '#1f5a5c' : '#6b3b2a', fg: '#ffe7b8' }, x, 3.0, z + 0.1).castShadow = false;
+    cyl(fixed, 0.2, 0.2, 4.2, 20, mat(0xe9d8b6, { flatShading: false }), s * 2.45, 2.1, z + 0.3, false);
   }
 }
 
