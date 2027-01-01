@@ -1,0 +1,58 @@
+<!DOCTYPE html><meta charset="utf-8"><title>Model gallery</title><style>body{margin:0;background:#cdb58a}canvas{display:block;width:100vw;height:100vh}</style>
+<canvas></canvas>
+<script type="module">
+// Development page: look at models on their own. ?show=keys|vise|tools|machines|work
+import * as THREE from '../vendor/three.module.js';
+import { KEY_TYPES, FINISHES } from '../src/keytypes.js';
+import { Key, wallGeometry, keyMaterial } from '../src/keys.js';
+import { cutProfile } from '../src/profile.js';
+import { environment } from '../src/light.js';
+import { makeVise, WORK_Y, ORIGINAL } from '../src/vise.js';
+import * as tools from '../src/tools.js';
+import { KEY, MM } from '../src/dims.js';
+import { fitDistance } from '../src/rig.js';
+const q = new URLSearchParams(location.search), show = q.get('show') || 'keys';
+const r = new THREE.WebGLRenderer({ canvas: document.querySelector('canvas'), antialias: true });
+r.setPixelRatio(1); r.setSize(innerWidth, innerHeight, false); r.shadowMap.enabled = true; r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.1;
+const s = new THREE.Scene(); s.background = new THREE.Color(0xcdb58a); s.environment = environment(r); s.environmentIntensity = 0.6;
+s.add(new THREE.HemisphereLight(0xffe9c9, 0x8a5a38, 1.2));
+const sun = new THREE.DirectionalLight(0xffe0b4, 2.4); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); s.add(sun);
+const g = new THREE.Group(); s.add(g);
+let yaw = +(q.get('yaw') ?? 0), pitch = +(q.get('pitch') ?? 0.15);
+if (show === 'keys') {
+  KEY_TYPES.forEach((t, i) => {
+    const cut = i % 2 ? cutProfile(t, t.cuts.map((_, k) => [0.95, 0.45, 1.45, 0.7, 1.2, 0.5][k])) : undefined;
+    const k = new Key(t, cut); k.rotation.z = -Math.PI / 2; k.position.set((i % 6) * 11, -Math.floor(i / 6) * 22, 0); g.add(k);
+    const w = new THREE.Mesh(wallGeometry(t), keyMaterial(t.finish)); w.rotation.z = -Math.PI / 2; w.scale.setScalar(0.4); w.position.set((i % 6) * 11 - 5, -Math.floor(i / 6) * 22 - 6, 0); g.add(w);
+  });
+  g.scale.setScalar(KEY);
+} else if (show === 'vise' || show === 'work') {
+  const v = makeVise({ precision: q.has('precision') }); v.set(show === 'work' ? 1 : 0.1); g.add(v.group);
+  const t = KEY_TYPES[+(q.get('k') || 0)], b = new Key(t), o = new Key(t, cutProfile(t, t.cuts.map((_, k) => [0.95, 0.45, 1.45, 0.7, 1.2, 0.5][k])), { original: true, finish: 'darkWorn' });
+  for (const k of [b, o]) { k.scale.setScalar(KEY / MM); g.add(k); }
+  b.position.set(0, WORK_Y, 0); o.position.copy(ORIGINAL).multiplyScalar(KEY / MM).add(b.position);
+  if (show === 'work') { const f = tools.makeFile(q.get('file') || 'worn'); f.position.set(4.9 * 3, WORK_Y + 9, 10); f.rotation.y = 0.16; g.add(f); }
+  const bench = new THREE.Mesh(new THREE.BoxGeometry(500, 10, 400), new THREE.MeshStandardMaterial({ color: 0xa9713f })); bench.position.y = -5; bench.receiveShadow = true; bench.name = 'bench'; g.add(bench);
+  g.scale.setScalar(MM);
+} else if (show === 'tools') {
+  let x = 0;
+  for (const k of ['worn', 'tri', 'needle', 'flat', 'half', 'premium', 'coarse']) { const f = tools.makeFile(k); f.position.x = x; x += 32; g.add(f); }
+  for (const m of [tools.makeChisel, tools.makeBrush, tools.makeHammer]) { const o = m(); o.position.set(x + 10, 0, -40); x += 44; g.add(o); }
+  g.scale.setScalar(MM);
+} else {
+  const M = await import('../src/machines.js');
+  let x = 0; for (const k of (q.get('k') || Object.keys(M.MODELS).join()).split(',')) { const m = M.MODELS[k](); const b = new THREE.Box3().setFromObject(m.group); m.group.position.x = x - b.min.x; x += b.max.x - b.min.x + 60; g.add(m.group); }
+  g.scale.setScalar(MM);
+}
+g.updateMatrixWorld(true);
+const b = new THREE.Box3(); g.children.forEach((c) => c.name !== 'bench' && b.expandByObject(c));
+if (show === 'work') { b.min.set(-0.012, 0.085, 0); b.max.set(0.036, 0.13, 0); pitch = 0.349; }
+const c = b.getCenter(new THREE.Vector3()), sz = b.getSize(new THREE.Vector3()), fov = show === 'work' ? 14 : 28;
+const cam = new THREE.PerspectiveCamera(fov, innerWidth / innerHeight, 0.01, 20);
+const d = fitDistance(b.min, b.max, yaw, pitch, fov, cam.aspect, 1.06);
+cam.position.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)).multiplyScalar(d).add(c); cam.lookAt(c);
+const R = sz.length(); sun.position.copy(c).add(new THREE.Vector3(-0.5, 1.1, 0.9).multiplyScalar(R * 2)); sun.target.position.copy(c); s.add(sun.target);
+Object.assign(sun.shadow.camera, { left: -R, right: R, top: R, bottom: -R, near: 0.01, far: R * 6 }); sun.shadow.camera.updateProjectionMatrix(); sun.shadow.normalBias = R * 0.0015;
+r.render(s, cam);
+document.title = 'ready ' + r.info.render.triangles + ' tris ' + r.info.render.calls + ' calls';
+</script>

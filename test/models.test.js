@@ -1,0 +1,96 @@
+import './dom-stub.js';
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as THREE from '../vendor/three.module.js';
+import { KEY_TYPES } from '../src/keytypes.js';
+import { Key, headOutline, holeOutline, wallGeometry } from '../src/keys.js';
+import { HeightProfile, BLADE } from '../src/profile.js';
+import { makeVise, JAW } from '../src/vise.js';
+import { makeFile } from '../src/tools.js';
+import { KEY, TARGET_MM as T } from '../src/dims.js';
+import { fitDistance } from '../src/rig.js';
+
+const within = (v, [a, b], what) => assert.ok(v >= a && v <= b, `${what}: ${v.toFixed(1)} mm not in ${a}-${b}`);
+const size = (o) => new THREE.Box3().setFromObject(o).getSize(new THREE.Vector3());
+const mm = KEY * 1000;
+const inside = (p, poly) => poly.reduce((c, a, i) => { const b = poly[(i + 1) % poly.length]; return (a.y > p.y) !== (b.y > p.y) && p.x < ((b.x - a.x) * (p.y - a.y)) / (b.y - a.y) + a.x ? !c : c; }, false);
+
+test('every key family has real-world proportions', () => {
+  assert.ok(KEY_TYPES.length >= 12);
+  for (const t of KEY_TYPES) {
+    const k = new Key(t);
+    const s = size(k), h = size(k.bow);
+    const n = `${t.name}`;
+    within(s.x * mm, [t.id === 'mailbox' ? 42 : T.keyLength[0], T.keyLength[1]], `${n} length`);
+    within(h.y * mm, T.keyHead, `${n} head`);
+    within((t.blade.x1 || BLADE.x1) * mm, T.bladeLength, `${n} blade length`);
+    within(BLADE.height * mm, T.bladeWidth, `${n} blade width`);
+    if (!t.plastic) within(s.z * mm, T.keyThickness, `${n} thickness`);
+    assert.ok(t.cuts.at(-1) < (t.blade.x1 || BLADE.x1) - 1.2, `${n} last cut is clear of the tip`);
+  }
+});
+
+test('heads are sound: closed outline, real hole inside, joined to the blade', () => {
+  for (const t of KEY_TYPES) {
+    const o = headOutline(t), h = holeOutline(t.hole);
+    assert.ok(THREE.ShapeUtils.area(o) > 0, `${t.name} outline winds the right way`);
+    for (const p of h) assert.ok(inside(p, o), `${t.name} hole lies within the head`);
+    const k = new Key(t);
+    const bow = new THREE.Box3().setFromObject(k.bow), blade = k.blade.geometry.boundingBox;
+    assert.ok(bow.max.x > blade.min.x + 0.05, `${t.name} head overlaps the blade root`);
+    for (const g of [k.bow.geometry, k.blade.geometry, wallGeometry(t)]) assert.ok(g.attributes.position.array.every(Number.isFinite));
+    assert.ok(wallGeometry(t).attributes.position.count / 3 < 420, `${t.name} wall key stays cheap`);
+  }
+});
+
+test('silhouettes differ from each other', () => {
+  const sig = KEY_TYPES.map((t) => { const o = headOutline(t); return Array.from({ length: 24 }, (_, i) => Array.from({ length: 24 }, (_, j) => inside({ x: -9 + (i * 9) / 24, y: -5 + (j * 10) / 24 }, o) && !inside({ x: -9 + (i * 9) / 24, y: -5 + (j * 10) / 24 }, holeOutline(t.hole)))).flat(); });
+  for (let a = 0; a < sig.length; a++) for (let b = 0; b < a; b++) {
+    const diff = sig[a].filter((v, i) => v !== sig[b][i]).length;
+    assert.ok(diff >= 20, `${KEY_TYPES[a].name} and ${KEY_TYPES[b].name} look alike (${diff})`);
+  }
+});
+
+test('filing reshapes the blade mesh, and only downwards', () => {
+  const k = new Key(KEY_TYPES[0]);
+  const top = () => { const a = k.blade.geometry.attributes.position.array; let m = -9; for (let i = 0; i < a.length; i += 3) if (Math.abs(a[i] - 4.8) < 0.03) m = Math.max(m, a[i + 1]); return m; };
+  const before = top();
+  for (let i = 0; i < 400; i++) k.profile.file(4.8, 0.005);
+  k.blade.refresh();
+  assert.ok(before > 2.9 && top() < before - 0.5);
+});
+
+test('vise and files are workshop sized, and a file is several keys long', () => {
+  for (const precision of [false, true]) {
+    const v = makeVise({ precision });
+    v.set(1);
+    const s = size(v.group);
+    within(s.z, T.viseLength, 'vise length');
+    within(JAW.width, T.viseJaw, 'jaw width');
+    within(JAW.top, T.viseHeight, 'vise height');
+    // The moving jaw travels exactly as far as the screw does
+    const j1 = v.jaw.position.z, s1 = v.screw.position.z;
+    v.set(0);
+    assert.ok(Math.abs(v.jaw.position.z - j1 - (v.screw.position.z - s1)) < 1e-6 && v.jaw.position.z > 5);
+  }
+  for (const k of ['worn', 'tri', 'needle', 'flat', 'half', 'premium', 'coarse']) {
+    const s = size(makeFile(k));
+    within(s.z, T.fileLength, `${k} file`);
+    assert.ok(s.z > 3 * 57 && s.x < 30);
+  }
+});
+
+test('camera framing fits the whole box at any aspect', () => {
+  const min = new THREE.Vector3(-0.1, 0.9, -1.5), max = new THREE.Vector3(0.1, 1.1, -1.3);
+  for (const aspect of [1366 / 768, 390 / 844]) for (const [yaw, pitch] of [[0, 0.35], [Math.PI, 0.1], [-0.5, 0.5]]) {
+    const d = fitDistance(min, max, yaw, pitch, 30, aspect, 1);
+    const cam = new THREE.PerspectiveCamera(30, aspect, 0.001, 50);
+    const c = min.clone().add(max).multiplyScalar(0.5);
+    cam.position.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)).multiplyScalar(d).add(c);
+    cam.rotation.set(-pitch, yaw, 0, 'YXZ'); cam.updateMatrixWorld(); cam.updateProjectionMatrix();
+    for (let i = 0; i < 8; i++) {
+      const p = new THREE.Vector3(i & 1 ? max.x : min.x, i & 2 ? max.y : min.y, i & 4 ? max.z : min.z).project(cam);
+      assert.ok(Math.abs(p.x) < 1.001 && Math.abs(p.y) < 1.001 && p.z < 1);
+    }
+  }
+});
