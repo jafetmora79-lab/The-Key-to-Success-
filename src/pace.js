@@ -36,7 +36,7 @@ const LOCK = {
   latches: [14, 22], sweep: [22, 32], dial: [32, 60], sliders: [34, 64], rings: [34, 66], cells: [46, 78], key: [110, 110],
   springs: [12, 12], zip: [14, 14], petals: [16, 16], symbols: [20, 28], balance: [18, 18], tiles: [30, 44], sequence: [34, 46], links: [34, 34], sync: [42, 42], paths: [50, 50], memory: [60, 60], emblem: [66, 66], ornaments: [80, 80], gears: [90, 90], private: [120, 120], energy: [135, 135], vault18: [170, 170],
 };
-export const lockSeconds = (s, lock, hard) => (LOCK[lock] || LOCK.dial)[hard ? 1 : 0] * (owns(s, 'picks') ? 0.75 : 1);
+export const lockSeconds = (s, lock, hard) => (lock === null ? 0 : (LOCK[lock] || LOCK.dial)[hard ? 1 : 0] * (owns(s, 'picks') ? 0.75 : 1));
 export const unpackSeconds = (b) => 8 + 4 * ((b.n[0] + b.n[1]) / 2) + (b.large ? 12 : 0);
 export const boxSeconds = (s, kind) => { const b = boxById(kind); return lockSeconds(s, b.lock, b.hard) + unpackSeconds(b); };
 export const hardness = (b) => ((t) => (t < 22 ? 'Easy' : t < 50 ? 'Moderate' : t < 100 ? 'Hard' : 'Very hard') + (b.large ? ', and heavy' : ''))((LOCK[b.lock] || LOCK.dial)[b.hard ? 1 : 0]);

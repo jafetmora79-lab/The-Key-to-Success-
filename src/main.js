@@ -35,7 +35,7 @@ import { OS, paintDesk, deskKey } from './os.js';
 import { levelOf, levelName, progress, goals, unlocksAt } from './levels.js';
 import { showSummary } from './summary.js';
 import * as aims from './aims.js';
-import { makeSalvage } from './salvage.js';
+import { makeSalvage, dropBox } from './salvage.js';
 import { makeCabinet, madeModel, CABINET } from './cabinet.js';
 import { keepBest } from './collection.js';
 import * as lot000 from './vault.js';
@@ -618,10 +618,11 @@ const os = new OS({
   line(what, no) { beginShift(); const r = what === 'send' ? back.sendAll() ?? true : line[what](state, no); if (r) { if (what !== 'send') sfx.clunk(); for (const [n, e] of envs) if (!withStatus('slot', 'bench').some((j) => j.no === n)) { e.removeFromParent(); envs.delete(n); } layOut(); applyState(); persist(); } else sfx.wrong(); return !!r; },
   buyVault() { const ok = lot000.buy(state); if (ok) { sfx.cash(); sfx.thump(); applyState(); persist(); ui.toast('The Black Vault. It is waiting in your back room.', 'good'); } else sfx.wrong(); return ok; }, vault: () => shot('black-vault', () => makeVault().g, { w: 112, h: 74, yaw: 0.5, pitch: 0.25 }), made: (id) => shot(`m-${id}`, () => madeModel(id), { w: 92, h: 54, yaw: 0.5, pitch: 0.9 }),
   cabinet() { game.toCabinet = true; game.leave?.(); },
+  drop() { const c = market.buyDrop(state); if (c) { jobs.shipCrate(state, c); sfx.buy(); applyMoney(); persist(); } else sfx.wrong(); return !!c; },
   bid(no) { const c = market.buyLot(state, no); if (c) { jobs.shipCrate(state, c); sfx.buy(); applyMoney(); persist(); } else sfx.wrong(); return !!c; },
   // Anything done to things you own: sell, appraise, mend, use, keep. fn changes the state and says whether it worked.
   salvage(fn, sound = 'click') { const r = fn(); if (r) { sfx[sound](); applyState(); persist(); } else sfx.wrong(); return r; },
-  thing: (id) => { const d = thingById(id); return shot(`t-${id}`, () => makeItem(d), { w: 92, h: 54, yaw: 0.6, pitch: 0.75 }); }, crate: (kind) => shot(`c-${kind}`, () => makeContainer(kind).group, { w: 112, h: 74, yaw: 0.55, pitch: 0.42 }),
+  thing: (id) => { const d = thingById(id); return shot(`t-${id}`, () => makeItem(d), { w: 92, h: 54, yaw: 0.6, pitch: 0.75 }); }, crate: (kind) => shot(`c-${kind}`, () => (kind === 'mystery' ? dropBox({ no: 1, cond: 0 }).root : makeContainer(kind).group), { w: 112, h: 74, yaw: 0.55, pitch: 0.42 }),
   read() { paintTube(); persist(); }, settings: openMenu, leave: () => game.leave?.(),
   rect() { // the glass, as it lies on the screen; the whole screen where that would be too small to read
     if (innerWidth < 760 || innerHeight < 520 || state.settings.full) return { x: 0, y: 0, w: innerWidth, h: innerHeight };

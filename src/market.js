@@ -1,6 +1,6 @@
 // BlindBid: what is for sale tonight, what you own, and what it turned out to be worth. Fictional money, pure logic.
 // What is inside is decided by the listing's own number when it is listed, and saved with it. Nothing about you changes it.
-import { THINGS, BOXTYPES, thingById, boxById } from './items.js';
+import { THINGS, BOXTYPES, DROP, thingById, boxById } from './items.js';
 import { book, owns, itemById } from './economy.js';
 import { fits, room as spare } from './layout.js';
 import { levelOf, gainXp } from './levels.js';
@@ -27,7 +27,8 @@ export const SELLERS = [
   { id: 'surplus', name: 'Plant 9 Surplus', lean: 0.2, say: 'Trade lots. Mostly tools and parts. 130 sales.', kinds: ['toolbox', 'military', 'industrial', 'oldsafe'] },
   { id: 'estate', name: 'Calloway Estates', lean: 0.4, dear: 1.12, say: 'Executors’ sales. Dearer, and worth it more often. 38 sales.', kinds: ['casket', 'collector', 'oldsafe', 'private', 'luxury', 'briefcase'] },
 ];
-export const sellerById = (id) => SELLERS.find((s) => s.id === id);
+const HOUSE = { id: 'blindbid', name: 'BlindBid', lean: 0, say: 'The house itself.', kinds: [] };
+export const sellerById = (id) => (id === HOUSE.id ? HOUSE : SELLERS.find((s) => s.id === id));
 const CONDITIONS = [
   { name: 'Untouched. The dust is even.', lean: 0.5, price: 1.08 }, { name: 'Sound, with honest wear', lean: 0, price: 1 }, { name: 'Dented. Somebody dropped it.', lean: -0.2, price: 0.95 },
   { name: 'Scratches round the lock', lean: -0.7, price: 0.86 }, { name: 'Wet at some point', lean: -0.5, price: 0.9 }, { name: 'Recently cleaned', lean: 0.1, price: 1.03 },
@@ -116,6 +117,27 @@ export function buyLot(s, no) {
   const crate = { ...about, price: lot.price, band, items, took: [], at: 'coming', packed: true, open: false, broke: false, night: s.night };
   s.crates.push(crate); return crate;
 }
+// ---------- the Mystery Drop ----------
+// One thing, and these are the chances, for everybody, every time: not what you lost last time, not what you own.
+export const DROPS = [
+  { id: 'junk', name: 'Junk', p: 0.35, lo: 0, hi: 10 }, { id: 'plain', name: 'Something ordinary', p: 0.35, lo: 15, hi: 60 }, { id: 'decent', name: 'A decent find', p: 0.2, lo: 80, hi: 150 },
+  { id: 'good', name: 'Something valuable', p: 0.08, lo: 200, hi: 400 }, { id: 'rare', name: 'A rare find', p: 0.018, lo: 500, hi: 1500 }, { id: 'wow', name: 'Extraordinary', p: 0.002, lo: 2000, hi: 5000 },
+];
+// Nothing is ever worth more than that sort of thing can be: the value first, then something that really fetches it
+export function rollDrop(seed) {
+  const r = mulberry(seed); r(); let x = r(), i = 0; while (i < DROPS.length - 1 && (x -= DROPS[i].p) >= 0) i++; const b = DROPS[i];
+  if (b.id === 'junk') { const def = pick(r, THINGS.filter((t) => t.cat === 'junk' && fits(DROP.id, t))); return { band: b.id, items: [thing(r, def, Math.min(b.hi, between(r, def.lo, def.hi)), { known: true })] }; }
+  let v, pool; do { v = Math.round(between(r, b.lo, b.hi)); pool = THINGS.filter((t) => t.cat !== 'junk' && t.use !== 'open' && t.lo <= v && t.hi >= v && fits(DROP.id, t)); } while (!pool.length);
+  const it = thing(r, pick(r, pool), v, { known: true }); it.seems = it.value; return { band: b.id, items: [it] };
+}
+export const dropBlocked = (s) => (!open(s) ? `Level ${MARKET_LEVEL}` : waiting(s).length >= room(s) ? 'No room by the door' : null);
+// Paid for, packed and written down in one go. The next one is already settled before you pay, so there is nothing to gain by loading again.
+export function buyDrop(s, chance = Math.random) {
+  if (dropBlocked(s) || s.money < DROP.cost) return null;
+  s.drop ||= { seed: Math.floor(chance() * 2 ** 31), n: 0 }; const n = s.drop.n++, seed = (s.drop.seed + n * 7919) % 2 ** 31, r = mulberry(seed ^ 0x55aa); book(s, 'crates', -DROP.cost); const { band, items } = rollDrop(seed);
+  const crate = { no: 5000000 + n, kind: DROP.id, seller: HOUSE.id, cond: Math.floor(r() * CONDITIONS.length), origin: 1, age: 1, kg: DROP.kg, price: DROP.cost, band, items, took: [], at: 'coming', packed: true, open: false, broke: false, night: s.night };
+  s.crates.push(crate); return crate;
+}
 // One thing out of the box and into your hands. Counts as found the first time you ever see one.
 export function takeItem(s, crate, uidOf) {
   const i = crate.items.findIndex((x) => x.uid === uidOf); if (i < 0) return null;
@@ -126,7 +148,7 @@ export function takeItem(s, crate, uidOf) {
   return { item: it, hid, first, up: first ? gainXp(s, 8 + def.rar * 6) : 0 };
 }
 export const ruin = (crate) => { for (const it of crate.items.flatMap((x) => (x.hid ? [x, x.hid] : [x]))) if (thingById(it.id).frag && !it.hurt) { it.hurt = true; it.value = Math.round(it.value * 0.4); it.seems = Math.max(1, Math.round(it.seems * 0.4)); it.cond = +(it.cond * 0.4).toFixed(2); } };
-export const opened = (s, crate) => { if (crate.counted) return 0; crate.counted = true; s.tonight.boxes++; s.opens = (s.opens || 0) + 1; return gainXp(s, 22 + Math.round(9 * Math.log2(1 + boxById(crate.kind).cost / 12))); };
+export const opened = (s, crate) => { if (crate.counted) return 0; crate.counted = true; s.tonight.boxes++; s.opens = (s.opens || 0) + 1; return gainXp(s, crate.kind === DROP.id ? 12 : 22 + Math.round(9 * Math.log2(1 + boxById(crate.kind).cost / 12))); };
 // An empty box is broken up for scrap. Returns how the purchase went.
 export function clearCrate(s, no) {
   const c = s.crates.find((x) => x.no === no); if (!c || c.items.length) return null;

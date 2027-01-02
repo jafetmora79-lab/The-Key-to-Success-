@@ -15,6 +15,8 @@ import { ui, dollars } from './ui.js';
 import { sfx } from './audio.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z), E = (x, y, z) => new THREE.Euler(x, y, z), FRONT = Math.PI / 2;
+const isDrop = (x) => x.kind === 'mystery';
+export const dropBox = (x) => pack('mystery', new THREE.Box3(V(-0.125, 0, -0.095), V(0.125, 0.138, 0.095)), { who: 'blindbid', no: Math.abs(x.no), cond: x.cond });
 // For the contact sheets
 export const mechFor = (plate, kind, seed, rig) => new LOCKS[boxById(kind).lock](plate, { seed, rig: rig || {}, hard: boxById(kind).hard });
 
@@ -43,6 +45,7 @@ export function makeSalvage(c, table) {
   function boxOf(x) {
     let b = shown.get(x.no); if (b) return b;
     b = makeContainer(x.kind); shown.set(x.no, b); world.add(b.group); b.entry = { box: {} };
+    if (isDrop(x)) { b.wrap = dropBox(x); b.group.add(b.wrap.root); if (x.open) { b.wrap.cut(1); b.wrap.unfold(1); } porter.measure(b, type(x).kg, false); b.grab = b.wrap.hit; return b; }
     // The lock is built once, with the box, and stays on it
     b.mech = new LOCKS[type(x).lock](b.plate, { rig, seed: Math.abs(x.no), hard: type(x).hard, help: owns(state, 'picks') }); if (x.lock?.k === 'seals') { x.blows = x.lock; delete x.lock; } setLock(b.mech, x.lock); b.mech.update(0.5); if (x.blows) bend(b.plate, 3 - x.blows.v[0]);
     if (x.packed) { const q = bounds(b.group); b.wrap = pack(sentIn(x.kind, x.no), q, { who: x.seller, no: Math.abs(x.no), cond: x.cond }); b.group.add(b.wrap.root); for (const o of b.group.children) if (o !== b.wrap.root) { o.userData.was = o.visible; o.visible = false; } }
@@ -65,7 +68,7 @@ export function makeSalvage(c, table) {
     // A box that came out of another one stands inside already
     look: () => { const x = here()[0]; if (!inner(x)) return 'door'; const p = boxOf(x).group.position; return view(V(p.x - 0.3, 0, p.z - 0.3), V(p.x + 0.3, 0.4, p.z + 0.2), Math.PI + 0.6, 0.5, 38, 1.1); },
     async haul(x) {
-      const b = boxOf(x); if (lifted || porter.carrying) return; if (x.packed === false && b.wrap) { b.wrap.root.removeFromParent(); b.wrap = null; }
+      const b = boxOf(x); if (lifted || porter.carrying) return; if (x.packed === false && b.wrap && !isDrop(x)) { b.wrap.root.removeFromParent(); b.wrap = null; }
       if (inner(x)) { stand(); await goTo(api.look(), 0.7); } else if (!await porter.fetch(b, type(x).name, `From ${market.sellerById(x.seller).name}. ${type(x).large ? 'They left it on a trolley.' : ''}`)) return;
       // It is only on the table, as far as the save knows, once it stands there. Until then it is still by the door
       lifted = b; try { if (!await porter.bring(b, top(), () => goTo(around(0.1, 0.36, FRONT, b), 0.8))) return; x.at = 'table'; persist(); } finally { lifted = null; }
@@ -74,6 +77,7 @@ export function makeSalvage(c, table) {
     async work(x) {
       const b = boxOf(x), t = type(x), clue = market.clues(x);
       step('crate'); goTo(around(0.1, 0.36, FRONT, b), 0.8);
+      if (isDrop(x)) { if (!x.open && !await slit(x, b)) return; await empty(x, b); return; }
       if (x.packed) {
         if (!await unpack(x, b)) return;
       }
@@ -90,6 +94,14 @@ export function makeSalvage(c, table) {
     },
   };
 
+  // The Mystery Drop: tape, flaps, and whatever it is. What it is was settled when you paid.
+  async function slit(x, b) {
+    const w = b.wrap, sound = () => sfx.tear(); step('unpack'); goTo(around(0.14, 0.5, FRONT, b, 0.03), 0.7); say(w.lines[0], w.lines[1]);
+    const r = await hands((finish) => new Undoing(w, { finish, sound }), (done) => [{ label: 'Later', kind: 'secondary', onClick: () => done('back') }, { label: w.lines[2], onClick: () => done('auto') }]); if (r === 'back') { w.cut(0); return false; }
+    if (r !== 'cut') { const k0 = c.game.active?.k || 0; sound(); setTimeout(sound, 160); await tween(0.5, (k) => w.cut(k0 + (1 - k0) * k)); } w.cut(1);
+    x.packed = false; x.open = true; const up = market.opened(state, x); plan(x); persist(); c.apply(); fill(x, b); step('open-box'); say(boxById(x.kind).name, 'One thing. It shifts when you touch the box.'); await wait(0.35);
+    goTo(around(0.05, 0.95, FRONT, b, 0.03), 0.9); sfx.flap(); setTimeout(() => sfx.flap(), 300); setTimeout(() => sfx.flap(), 620); await tween(1.05, (k) => w.unfold(k)); dust.puff(V(TABLE.x, top() + b.size.y, TABLE.z), 0.2); if (up) { sfx.level(); ui.toast(`Workshop level ${up}`, 'good'); } return true;
+  }
   // Slit, unfold, lift out, put the packaging away. A few seconds, and quicker once you have done it before.
   async function unpack(x, b) {
     const w = b.wrap, t = type(x), sound = () => sfx[w.sound === 'paper' ? 'rustle' : w.sound === 'tape' ? 'tear' : w.sound](), y0 = b.group.position.y; let quick = false;
@@ -150,11 +162,16 @@ export function makeSalvage(c, table) {
     x.looked = true; persist();
     while (x.items.length) {
       step('contents'); const list = b.things.filter((m) => x.items.includes(m.userData.it));
-      say(x.price ? `${t.name}, ${dollars(x.price)}` : t.name, `${list.length} thing${list.length > 1 ? 's' : ''} inside. Tap one to lift it out.`);
-      const seen = list.filter((m) => m.userData.seen), a = await ask(list.map((m) => m.userData.hit), [{ id: 'back', label: 'Leave it open', kind: 'secondary' }, ...(seen.length || x.took.length ? [{ id: 'all', label: 'Take everything' }] : [{ id: 'one', label: 'Lift something out' }])]);
+      say(x.price ? `${t.name}, ${dollars(x.price)}` : t.name, isDrop(x) ? `${thingById(x.items[0].id).name}. Tap it to lift it out.` : `${list.length} thing${list.length > 1 ? 's' : ''} inside. Tap one to lift it out.`);
+      const seen = list.filter((m) => m.userData.seen), a = await ask(list.map((m) => m.userData.hit), [{ id: 'back', label: 'Leave it open', kind: 'secondary' }, ...(seen.length || x.took.length ? [{ id: 'all', label: 'Take everything' }] : [{ id: 'one', label: isDrop(x) ? 'Lift it out' : 'Lift something out' }])]);
       if (a === 'back') return;
       if (a === 'all') { for (const m of list) { await take(x, m, 0.28); } continue; }
       await lift(x, b, a === 'one' ? list[0] : list.find((m) => m.userData.hit === a));
+    }
+    if (isDrop(x)) {
+      step('tally'); const got = x.took[0], r = market.clearCrate(state, x.no); persist(); c.apply(); goTo(around(0.1, 0.42, FRONT, b), 0.4); const p = r.profit;
+      say(`Found: ${got ? thingById(got.id).name : 'nothing'}`, `Purchase price ${dollars(r.price)}. Resale value ${dollars(r.resale)}. Potential ${p < 0 ? 'loss' : 'profit'} ${dollars(Math.abs(p))}. ${got ? 'It is yours to sell or to keep.' : ''}`);
+      await ask([b.hit], [{ id: 'ok', label: 'Flatten the box' }]); sfx.flatten(); await tween(0.35, (k) => b.wrap.flat(k)); await tween(0.25, (k) => { b.group.scale.setScalar(1 - k * 0.9); }); b.group.removeFromParent(); shown.delete(x.no); for (const q of b.litter || []) q.removeFromParent(); stand(); return;
     }
     // The books on this one, then the box itself goes for scrap
     step('tally'); const r = market.clearCrate(state, x.no); persist(); c.apply(); sfx.clunk();

@@ -28,7 +28,7 @@ export function freshState() {
     // v3: nights, experience and the ledger
     night: 1, clock: 0, phase: 'prep', opened: 0, more: 0, xp: 0, books: {}, history: [], page: null,
     // salvage: tonight's listings, containers you own, what came out of them, and every kind of thing you have ever found
-    market: { night: 0, lots: [] }, crates: [], salvage: [], found: {}, parts: 0, opens: 0, boxNo: 0,
+    market: { night: 0, lots: [] }, crates: [], salvage: [], found: {}, parts: 0, opens: 0, boxNo: 0, drop: null,
     // the production line: orders queued and finished, and tonight's wholesale
     line: { jobs: [], out: [] }, bulk: [],
     // behind glass, and the last lot
@@ -102,6 +102,7 @@ export function readState(text) {
   s.bulk = objs(raw.bulk, lot); s.line = { jobs: objs(raw.line?.jobs, run), out: objs(raw.line?.out, run) };
   for (const j of s.jobs) if (['line', 'tray'].includes(j.status) && ![...s.line.jobs, ...s.line.out].some((x) => x.no === j.no && !x.bulk)) j.status = 'bench';
   for (const x of s.crates) { for (const it of x.items) if (it.hid && !thing(it.hid)) delete it.hid; if (x.lay && !x.items.every((it) => Array.isArray(x.lay[it.uid]) && x.lay[it.uid].every(Number.isFinite))) { delete x.lay; delete x.bed; } if (x.bed && !(Array.isArray(x.bed) && x.bed.every((q) => Array.isArray(q) && q.every(Number.isFinite)))) delete x.bed; }
+  s.drop = Number.isInteger(raw.drop?.seed) && Number.isInteger(raw.drop?.n) && raw.drop.n >= 0 ? { seed: raw.drop.seed, n: raw.drop.n } : null;
   s.salvage = objs(raw.salvage, thing); s.found = numbers(raw.found); s.shown = readShown(raw.shown); s.vault = raw.vault && Number.isInteger(raw.vault.stage) ? { stage: Math.min(5, Math.max(0, raw.vault.stage)), made: Array.isArray(raw.vault.made) ? raw.vault.made.slice(0, 1) : [] } : null;
   const en = raw.endless; s.endless = s.flags.end && en && ['night', 'done', 'xp'].every((k) => Number.isFinite(en[k])) ? { night: en.night, done: en.done, xp: en.xp } : null;
   s.later = objs(raw.later, (x) => Number.isFinite(x.at) && ['mail', 'arrive', 'parcel', 'crate', 'next', 'letter'].includes(x.do));

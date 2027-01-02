@@ -17,6 +17,8 @@ function strongbox(g, c, m, t) {
 }
 
 Object.assign(KINDS, {
+  // The Mystery Drop is its own packaging: packing.js folds the box, this is the sheet in the bottom of it
+  mystery: { w: 0.25, d: 0.19, h: 0.138, top: 0, plate: 0.03, turn: 0, sound: 'light', out: 0, make(g, c) { box(g, c.w - 0.002, 0.003, c.d - 0.002, mat(0xb98b52, { roughness: 1 }), 0, 0.004, 0, false); return sub(g); } },
   rustbox: { w: 0.26, d: 0.18, h: 0.07, top: 0.03, plate: 0.028, turn: 1.9, sound: 'metal', make(g, c) {
     const m = rusty(0x4d5a4a), v = mat(0x3a2a20); tub(g, c.w, c.h, c.d, 0.004, m, v); const l = lidOn(g, c.w + 0.004, c.h, c.d + 0.004, c.top, 0.004, m, v);
     l.children[0].rotation.z = 0.02; pipe(l, [-0.045, c.top, c.d / 2], [0.045, c.top + 0.004, c.d / 2], 0.004, rusty(0x777777)); for (const [x, z] of [[0.06, 0.05], [-0.07, 0.12]]) cyl(l, 0.018, 0.022, 0.004, 7, rusty(0x3a3a30), x, c.top, z); box(l, 0.05, 0.001, 0.02, mat(0x8f8768), -0.06, c.top + 0.001, 0.04, false).rotation.y = 0.3; return l; } },

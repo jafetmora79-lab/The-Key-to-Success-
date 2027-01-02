@@ -14,7 +14,7 @@ import * as market from './market.js';
 import * as pace from './pace.js';
 import * as aims from './aims.js';
 import { productById, BENCH } from './tech.js';
-import { thingById, boxById, RARITY, CATS } from './items.js';
+import { thingById, boxById, DROP, RARITY, CATS } from './items.js';
 import { el, btn, facts, item } from './os.js';
 import { workshop } from './store.js';
 import { sfx } from './audio.js';
@@ -130,8 +130,16 @@ function collection(p, os) {
     })));
   }
 }
+function mysteryDrop(p, os) {
+  const s = os.state, why = market.dropBlocked(s), coming = s.crates.filter((x) => x.kind === DROP.id).length, pc = (x) => `${+(x * 100).toFixed(1)}%`;
+  p.append(el('div', { className: 'lot' }, el('img', { alt: '', src: os.hooks.crate(DROP.id) }), el('div', {}, el('h2', { textContent: 'Mystery Drop' }), ...DROP.text.split('\n').map((t) => el('p', { className: 'dimmed', textContent: t })))));
+  p.append(facts([['Price', dollars(DROP.cost), 'good'], ['Contents', 'One thing'], ['To open it', 'A knife. There is no lock']]));
+  p.append(el('div', { className: 'os-row' }, btn(why || `Buy one for ${dollars(DROP.cost)}`, () => { if (os.hooks.drop()) { os.say = 'Paid. It is on its way to your door.'; os.draw(); } }, 'go', { disabled: !!why || s.money < DROP.cost, 'data-f': 'buy' }), btn('All listings', () => os.goBack())));
+  if (os.say) { say(p, os.say, 'good'); os.say = ''; } else if (!why && s.money < DROP.cost) say(p, `You are ${dollars(DROP.cost - s.money)} short.`, 'warn'); else if (coming) say(p, `${coming} of these not opened yet.`, 'dimmed');
+  const d = el('details', { className: 'odds' }, el('summary', { textContent: 'What are the chances?', 'data-f': 'odds' })); d.append(facts(market.DROPS.map((b) => [`${b.name}, ${dollars(b.lo)} to ${dollars(b.hi)}`, pc(b.p)]))); d.append(el('p', { className: 'dimmed', textContent: 'The same every time. What you lost or own makes no difference. Most of them are worth less than the price.' })); p.append(d);
+}
 function blindbid(p, os) {
-  if (os.at.blindbid === '000') return lot000(p, os);
+  if (os.at.blindbid === '000') return lot000(p, os); if (os.at.blindbid === 'drop') return mysteryDrop(p, os);
   const s = os.state, lot = s.market.lots.find((l) => l.no === os.at.blindbid);
   if (lot) {
     const t = boxById(lot.kind), c = market.clues(lot), k = market.riskOf(lot), who = market.sellerById(lot.seller), why = market.lotBlocked(s, lot), cats = Object.keys(t.mix).map((x) => CATS[x].toLowerCase()).join(', ');
@@ -143,6 +151,7 @@ function blindbid(p, os) {
   p.append(el('h2', { textContent: 'BlindBid' })); say(p, 'Abandoned, unclaimed, unopened. No returns. New listings every night.', 'dimmed');
   const grid = el('div', { className: 'lots' }, s.market.lots.map((l) => { const t = boxById(l.kind), why = market.lotBlocked(s, l); return el('button', { type: 'button', className: l.sold ? 'sold' : '', 'data-f': `l${l.no}`, onclick: () => os.into(l.no) }, el('img', { alt: '', src: os.hooks.crate(l.kind) }), el('span', { className: 'nm', textContent: t.name }), el('span', { textContent: l.sold ? 'Sold' : dollars(l.price) }), el('span', { className: 'dimmed', textContent: why && !l.sold ? why : `${market.riskOf(l).level} risk` })); }));
   grid.prepend(el('button', { type: 'button', className: `black${s.vault ? ' sold' : ''}`, 'data-f': 'l000', onclick: () => os.into('000') }, el('img', { alt: '', src: os.hooks.vault() }), el('span', { className: 'nm', textContent: 'The Black Vault' }), el('span', { textContent: s.vault ? 'Yours' : dollars(vault.price(s)) }), el('span', { className: 'dimmed', textContent: 'Lot 000' })));
+  grid.prepend(el('button', { type: 'button', className: 'drop', 'data-f': 'ldrop', onclick: () => os.into('drop') }, el('img', { alt: '', src: os.hooks.crate(DROP.id) }), el('span', { className: 'nm', textContent: 'Mystery Drop' }), el('span', { textContent: dollars(DROP.cost) }), el('span', { className: 'dimmed', textContent: 'Always one left' })));
   p.append(grid);
   const mine = s.crates.filter((x) => x.price); if (mine.length) { h(p, 'Yours, unopened'); for (const x of mine) item(os, p, { name: boxById(x.kind).name, text: `Opening it takes ${pace.say(pace.boxSeconds(s, x.kind))}. It will keep.`, state: x.at === 'coming' ? 'On its way' : x.at === 'here' ? 'Outside your door' : 'On the side table' }); }
 }

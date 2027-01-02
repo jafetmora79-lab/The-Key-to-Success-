@@ -113,4 +113,6 @@ export const BOXTYPES = [
   B('industrial', 'Industrial equipment crate', 5000, 'energy', 130, [4, 6], PLANT, 'Consigned to a factory that was never built.', { hard: true, needs: 'heavy', large: true }),
   B('blackbox', 'Mysterious black vault', 10000, 'vault18', 60, [3, 5], { premium: 5, mystery: 5 }, 'No seams, no maker, no seller who will give a name. It is faintly warm.', { hard: true, needs: 'stand', large: true }),
 ];
-export const boxById = (id) => BOXTYPES.find((b) => b.id === id);
+// Always for sale, apart from the auctions: a cardboard box with one thing in it. No lock, only tape.
+export const DROP = B('mystery', 'Mystery Drop', 100, null, 1.6, [1, 1], {}, 'Unclaimed merchandise.\nOne sealed package.\nContents unknown.\nAll sales final.');
+export const boxById = (id) => BOXTYPES.find((b) => b.id === id) || (id === DROP.id ? DROP : undefined);
