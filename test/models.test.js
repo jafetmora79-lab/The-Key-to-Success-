@@ -122,3 +122,9 @@ test('precision view: shoulders line up, and files pass under the original', () 
     assert.ok(BLADE.height + top < ORIGINAL.y, `${kind} clears the original`);
   }
 });
+
+test('the extractor hose goes round the bench, not through it', async () => {
+  const { VAC_HOSE, VAC_R } = await import('../src/apartment.js'), { Vector3, CatmullRomCurve3 } = await import('../vendor/three.module.js');
+  const solid = { top: [-1.7, 0.24, 0.855, 0.9, -1.8, -1.15], rail: [-1.66, 1.96, 0.8, 0.85, -1.2275, -1.1925], leg: [0.2725, 0.3275, 0, 0.85, -1.2375, -1.1825], carton: [-0.25, 0, 0.23, 0.47, -1.6, -1.3] };
+  for (const p of new CatmullRomCurve3(VAC_HOSE.map((q) => new Vector3(...q))).getPoints(400)) for (const [name, [x0, x1, y0, y1, z0, z1]] of Object.entries(solid)) assert.ok(!(p.x > x0 - VAC_R && p.x < x1 + VAC_R && p.y > y0 - VAC_R && p.y < y1 + VAC_R && p.z > z0 - VAC_R && p.z < z1 + VAC_R), `${name} at ${p.toArray().map((v) => v.toFixed(3))}`);
+});
