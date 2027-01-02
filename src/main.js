@@ -20,6 +20,8 @@ import * as jobs from './jobs.js';
 import * as saves from './save.js';
 import { music } from './music.js';
 import { film, epilogue } from './film.js';
+import { inkMenu } from './inkmenu.js';
+import { makeMenuScene, emblem } from './menuscene.js';
 import * as limitless from './limitless.js';
 import { initAudio, setMuted, setVolumes, ambience, sfx } from './audio.js';
 import { ui } from './ui.js';
@@ -59,7 +61,7 @@ let renderer;
 try {
   renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
 } catch (err) {
-  $('start').textContent = 'This browser can’t show 3D (WebGL is off)';
+  $('start').firstChild.textContent = 'This browser can’t show 3D (WebGL is off)';
   throw err;
 }
 let strain = 1; // drops on slow machines
@@ -77,7 +79,7 @@ const camera = new THREE.PerspectiveCamera(45, 1, 0.03, 30);
 scene.add(camera);
 const rig = new Rig(camera);
 
-scene.add(new THREE.HemisphereLight(0xa3b2c8, 0x4a4036, 1.25));
+const hemi = new THREE.HemisphereLight(0xa3b2c8, 0x4a4036, 1.25); scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xffc07a, 1.9); // the lamp's light, thrown from wherever a close-up needs it
 sun.castShadow = true;
 sun.shadow.mapSize.set(1536, 1536);
@@ -117,12 +119,13 @@ function dust(id, groundY) {
 
 // Blanks already fetched for this order are on the tray, not on the hooks
 const onWall = (id) => Math.max(0, (state.stock[id] || 0) - (game?.spares || []).filter((k) => k.type.id === id).length);
+const envLight = () => 0.62 + 0.12 * eco.owns(state, 'fitout') + 0.12 * eco.owns(state, 'fitout2');
 function applyState() {
   gear.sync(state);
   inLens(gear.vise.group);
   for (const b of room.boards) b.setStock(state.families.includes(b.type.id) ? onWall(b.type.id) : null);
   for (const [id, o] of Object.entries(room.extras)) o.visible = eco.owns(state, id);
-  back.sync(); cabinet.sync(state); lastLock.sync(); scene.environmentIntensity = 0.62 + 0.12 * eco.owns(state, 'fitout') + 0.12 * eco.owns(state, 'fitout2');
+  back.sync(); cabinet.sync(state); lastLock.sync(); scene.environmentIntensity = envLight();
   room.door.setHatch(eco.owns(state, 'hatch'));
   applyMoney();
   paintTube();
@@ -147,6 +150,7 @@ let tubeSize = [960, 720], tubeKey = '';
 function measureTube() { const r = os.hooks.rect(); tubeSize = r.w < innerWidth ? [r.w, r.h] : [800, 595]; paintTube(); }
 function paintTube() {
   tubeKey = deskKey(state);
+  if (menuScene?.on) { tubeKey = deskKey(state); room.crt.show((q) => emblem(q, 960, 720), 960, 720, false); return; }
   room.crt.show((q, flash) => paintDesk(q, state, ...tubeSize, flash), ...tubeSize, state.mail.some((m) => !m.read && !m.gone));
 }
 const persist = () => saves.save(state);
@@ -165,7 +169,8 @@ const FRONTAL = [-0.9, 1.7, 2.9]; // at the wall, light comes from behind you so
 const TASK = [-1.5, 2.8, 1.5]; // the lamp end: shadows of hand and tool fall away from the notch
 const precise = (x0, x1, y0, y1, pad) => ({ ...view(atWork(x0, y0, 0), atWork(x1, y1, 0), 0, 0, 14, 0.13, pad), skew: SKEW, lift: LIFT, still: true, sun: 1.5 });
 const STATIONS = {
-  title: view(V(-0.95, 0.95, -1.2), V(1.1, 1.9, -1.2), 0.16, 0.14, 40, 2.4),
+  // Over the desk, close: the paper of the menu lies on the left, so the subject keeps to the right
+  title: { ...view(V(-0.46, 0.53, -1.5), V(0.94, 1.43, -1.5), 0, 0.46, 60, 0.6, 1), menu: true },
   home: view(V(-1.62, 0.72, -1.3), V(1.94, 1.95, -1.3), 0, 0.2, 52, 2.4, 1),
   crt: view(V(0, 0, 0), V(0, 0, 0), CRT.yaw, 0, 30, 0.7, 0.95),
   door: view(V(DOOR_X - 0.62, 0.5, 1.7), V(DOOR_X + 0.62, 2.0, 1.7), Math.PI, 0.06, 46, 1.5),
@@ -183,7 +188,7 @@ const STATIONS = {
   // Workbench: step back from the same place to see the vise and the files around it
   around: view(atBench(-0.24, -0.08, -0.1), atBench(0.25, 0.23, 0.14), -0.12, 0.38, 32, 0.45),
 };
-const TALL = { title: [V(-0.3, 0.85, -1.2), V(0.72, 1.9, -1.2)], home: [V(-0.5, 0.75, -1.45), V(0.92, 1.9, -1.45)], bench: [atBench(-0.45, -0.06, -0.1), atBench(0.24, 0.2, 0.24)], wall: [V(RACK.x - RACK.w / 2, RACK.y - RACK.h / 2, -1.78), V(RACK.x + RACK.w / 2, RACK.y + RACK.h / 2, -1.78)], floor: [V(DOOR_X - 0.1, -0.42, 1.2), V(DOOR_X + 1.0, 1.15, 1.6)] };
+const TALL = { title: [V(0.2, 0.92, -1.3), V(0.84, 2.1, -1.3)], home: [V(-0.5, 0.75, -1.45), V(0.92, 1.9, -1.45)], bench: [atBench(-0.45, -0.06, -0.1), atBench(0.24, 0.2, 0.24)], wall: [V(RACK.x - RACK.w / 2, RACK.y - RACK.h / 2, -1.78), V(RACK.x + RACK.w / 2, RACK.y + RACK.h / 2, -1.78)], floor: [V(DOOR_X - 0.1, -0.42, 1.2), V(DOOR_X + 1.0, 1.15, 1.6)] };
 { // straight on to the glass of the tube
   const c = room.crt.center, h = CRT.h / 2 + 0.002, w = CRT.w / 2 + 0.002;
   STATIONS.crt.min.set(c.x - w * Math.cos(CRT.yaw), c.y - h, c.z); STATIONS.crt.max.set(c.x + w * Math.cos(CRT.yaw), c.y + h, c.z);
@@ -209,13 +214,24 @@ async function goTo(station, seconds = 0.8) {
   // Upright screens: a wider lens and a narrower subject, or the camera would have to stand in the next room
   if (camera.aspect < 0.9 && !s.still && s !== STATIONS.crt) { const t = TALL[station]; s = { ...s, ...(t && { min: t[0], max: t[1] }), fov: station === 'wall' ? 64 : Math.min(64, s.fov * 1.38), ...(station === 'wall' && { pad: 1.02 }) }; }
   const c = V(0, 0, 0).addVectors(s.min, s.max).multiplyScalar(0.5);
-  const relight = () => { lightOn(c, s.light, s.from); sun.intensity = s.sun ?? 1.9; lamp.intensity = s.still ? 1.1 : 4.2; };
+  const relight = () => { lightOn(s.menu ? V(0.4, TOP, -1.15) : c, s.light, s.from); sun.intensity = s.sun ?? 1.9; lamp.intensity = s.still ? 1.1 : 4.2; menuLight(!!s.menu, V(0.4, TOP, -1.15)); };
   if (!seconds) relight(); else setTimeout(relight, seconds * 500);
   document.body.classList.toggle('precise', !!s.still);
   const table = ['home', 'bench', 'title'].includes(station);
-  if (!!s.still !== sharp || (table !== atTable && onPhone())) { sharp = !!s.still; atTable = table; setTimeout(resize, seconds * 600); }
+  const fine = !!(s.still || s.menu);
+  if (fine !== sharp || (table !== atTable && onPhone())) { sharp = fine; atTable = table; setTimeout(resize, seconds * 600); }
   document.body.classList.toggle('wall', station === 'wall');
   await rig.go(s, seconds);
+}
+
+// The menu has the desk to itself: cold stripes from the window, the lamp pulled over the keys, a greener tube
+const menuScene = makeMenuScene(scene);
+function menuLight(on, c) {
+  if (on !== menuScene.on) { menuScene.show(on); room.crt.glow = on ? 0.8 : 1; paintTube(); }
+  sun.color.set(on ? 0x7fb2e6 : 0xffc07a); hemi.intensity = on ? 0.85 : 1.25; hemi.color.set(on ? 0x5f8fd0 : 0xa3b2c8); hemi.groundColor.set(on ? 0x1c2740 : 0x4a4036); scene.environmentIntensity = on ? 0.4 : envLight();
+  lamp.target.position.copy(on ? V(0.42, TOP, -1.12) : V(0.05, 0, 0.06).add(VISE_POS)); lamp.position.copy(on ? V(0.1, 1.5, -1.0) : room.lampBulb);
+  if (!on) return;
+  sun.position.copy(c).add(V(0.5, 1.15, -1.35)); lamp.intensity = 1.7; menuScene.blind.position.copy(c).add(V(0.16, 0.3, -0.5)); menuScene.blind.rotation.set(0, -0.35, 0);
 }
 
 // Bobbing pointer over whatever should be tapped next
@@ -1282,6 +1298,7 @@ function frame(now) {
   if (game.living && Math.floor(now / 1000) !== game.sec) { game.sec = Math.floor(now / 1000); applyMoney(); }
   if (!os.open && deskKey(state) !== tubeKey) paintTube();
   room.update(dt, mood);
+  if (menuScene.on) sun.intensity = 7 * menuScene.outside(now / 1000, rig.calm);
   table.update(dt, now / 1000); back.update(dt);
   salvage.update(dt);
   shavings.update(dt);
@@ -1360,11 +1377,13 @@ async function finale() {
   goTo('home', 0); await curtain(); await stay(); game.living = living;
 }
 
+const tin = () => `$${state.money.toLocaleString('en-US')}`;
 const titleView = () => {
   const begun = state.done || state.night > 1 || state.seen.intro, over = limitless.can(state);
-  $('title-sub').textContent = limitless.on(state) ? `Limitless, rank ${limitless.rank(state)}. Night ${state.night}. $${state.money.toLocaleString('en-US')} in the tin.` : begun ? `Night ${state.night}. ${state.done} job${state.done === 1 ? '' : 's'} done. $${state.money.toLocaleString('en-US')} in the tin.` : 'A rented room. A worn file. An unread message.';
-  $('start').textContent = begun ? 'Continue' : 'New game'; $('start').disabled = false;
-  $('t-limitless').hidden = !over || limitless.on(state); $('t-new').hidden = !begun; $('t-film').textContent = over ? 'Watch the ending' : 'Watch the intro'; $('t-film').hidden = !begun; $('t-quit').hidden = $('m-quit').hidden = !globalThis.desktop;
+  const facts = limitless.on(state) ? [`Rank ${limitless.rank(state)}`, tin()] : begun ? [`Night ${String(state.night).padStart(2, '0')}`, tin()] : [];
+  $('title-sub').replaceChildren(...facts.map((f) => Object.assign(document.createElement('em'), { textContent: f })));
+  $('start').firstChild.textContent = begun ? 'Continue' : 'New game'; $('start').disabled = false;
+  $('t-limitless').hidden = !over || limitless.on(state); $('t-new').hidden = !begun; $('t-film').firstChild.textContent = over ? 'Watch ending' : 'Watch intro'; $('t-film').hidden = !begun; $('t-quit').hidden = $('m-quit').hidden = !globalThis.desktop;
 };
 async function enter(first) {
   initAudio(); sfx.click(); $('title').hidden = true;
@@ -1375,6 +1394,7 @@ async function enter(first) {
   return home();
 }
 titleView();
+inkMenu($('t-menu'), sfx);
 $('start').onclick = () => enter(!(state.done || state.night > 1 || state.seen.intro));
 $('t-limitless').onclick = async () => { initAudio(); await stay(); titleView(); if (limitless.on(state)) enter(false); };
 $('t-film').onclick = async () => { initAudio(); $('title').hidden = true; const curtain = await (limitless.can(state) ? ending() : opening()); goTo('title', 0); $('title').hidden = false; curtain(); };

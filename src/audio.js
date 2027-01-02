@@ -148,6 +148,8 @@ function strike(freq, dur, vol, { body = STEEL, at = 0 } = {}) { freq = vary(fre
 export const sfx = {
   tap() { noise(0.018, 4200, 1.1); strike(1150, 0.16, 0.16); tone(vary(185), 0.06, { vol: 0.34, to: 110 }); noise(0.05, 900, 0.5, 0.004); },
   clink() { const f = vary(2350, 0.12); strike(f, 0.3, 0.07, { body: BRASS }); noise(0.008, 6500, 0.35); if (Math.random() < 0.75) strike(f * 1.13, 0.2, 0.035, { body: BRASS, at: 0.045 + Math.random() * 0.04 }); if (Math.random() < 0.4) strike(f * 0.94, 0.14, 0.02, { body: BRASS, at: 0.13 }); },
+  ink() { noise(0.022, 900, 0.55); tone(vary(120), 0.045, { vol: 0.28, to: 62 }); noise(0.03, 4200, 0.12, 0.03); }, // a rubber stamp, and the paper letting go of it
+  stamp() { noise(0.05, 620, 0.9); tone(92, 0.11, { vol: 0.55, to: 44 }); noise(0.05, 3600, 0.16, 0.07); },
   click() { noise(0.01, 2600, 0.6); tone(vary(210), 0.03, { vol: 0.2, to: 130 }); noise(0.008, 3400, 0.3, 0.045); },
   clunk() { noise(0.03, 1100, 0.9); strike(210, 0.2, 0.2, { body: IRON }); tone(92, 0.16, { vol: 0.5, to: 55 }); noise(0.09, 320, 0.8, 0.004); },
   screw(t) { noise(0.014, 2100 + t * 900, 0.34 + t * 0.2, 0, { q: 2 }); strike(430 + t * 170, 0.04, 0.035, { body: IRON }); },
@@ -183,5 +185,5 @@ export const sfx = {
   smash(k = 1) { noise(0.03, 1500, 1.5 * k); noise(0.3, 700, 1.1 * k, 0.004, { to: 250 }); tone(110, 0.28, { vol: 0.6 * k, to: 45 }); strike(300, 0.3, 0.14 * k, { body: IRON }); for (let i = 0; i < 7; i++) noise(0.03, 900 + Math.random() * 2600, 0.5 * k, 0.05 + Math.random() * 0.22); },
   sting() { [98, 103.8, 146.8].forEach((f) => tone(f, 2.6, { type: 'triangle', vol: 0.07 })); },
 };
-const ROOM = ['slot', 'knock', 'steps', 'latch', 'shutter', 'thump', 'tape', 'sting'], UI = ['key', 'mail', 'boot', 'buy', 'level', 'wrong', 'cash', 'click'];
+const ROOM = ['slot', 'knock', 'steps', 'latch', 'shutter', 'thump', 'tape', 'sting'], UI = ['key', 'mail', 'boot', 'buy', 'level', 'wrong', 'cash', 'click', 'ink', 'stamp'];
 for (const [list, name] of [[ROOM, 'room'], [UI, 'ui']]) for (const k of list) { const f = sfx[k]; sfx[k] = (...a) => { if (!ctx) return; bus = buses[name]; f.apply(sfx, a); bus = buses.work; }; }

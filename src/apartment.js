@@ -219,9 +219,9 @@ function computer(g, fixed) {
   };
   let blink = -1;
   return {
-    group: c, hit, screen, led, light: glowing, center: V(0, sy, F).multiplyScalar(TUBE.scale).applyEuler(c.rotation).add(c.position), yaw: CRT.yaw,
+    group: c, hit, screen, led, light: glowing, center: V(0, sy, F).multiplyScalar(TUBE.scale).applyEuler(c.rotation).add(c.position), yaw: CRT.yaw, glow: 1,
     show(fn, w, h, alert) { draw = fn; size = [w, h]; this.alert = alert; blink = -1; },
-    update(dt, t) { const b = Math.floor(t * (this.alert ? 3 : 1.2)) % 2; if (b !== blink) { if (this.alert || blink < 0) paint(b); blink = b; led.material.color.set(this.alert && b ? 0xffb52e : 0x6dff5a); } glowing.intensity = 0.1 * lit + (this.alert && b ? 0.06 : 0); },
+    update(dt, t) { const b = Math.floor(t * (this.alert ? 3 : 1.2)) % 2; if (b !== blink) { if (this.alert || blink < 0) paint(b); blink = b; led.material.color.set(this.alert && b ? 0xffb52e : 0x6dff5a); } glowing.intensity = (0.1 * lit + (this.alert && b ? 0.06 : 0)) * this.glow * (this.glow > 1 ? 0.93 + 0.07 * Math.sin(t * 23) * Math.sin(t * 7.1) : 1); },
   };
 }
 
