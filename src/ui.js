@@ -1,14 +1,17 @@
 // The HUD and the overlays: one set of parts (buttons, panels, belt, notices, dialogs) used everywhere.
 import { FINISHES, typeById } from './keytypes.js';
 import { headOutline } from './keys.js';
-import { icon } from './icons.js';
+import { icon as glyph } from './icons.js';
+import { hasArt, artIcon } from './art.js';
+// The drawn icon where there is one, a plain glyph otherwise
+const icon = (name, size) => (hasArt(name) ? artIcon(name, size) : glyph(name, size));
 const $ = (id) => document.getElementById(id);
 
 // { label, kind: primary|secondary|danger, icon, only (icon without text), more (kept in the drawer), need (why it can't be used), fresh, disabled, tip, onClick }
 export function button(b) {
   const e = document.createElement('button'); e.type = 'button';
   e.className = `btn ${b.kind || 'primary'}${b.only ? ' icon' : ''}${b.need ? ' locked' : ''}${b.fresh ? ' fresh' : ''}`;
-  if (b.need || b.icon) e.insertAdjacentHTML('beforeend', icon(b.need ? 'lock' : b.icon, 20));
+  if (b.need || b.icon) e.insertAdjacentHTML('beforeend', icon(b.need ? 'lock' : b.icon, b.only ? 30 : 24));
   const t = document.createElement('span'); t.textContent = b.label; if (b.only) t.className = 'sr'; e.append(t);
   if (b.need) { const n = document.createElement('small'); n.textContent = b.need; e.append(n); }
   e.disabled = !!b.disabled || !!b.need;
@@ -43,7 +46,7 @@ export const ui = {
   },
   toast(text, kind = '') {
     const t = $('toast');
-    t.textContent = text; t.className = `show ${kind}`;
+    t.textContent = text; t.className = ''; void t.offsetWidth; t.className = `show ${kind}`; if (kind === 'good') t.insertAdjacentHTML('afterbegin', icon('check', 24));
     clearTimeout(this.toastTimer);
     this.toastTimer = setTimeout(() => t.classList.remove('show'), 1700 + text.length * 32);
   },
@@ -72,6 +75,7 @@ export const ui = {
   // What you are working towards: [[label, text, 0..1 or null]]
   goal(rows) {
     const g = $('goal'); g.hidden = !rows?.length; if (g.hidden) return;
+    const top = rows[0].slice(0, 2).join(); if (this.aim && this.aim !== top) { g.classList.remove('fresh'); void g.offsetWidth; g.classList.add('fresh'); } this.aim = top;
     g.title = 'Everything you are working towards'; g.onclick = () => g.setAttribute('aria-expanded', g.getAttribute('aria-expanded') !== 'true');
     g.replaceChildren(...rows.map(([label, text, k]) => { const r = document.createElement('span'); r.innerHTML = '<span class="tag"></span><span></span>'; r.firstChild.textContent = label; r.lastChild.textContent = text; if (k !== null && k !== undefined) r.insertAdjacentHTML('beforeend', `<span class="bar"><i style="width:${Math.round(Math.min(1, k) * 100)}%"></i></span>`); return r; }));
   },
@@ -102,17 +106,22 @@ export const ui = {
     if ($('slip-time').textContent !== t) $('slip-time').textContent = t;
   },
   // The equipment belt. tools: [{ id, name, text, pic, group }]
-  belt(tools = [], current, pick) {
+  belt(tools = [], current, pick, aids = []) {
     const el = $('belt'); document.body.classList.toggle('has-belt', tools.length > 0);
     clearTimeout(this.beltTimer); let group = null;
     el.replaceChildren(...tools.flatMap((t, i) => {
-      const b = document.createElement('button'); b.type = 'button'; b.className = 'slot'; b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', t.id === current); b.setAttribute('aria-label', `${t.name}. ${t.text}`); b.dataset.tool = t.id;
-      const img = document.createElement('img'); img.src = t.pic; img.alt = ''; b.append(img);
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'slot'; b.setAttribute('role', 'radio'); b.dataset.slot = i + 1; b.setAttribute('aria-checked', t.id === current); b.setAttribute('aria-label', `${t.name}. ${t.text}`); b.dataset.tool = t.id;
+      const img = document.createElement('img'); img.src = t.pic; img.alt = ''; img.draggable = false; b.append(img);
       const k = document.createElement('kbd'); k.textContent = i + 1; b.append(k);
-      b.onclick = () => { pick(t.id); el.querySelectorAll('.slot').forEach((s) => s.setAttribute('aria-checked', s === b)); this.about(t, b); };
+      b.onclick = () => { pick(t.id); el.querySelectorAll('[data-slot]').forEach((s) => s.setAttribute('aria-checked', s === b)); this.about(t, b); };
       b.onpointerenter = (e) => { if (e.pointerType === 'mouse') this.about(t, b, true); }; b.onpointerleave = (e) => { if (e.pointerType === 'mouse') this.about(null); };
       const cut = group !== null && t.group !== group; group = t.group;
       if (!cut) return [b]; const s = document.createElement('span'); s.className = 'split'; return [s, b];
+    }));
+    if (aids.length && tools.length) el.append(Object.assign(document.createElement('span'), { className: 'split' }), ...aids.map((t) => { // always at work, never picked up
+      const b = document.createElement('span'); b.className = 'slot aid'; b.setAttribute('role', 'img'); b.setAttribute('aria-label', `${t.name}. ${t.text}`);
+      const img = document.createElement('img'); img.src = t.pic; img.alt = ''; b.append(img);
+      b.onpointerenter = () => this.about(t, b, true); b.onpointerleave = () => this.about(null); return b;
     }));
     const on = el.querySelector('[aria-checked="true"]'); on?.scrollIntoView({ inline: 'center', block: 'nearest' });
   },
@@ -161,7 +170,7 @@ const placeTip = (c, el) => { const r = el.getBoundingClientRect(), w = c.offset
 addEventListener('pointerover', (e) => { if (e.pointerType !== 'mouse') return; const el = e.target.closest?.('[data-tip]'), c = $('tip'); if (!el) { if (!e.target.closest?.('.slot')) c.hidden = true; return; } c.textContent = el.dataset.tip; c.hidden = false; placeTip(c, el); });
 addEventListener('pointerdown', () => { $('tip').hidden = true; }, true);
 // Number keys choose a tool
-addEventListener('keydown', (e) => { if (/^[1-9]$/.test(e.key) && !e.target.closest?.('input,select')) $('belt').querySelectorAll('.slot')[e.key - 1]?.click(); });
+addEventListener('keydown', (e) => { if (/^[1-9]$/.test(e.key) && !e.target.closest?.('input,select')) $('belt').querySelector(`[data-slot="${e.key}"]`)?.click(); });
 
 // Flat silhouette, for the order plate and the computer
 const icons = new Map();

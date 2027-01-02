@@ -20,6 +20,7 @@ import * as jobs from './jobs.js';
 import * as saves from './save.js';
 import { music } from './music.js';
 import { film, epilogue } from './film.js';
+import { toolPic, storePic, artIcon } from './art.js';
 import { inkMenu } from './inkmenu.js';
 import { makeMenuScene, emblem } from './menuscene.js';
 import * as limitless from './limitless.js';
@@ -27,9 +28,7 @@ import { initAudio, setMuted, setVolumes, ambience, sfx } from './audio.js';
 import { ui } from './ui.js';
 import { icon } from './icons.js';
 import { shot, setRenderer } from './shots.js';
-import { makeFile, makeChisel } from './tools.js';
-import { MODELS, makeRotary, makeAssistHead } from './machines.js';
-import { makeVise } from './vise.js';
+import { makeChisel } from './tools.js';
 import { OS, paintDesk, deskKey } from './os.js';
 import { levelOf, levelName, progress, goals, unlocksAt } from './levels.js';
 import { showSummary } from './summary.js';
@@ -130,20 +129,6 @@ function applyState() {
   applyMoney();
   paintTube();
 }
-// ---------- pictures of real things, for the belt and the computer ----------
-const FILE_PIC = { w: 72, h: 42, yaw: 0.95, pitch: 0.95, roll: 0.25, pad: 0.86 }, WIDE = { worn: 1.5, tri: 2, half: 2.9, flat: 4.2, coarse: 3, needle: 0.8, premium: 2.2 };
-const stubby = (id) => () => { const g = new THREE.Group(), o = makeFile(id); o.scale.set(WIDE[id], id === 'needle' ? 1 : 1.9, 0.72); g.add(o); return g; }; // shortened, so the working end reads at belt size
-const filePic = (id) => shot(`file-${id}`, id === 'rotary' ? makeRotary : id === 'assist' ? makeAssistHead : stubby(id), FILE_PIC);
-function itemPic(id) {
-  if (eco.FILES_FROM[id]) return filePic(eco.FILES_FROM[id][0]);
-  const at = { w: 92, h: 54, yaw: 0.5, pitch: 0.4 };
-  if (id === 'vise2') return shot(id, () => makeVise({ precision: true }).group, at);
-  if (MODELS[id]) return shot(id, () => MODELS[id]().group, at);
-  if (room.extras[id]) return shot(id, () => { const o = room.extras[id].clone(); o.visible = true; return o; }, { ...at, yaw: ['cabinet', 'picks', 'stand', 'heavy'].includes(id) ? 2 : id === 'express' ? 3.5 : 0.4 });
-  if (id === 'display' || id === 'display2') return icon('cabinet', 44);
-  if (LINE_SPOT[id] && !['autobench', 'elecbench', 'assembly'].includes(id)) return icon('factory', 44);
-  return icon('door', 44);
-}
 // The monitor across the room shows the desktop itself, laid out as you will find it when you sit down
 let tubeSize = [960, 720], tubeKey = '';
 // Called with the camera at the monitor: how large the desktop is there, so the picture of it matches
@@ -209,13 +194,14 @@ const near = (id, [x, y, z], [w, h, d]) => {
 let atTable = false; // the whole table in view: phones get a finer picture there, where everything is small
 const onPhone = () => matchMedia('(pointer: coarse)').matches && Math.min(innerWidth, innerHeight) < 600;
 let sharp = false; // close work is drawn with more lines, so small cuts stay readable
+let relit = 0;
 async function goTo(station, seconds = 0.8) {
   let s = typeof station === 'string' ? STATIONS[station] : station;
   // Upright screens: a wider lens and a narrower subject, or the camera would have to stand in the next room
   if (camera.aspect < 0.9 && !s.still && s !== STATIONS.crt) { const t = TALL[station]; s = { ...s, ...(t && { min: t[0], max: t[1] }), fov: station === 'wall' ? 64 : Math.min(64, s.fov * 1.38), ...(station === 'wall' && { pad: 1.02 }) }; }
   const c = V(0, 0, 0).addVectors(s.min, s.max).multiplyScalar(0.5);
   const relight = () => { lightOn(s.menu ? V(0.4, TOP, -1.15) : c, s.light, s.from); sun.intensity = s.sun ?? 1.9; lamp.intensity = s.still ? 1.1 : 4.2; menuLight(!!s.menu, V(0.4, TOP, -1.15)); };
-  if (!seconds) relight(); else setTimeout(relight, seconds * 500);
+  clearTimeout(relit); if (!seconds) relight(); else relit = setTimeout(relight, seconds * 500); // only the last move sets the light
   document.body.classList.toggle('precise', !!s.still);
   const table = ['home', 'bench', 'title'].includes(station);
   const fine = !!(s.still || s.menu);
@@ -360,8 +346,8 @@ function openMenu() {
   $('menu').hidden = false;
   $('m-close').focus({ preventScroll: true });
 }
-$('open-menu').innerHTML = icon('menu'); $('open-menu').dataset.tip = 'Settings'; $('open-menu').onclick = openMenu;
-$('lens-toggle').innerHTML = icon('zoom');
+$('open-menu').innerHTML = artIcon('menu', 26); $('open-menu').dataset.tip = 'Settings'; $('open-menu').onclick = openMenu;
+$('lens-toggle').innerHTML = artIcon('zoom', 28);
 $('m-close').onclick = () => { $('menu').hidden = true; };
 $('m-sound').onchange = (e) => { state.settings.muted = !e.target.checked; setMuted(state.settings.muted); persist(); };
 $('m-quick').onchange = (e) => { state.settings.quick = e.target.checked; persist(); };
@@ -594,7 +580,7 @@ const os = new OS({
   // Anything done to things you own: sell, appraise, mend, use, keep. fn changes the state and says whether it worked.
   salvage(fn, sound = 'click') { const r = fn(); if (r) { sfx[sound](); applyState(); persist(); } else sfx.wrong(); return r; },
   thing: (id) => { const d = thingById(id); return shot(`t-${id}`, () => makeItem(d), { w: 92, h: 54, yaw: 0.6, pitch: 0.75 }); }, crate: (kind) => shot(`c-${kind}`, () => makeContainer(kind).group, { w: 112, h: 74, yaw: 0.55, pitch: 0.42 }),
-  read() { paintTube(); persist(); }, pic: itemPic, settings: openMenu, leave: () => game.leave?.(),
+  read() { paintTube(); persist(); }, settings: openMenu, leave: () => game.leave?.(),
   rect() { // the glass, as it lies on the screen; the whole screen where that would be too small to read
     if (innerWidth < 760 || innerHeight < 520 || state.settings.full) return { x: 0, y: 0, w: innerWidth, h: innerHeight };
     const c = room.crt.center, at = (sx, sy) => V(c.x + Math.cos(CRT.yaw) * sx * CRT.w / 2, c.y + sy * CRT.h / 2, c.z - Math.sin(CRT.yaw) * sx * CRT.w / 2).project(camera), a = at(-1, 1), b = at(1, -1);
@@ -1101,7 +1087,8 @@ async function file(original, piece) {
   const out = await hands(() => {
     const f = new Filing({ space: work, rig, tools: gear.tools, shavings, steady: gear.precision, magnify: eco.owns(state, 'maglamp') }, piece, original.profile, state.equipped);
     secondary = () => (f.close < 1 ? f.look() : stepBack());
-    ui.belt(own.map((id) => ({ id, name: eco.FILE_NAMES[id], group: eco.FILE_ROLES[id][0], text: eco.FILE_ROLES[id][1], pic: filePic(id) })), f.kind, (id) => { f.setTool(id); state.equipped = id; sfx.click(); persist(); });
+    ui.belt(own.map((id) => ({ id, name: eco.FILE_NAMES[id], group: eco.FILE_ROLES[id][0], text: eco.FILE_ROLES[id][1], pic: toolPic(id) })), f.kind, (id) => { f.setTool(id); state.equipped = id; sfx.click(); persist(); },
+      [['caliper', 'Measures this notch on both keys, all the time.'], ['maglamp', 'You can lean in much closer.']].filter(([id]) => eco.owns(state, id)).map(([id, text]) => ({ name: eco.itemById(id).name, text, pic: storePic(id) })));
     if (caliper) f.tick = () => { const mm = (p) => ((BLADE.height - p.heightAt(f.x)) * 3).toFixed(1); ui.readout(`Depth here: original ${mm(original.profile)} mm, yours ${mm(piece.profile)} mm`); };
     // Each time you lift the file: how that notch is coming along
     f.lifted = (x) => {

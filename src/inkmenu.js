@@ -5,7 +5,7 @@ export function inkMenu(list, sfx) {
   const pick = (b, quiet) => {
     if (!b || b === on && b.classList.contains('on')) return;
     for (const x of list.children) x.classList.toggle('on', x === b);
-    on = b; b.style.setProperty('--strip', `calc(${b.firstElementChild.offsetWidth}px + 10.8cqw)`); if (!quiet) sfx.ink();
+    on = b; b.style.setProperty('--strip', `calc(${b.firstElementChild.offsetWidth}px + 10.8cqw)`); const note = b.children[1]; if (note?.firstChild) b.style.setProperty('--strip', `min(${note.offsetLeft - 3}px, calc(${b.firstElementChild.offsetWidth}px + 10.8cqw))`); if (!quiet) sfx.ink();
   };
   list.addEventListener('pointerover', (e) => pick(e.target.closest('button:not(:disabled)')));
   list.addEventListener('focusin', (e) => { if (e.target.matches(':focus-visible')) pick(e.target); });
