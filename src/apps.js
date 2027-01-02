@@ -107,7 +107,7 @@ function lot000(p, os) {
   p.append(facts([['Listed at', dollars(vault.PRICE)], ...vault.MARKS.filter((m) => vault.hasMark(s, m)).map((m) => [`${m.name}: ${m.text.toLowerCase()}`, dollars(-vault.CLAIM)]), ['Price to you', dollars(v), 'good']]));
   if (s.vault) { say(p, s.flags.end ? 'Sold. Opened. It is in your back room with the door ajar.' : 'Sold, to you. It is standing in your back room.', 'good'); return; }
   h(p, 'The estate asks for'); for (const n of vault.needs(s)) item(os, p, { name: n.text, state: n.ok ? 'Yes' : 'Not yet' });
-  h(p, 'Vey’s marks'); say(p, 'He put five marks on five things and gave them to five people. Each one proves a claim, and takes $180,000 off the price.', 'dimmed');
+  h(p, 'Vey’s marks'); say(p, 'He put five marks on five things and gave them to five people. Each one proves a claim, and takes $170,000 off the price.', 'dimmed');
   for (const m of vault.MARKS) item(os, p, vault.hasMark(s, m) ? { name: m.name, text: `${m.text}.`, state: 'Found' } : { name: 'Not found yet', text: 'Somebody you work for has it. They will write.' });
   p.append(el('div', { className: 'os-row' }, btn(vault.ready(s) ? `Purchase for ${dollars(v)}` : 'Not for you, yet', () => { if (os.hooks.buyVault()) os.draw(); }, 'go', { disabled: !vault.ready(s) || s.money < v, 'data-f': 'buy' }), btn('All listings', () => os.goBack())));
   if (vault.ready(s) && s.money < v) say(p, `You are ${dollars(v - s.money)} short.`, 'warn');
@@ -134,7 +134,7 @@ function blindbid(p, os) {
   if (lot) {
     const t = boxById(lot.kind), c = market.clues(lot), k = market.riskOf(lot), who = market.sellerById(lot.seller), why = market.lotBlocked(s, lot), cats = Object.keys(t.mix).map((x) => CATS[x].toLowerCase()).join(', ');
     p.append(el('div', { className: 'lot' }, el('img', { alt: '', src: os.hooks.crate(lot.kind) }), el('div', {}, el('h2', { textContent: t.name }), el('p', { className: 'dimmed', textContent: `Lot ${lot.no}. Sold by ${who.name}.` }), el('p', { textContent: t.text, style: 'margin-top:8px' }))));
-    p.append(facts([['Price', dollars(lot.price), 'good'], ['Condition', c.cond], ['Origin', c.origin], ['Weight', `${lot.kg} kg`], ['Age', `About ${lot.age} years`], ['May contain', cats], ['To open it', t.needs ? CATALOG.find((x) => x.id === t.needs).name : 'Nothing special'], ['Seller', who.say], ['Risk', `${k.level}. ${k.text}`, k.level === 'High' ? 'warn' : '']]));
+    p.append(facts([['Price', dollars(lot.price), 'good'], ['Condition', c.cond], ['Origin', c.origin], ['Weight', `${lot.kg} kg`], ['Age', `About ${lot.age} years`], ['May contain', cats], ['Lock', `${pace.hardness(t)}. Opening it takes ${pace.say(pace.boxSeconds(s, lot.kind))}`], ['To open it', t.needs ? CATALOG.find((x) => x.id === t.needs).name : 'Nothing special'], ['Seller', who.say], ['Risk', `${k.level}. ${k.text}`, k.level === 'High' ? 'warn' : '']]));
     p.append(el('div', { className: 'os-row' }, btn(why || `Purchase for ${dollars(lot.price)}`, () => { if (os.hooks.bid(lot.no)) os.draw(); }, 'go', { disabled: !!why || s.money < lot.price, 'data-f': 'buy' }), btn('All listings', () => os.goBack())));
     if (!why && s.money < lot.price) say(p, `You are ${dollars(lot.price - s.money)} short.`, 'warn'); return;
   }
@@ -142,7 +142,7 @@ function blindbid(p, os) {
   const grid = el('div', { className: 'lots' }, s.market.lots.map((l) => { const t = boxById(l.kind), why = market.lotBlocked(s, l); return el('button', { type: 'button', className: l.sold ? 'sold' : '', 'data-f': `l${l.no}`, onclick: () => os.into(l.no) }, el('img', { alt: '', src: os.hooks.crate(l.kind) }), el('span', { className: 'nm', textContent: t.name }), el('span', { textContent: l.sold ? 'Sold' : dollars(l.price) }), el('span', { className: 'dimmed', textContent: why && !l.sold ? why : `${market.riskOf(l).level} risk` })); }));
   grid.prepend(el('button', { type: 'button', className: `black${s.vault ? ' sold' : ''}`, 'data-f': 'l000', onclick: () => os.into('000') }, el('img', { alt: '', src: os.hooks.vault() }), el('span', { className: 'nm', textContent: 'The Black Vault' }), el('span', { textContent: s.vault ? 'Yours' : dollars(vault.price(s)) }), el('span', { className: 'dimmed', textContent: 'Lot 000' })));
   p.append(grid);
-  const mine = s.crates.filter((x) => x.price); if (mine.length) { h(p, 'Yours, unopened'); for (const x of mine) item(os, p, { name: boxById(x.kind).name, state: x.at === 'coming' ? 'On its way' : x.at === 'here' ? 'By the door' : 'On the side table' }); }
+  const mine = s.crates.filter((x) => x.price); if (mine.length) { h(p, 'Yours, unopened'); for (const x of mine) item(os, p, { name: boxById(x.kind).name, text: `Opening it takes ${pace.say(pace.boxSeconds(s, x.kind))}. It will keep.`, state: x.at === 'coming' ? 'On its way' : x.at === 'here' ? 'By the door' : 'On the side table' }); }
 }
 // ---- Selling
 const SORTS = { value: ['Value', (a, b) => market.estimate(b) - market.estimate(a)], rarity: ['Rarity', (a, b) => thingById(b.id).rar - thingById(a.id).rar], name: ['Name', (a, b) => thingById(a.id).name.localeCompare(thingById(b.id).name)] };

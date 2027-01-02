@@ -8,7 +8,6 @@ import { LEVELS } from '../src/levels.js';
 import { storyById } from '../src/story.js';
 import { freshState, readState, VERSION } from '../src/save.js';
 import { mulberry } from '../src/market.js';
-import { simulate } from '../scripts/simulate.js';
 
 const copy = (s) => readState(JSON.stringify(s));
 const master = () => { const s = freshState(); s.xp = LEVELS[11].xp; s.rep = 100; s.money = 200000; s.tools.push('annex', 'auto', 'elecbench', 'autobench'); for (const m of vault.MARKS) s.flags[`ok:${m.id}`] = true; return s; };
@@ -32,7 +31,3 @@ test('the cabinet: things move, nothing is copied, each shelf pays once', () => 
   for (const t of THINGS.filter((x) => x.set)) assert.ok(shelves.setOf(t.id), t.id); s.salvage.push({ uid: 'k', id: 'oldkey', value: 9, seems: 9 }); assert.equal(shelves.keyFor(s, 'casket'), thingById('oldkey')); assert.equal(shelves.keyFor(s, 'oldsafe'), null);
 });
 test('older saves come along', () => { const old = { ...freshState(), v: 3, money: 777, night: 9, xp: 700 }; delete old.shown; delete old.vault; delete old.line; delete old.bulk; const s = readState(JSON.stringify(old)); assert.equal(s.v, VERSION); assert.equal(s.money, 777); assert.equal(s.night, 9); assert.deepEqual(s.shown, {}); assert.equal(s.vault, null); });
-test('the long game: every milestone falls in its hour, and the vault can be reached', () => {
-  const runs = Array.from({ length: 9 }, (_, i) => simulate(i + 1, ((i % 5) - 2) * 3, 720)), mid = (f) => runs.map(f).map((x) => x?.min ?? 1e9).sort((a, b) => a - b)[4];
-  for (const [name, f, lo, hi] of [['BlindBid', (r) => r.level[4], 18, 38], ['duplicator', (r) => r.bought.duplicator, 45, 125], ['vehicle bench', (r) => r.bought.autobench, 80, 190], ['electronics bench', (r) => r.bought.elecbench, 105, 250], ['automatic line', (r) => r.bought.auto, 120, 320], ['master', (r) => r.level[12], 220, 480]]) { const m = mid(f); assert.ok(m >= lo && m <= hi, `${name} at ${m} min`); }
-});

@@ -575,6 +575,7 @@ const halted = () => overlayOpen() || document.hidden || !!game.story || !!game.
 function beginShift() { if (!jobs.startNight(state)) return false; sfx.clunk(); ui.toast(`Night ${nn(state.night)} has begun. The clock is running.`); applyMoney(); persist(); return true; }
 // One piece of work, from picking it up to putting it down. At six it may be finished, and nothing else
 async function onTheJob(fn) { beginShift(); game.op = true; try { return await fn(); } finally { game.op = false; if (state.phase === 'closing') game.sunrise = true; } }
+function showLines() { ui.lines(game.living && line.has(state) ? line.report(state) : null, state.line.out.length, () => { if (game.step !== 'home') return; if (state.line.out.length && back && !eco.owns(state, 'packer')) back.sendAll(); else game.answer?.('line'); showLines(); }); }
 function sixOClock() { persist(); sfx.bell(); if (!game.op) return sunUp(); game.grace = GRACE; ui.toast('Six o’clock. Finish what is in your hands.'); applyMoney(); }
 function sunUp() { game.keep?.(); game.grace = 0; game.sunrise = true; if (os.open) game.leave?.(); game.stop?.(); }
 // Whatever was lying about when the night ended under your hands goes back where it lives
@@ -741,7 +742,7 @@ async function evening() {
     if (o === 'night') { await endNight(); goTo('home', 0.9); continue; }
     if (game.toCabinet) game.toCabinet = false;
     if (o === 'annex') { await backRoom(); goTo('home', 0.9); continue; }
-    if (o === 'inventory' || o === 'workshop' || o === 'board') { await useComputer(o); goTo('home', 0.6); continue; }
+    if (['inventory', 'workshop', 'board', 'line'].includes(o)) { await useComputer(o); goTo('home', 0.6); continue; }
     if (o === 'crate') { await goTo(salvage.look(), 0.9); await onTheJob(() => salvage.haul(crate)); goTo('home', 0.9); continue; }
     if (o === 'table') { await onTheJob(() => (onTable.price !== undefined && onTable.at ? salvage : table).work(onTable)); goTo('home', 0.9); continue; }
     if (o === 'door' || o === room.door.hit) { const job = await atDoor(); if (job) await onTheJob(() => doJob(job)); layOut(); goTo('home', 0.9); continue; }
@@ -1160,10 +1161,10 @@ function scrap() { game.keep = null; delete game.order.part;  eco.book(state, 'f
 
 // 5. Chisel marks by eye
 async function mark(original, piece) {
-  game.step = 'mark';
-  teach('Mark the notches', 'Tap each notch in the key above. The yellow line shows where the chisel will strike the blank.', 'Tap each notch in the key above.');
+  game.step = 'mark'; const depth = eco.owns(state, 'jig') ? (x) => original.profile.heightAt(x) : null;
+  teach('Mark the notches', `Tap each notch in the key above.${depth ? ' The jig strikes two at a time.' : ' The yellow line shows where the chisel will strike the blank.'}`, 'Tap each notch in the key above.');
   goTo('mark', 0.6);
-  const depth = eco.owns(state, 'jig') ? (x) => original.profile.heightAt(x) : null, count = () => ui.readout(`Marks: ${piece.marks.length} of ${original.type.cuts.length}`);
+  const count = () => ui.readout(`Marks: ${piece.marks.length} of ${original.type.cuts.length}`);
   count();
   let redraw = () => {};
   const out = await hands(() => new Marking({ space: work, rig, tools: gear.tools, cuts: original.type.cuts, depth }, piece, (ok) => { if (!ok) ui.toast('There’s already a mark there.'); count(); redraw(); }),
@@ -1193,7 +1194,7 @@ async function file(original, piece) {
     secondary = () => (f.close < 1 ? f.look() : stepBack());
     ui.belt(own.map((id) => ({ id, name: eco.FILE_NAMES[id], group: eco.FILE_ROLES[id][0], text: eco.FILE_ROLES[id][1], pic: toolPic(id) })), f.kind, (id) => { f.setTool(id); state.equipped = id; sfx.click(); persist(); },
       [['caliper', 'Measures this notch on both keys, all the time.'], ['maglamp', 'You can lean in much closer.']].filter(([id]) => eco.owns(state, id)).map(([id, text]) => ({ name: eco.itemById(id).name, text, pic: storePic(id) })));
-    if (caliper) f.tick = () => { const mm = (p) => ((BLADE.height - p.heightAt(f.x)) * 3).toFixed(1); ui.readout(`Depth here: original ${mm(original.profile)} mm, yours ${mm(piece.profile)} mm`); };
+    if (caliper) f.tick = () => { const mm = (p) => ((BLADE.height - p.heightAt(f.x)) * 3).toFixed(1); ui.readout(`Depth here: original ${mm(original.profile)} mm, yours ${mm(piece.profile)} mm`); const c = original.type.cuts.find((x) => Math.abs(x - f.x) < 0.35), ok = c !== undefined && Math.abs(piece.profile.heightAt(c) - original.profile.heightAt(c)) < 0.1; if (ok && f.right !== c && f.pressed) { sfx.ratchet(); navigator.vibrate?.(10); } f.right = ok ? c : null; };
     // Each time you lift the file: how that notch is coming along
     f.lifted = (x) => {
       const cuts = original.type.cuts, i = cuts.reduce((a, c, k) => (Math.abs(c - x) < Math.abs(cuts[a] - x) ? k : a), 0), goal = original.profile.heightAt(cuts[i]);
@@ -1385,6 +1386,7 @@ function frame(now) {
     if (game.ticking) { game.clock += dt; if (game.order.rush) ui.clock(game.order, game.clock); }
     jobs.tick(state, dt * (game.fast || 1)).forEach(news);
     if (game.grace > 0 && (game.grace -= dt) <= 0) sunUp();
+    if ((game.lined = (game.lined || 0) + dt) > 0.5) { game.lined = 0; showLines(); }
     if ((game.saved = (game.saved || 0) + dt) > 20) { game.saved = 0; persist(); }
   }
   unease(dt);

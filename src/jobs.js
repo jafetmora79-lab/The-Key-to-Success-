@@ -89,6 +89,8 @@ export function offerStory(s, r = Math.random, id = null, want = null) {
   return mail(s, m);
 }
 
+// Two letters with work at a time, unless it is the kind the whole story waits for
+const roomForStory = (s) => written(s) < 2 || STORY.some((e) => e.first && e.job && eligible(s, e));
 // An ordinary commission, pinned to the board with what the client wrote on it. Returns the job
 export function offerOrdinary(s, r = Math.random, again = false) {
   const level = levelOf(s), here = new Set(again ? [] : offers(s).map((j) => j.client)), up = new Set(offers(s).map((j) => j.kind)), hurry = s.phase !== 'shift' || left(s) > RUSH_LAST, pool = stocked(s).length ? stocked(s) : s.families, list = [];
@@ -125,7 +127,7 @@ export function begin(s, r = Math.random) {
   s.more = 2; // written commissions still to come tonight, one at a time
   if (!s.used.includes('miles-1') && !s.done) { put(offerStory(s, r, 'miles-1')); s.more = 1; return out; }
   if (!offers(s).some((j) => j.box) && !active(s).some((j) => j.box) && (s.night % 2 === 0 || !s.boxes)) put(offerStory(s, r, null, 'box'));
-  if (written(s) < 2) put(offerStory(s, r, null, 'job'));
+  if (roomForStory(s)) put(offerStory(s, r, null, 'job'));
   while (room(s)) next(s, r); // something to choose from, whatever was carried over
   later(s, STORY_EVERY, { do: 'letter' });
   return out;
@@ -211,7 +213,7 @@ function arrivals(s, r, only = () => true) {
   for (const x of due) {
     if (x.do === 'next' && room(s)) out.push({ board: next(s, r) });
     if (x.do === 'letter' && (s.more > 0 || limitless.on(s))) { // somebody writes, if they have something to say and you are not buried in it already
-      const box = ![...offers(s), ...active(s)].some((j) => j.box) && offerStory(s, r, null, 'box'), m = box || (written(s) < 2 && offerStory(s, r, null, 'job')); if (m) { s.more--; out.push({ mail: m }); }
+      const box = ![...offers(s), ...active(s)].some((j) => j.box) && offerStory(s, r, null, 'box'), m = box || (roomForStory(s) && offerStory(s, r, null, 'job')); if (m) { s.more--; out.push({ mail: m }); }
       later(s, STORY_EVERY, { do: 'letter' });
     }
     if (x.do === 'mail') out.push({ mail: mail(s, x.mail) });
@@ -228,8 +230,8 @@ export const shipCrate = (s, c) => later(s, s.phase === 'prep' ? 0 : owns(s, 'ex
 // Experience for a job: harder work and work you have not done before teach more
 const LESSON = { perfect: 1.3, good: 1.15, ok: 1, poor: 0.6, fail: 0.2 };
 export function xpFor(s, j, grade = 'good') {
-  const key = j.box ? `box:${j.box}` : `${j.kind}`, first = !s.seen[`did:${key}`] ? 25 : 0;
-  return Math.round((j.box ? 110 : j.tech ? techXp(productById(j.tech)) * (LESSON[grade] || 1) : (28 + 7 * typeById(j.family).level + (j.needs?.match ? 14 : 0) + (j.needs?.finish ? 10 : 0) + 10 * (j.copies - 1) + (j.ref ? 12 : 0)) * (LESSON[grade] || 1)) + first);
+  const key = j.box ? `box:${j.box}` : `${j.kind}`, first = !s.seen[`did:${key}`] ? 25 : 0, easy = !j.box && !j.ref && !j.tech && levelOf(s) - (KINDS.find((o) => o.id === j.kind)?.lvl || 1) > 2 ? 0.7 : 1; // what you could do long ago teaches less
+  return Math.round((j.box ? 110 : j.tech ? techXp(productById(j.tech)) * (LESSON[grade] || 1) : (28 + 7 * typeById(j.family).level + (j.needs?.match ? 14 : 0) + (j.needs?.finish ? 10 : 0) + 10 * (j.copies - 1) + (j.ref ? 12 : 0)) * easy * (LESSON[grade] || 1)) + first);
 }
 function close(s, j, rep, grade, share = 1) {
   const xp = Math.round(xpFor(s, j, grade) * share); s.seen[`did:${j.box ? `box:${j.box}` : j.kind}`] = 1;
@@ -249,7 +251,7 @@ export function finish(s, no, copies, seconds, heading = 'work') {
   s.lastFamily = j.family;
   like(s, j.client, pay.voice === 'ok' ? 1 : pay.voice === 'bad' ? -1 : 0);
   if (j.ref) s.flags[`${pay.voice === 'bad' ? 'bad' : 'ok'}:${j.ref}`] = true;
-  Object.assign(pay, close(s, j, heading === 'auto' ? Math.min(1, pay.rep) : pay.rep, pay.grade, heading === 'auto' ? 0.35 : 1));
+  Object.assign(pay, close(s, j, heading === 'auto' ? Math.min(1, pay.rep) : pay.rep, pay.grade, heading === 'auto' ? 0.2 : 1));
   pay.says = c[pay.voice][0]; pay.from = c.name; // tucked in with the money
   if (j.ref) later(s, 4, { do: 'mail', mail: { from: j.client, subject: `Re: ${j.name}`, body: pay.says, cash: pay.total } });
   return pay;

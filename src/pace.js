@@ -14,7 +14,7 @@ const rub = (t) => t.push + t.pull, METAL = 8.3 * rub(TOOLS.worn);
 export function bestFile(s) { let best = 'worn', k = Infinity; for (const [id, fs] of Object.entries(FILES_FROM)) if (id === 'worn' || owns(s, id)) for (const f of fs) { const n = notchWith(f); if (n < k) { k = n; best = f; } } return best; }
 export const notchWith = (f) => { const t = TOOLS[f]; return t.power ? (t.guided ? 3.4 : 4.6) : 1.6 + METAL / rub(t) + (t.rough > 0.6 ? 0.9 : 0); };
 export const notchSeconds = (s) => notchWith(bestFile(s)) + (owns(s, 'caliper') || owns(s, 'jig') || owns(s, 'mpress') ? 0.6 : 1.4);
-export const markSeconds = (s, type) => (owns(s, 'mpress') ? 4 : owns(s, 'jig') ? 2 : 3 + 2.1 * type.cuts.length);
+export const markSeconds = (s, type) => (owns(s, 'mpress') ? 4 : owns(s, 'jig') ? 3 + 1.1 * type.cuts.length : 3 + 2.1 * type.cuts.length);
 export const clampSeconds = (s) => (owns(s, 'vise2') ? 3 : 8);
 export const cleanSeconds = (s) => (owns(s, 'deburr') ? 3 : owns(s, 'vac') ? 1 : 5) + (owns(s, 'polisher') ? 6 : 0);
 // One copy, from an empty bench to a finished key. first: false when the set-up is already done

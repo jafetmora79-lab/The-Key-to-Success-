@@ -37,8 +37,9 @@ export function makeTechBench(c, back) {
     const at = (x, y, z) => g.localToWorld(V(x, y, z)), seen = (x0, x1, z0, z1, y1 = 3, pitch = 1.02, fov = 34) => { const b = new THREE.Box3(); for (const x of [x0, x1]) for (const z of [z0, z1]) for (const y of [0, y1]) b.expandByPoint(at(x, y, z)); return view(b.min, b.max, yaw, pitch, fov, 0.9); };
     g.updateMatrixWorld(true);
     const item = new THREE.Group(); g.add(item); item.position.set(tall ? 0 : -4.6, 0, tall ? -4.2 : 0); const full = () => (tall ? seen(-5.8, 5.8, -9, 8.6) : seen(-11, 11.5, -6.2, 7)), close = () => seen(item.position.x - w, item.position.x + w, item.position.z - l / 2 - 1, item.position.z + l / 2 + 1);
-    let slips = 0, set = null; const inside = [], layer = (id) => p.fit.indexOf(id);
-    const slip = (why) => { slips++; sfx.slip(); ui.toast(why, 'bad'); };
+    const fit = (job.fit ||= { out: false, n: 0, slips: 0, shut: false, tests: 0 }); // how far this one has got, kept with the job
+    let slips = fit.slips, set = null; const inside = [], layer = (id) => p.fit.indexOf(id);
+    const slip = (why) => { slips++; fit.slips = slips; sfx.slip(); ui.toast(why, 'bad'); };
     const driver = makeDriver(); driver.visible = false; g.add(driver);
     const clean = () => { g.removeFromParent(); panel.visible = false; g.traverse((o) => { if (o.isMesh && o.geometry) o.geometry.dispose(); }); };
     const aside = (done) => ({ id: 'aside', label: 'Set it aside', kind: 'secondary', more: true, onClick: () => done('aside') });
@@ -78,13 +79,18 @@ export function makeTechBench(c, back) {
       const r = await hands(() => new Inspecting(holder, { yaw: 0, pitch: 0.35 }), (done) => [...extra.map((x) => ({ ...x, onClick: () => x.onClick(done) })), { label, onClick: () => done('ok') }]);
       const a = turntable.rotation.clone(); await tween(0.35, (k) => { turntable.rotation.set(a.x * (1 - k), a.y * (1 - k), 0); turntable.position.y = 4.5 * (1 - k); }); g.add(item); item.position.copy(keep); item.rotation.set(0, 0, 0); sfx.click(); return r;
     }
-    if (repair) {
+    if (repair && fit.out) { // opened and emptied already
+      lid.visible = false; for (const m of inside) if (m.userData.rides) m.visible = false;
+      for (const id of p.out) { const i = inside.findIndex((q) => q.userData.id === id); inside.splice(i, 1)[0].removeFromParent(); }
+      if (p.id === 'housing') { item.children[0].removeFromParent(); item.add(makeCase(p)); }
+    } else if (repair) {
       await inspect('Open it', [p.name, `${p.text} Drag to turn it.`]);
       game.step = 'tech-open'; if (!(await screwing(true))) { clean(); return null; }
       sfx.creak(); await flyTo(lid, item, { p: V(-w / 2 - (tall ? 0 : 2), 0.3, -l), arc: 2, seconds: 0.5 }); lid.visible = false; for (const m of inside) if (m.userData.rides) m.visible = false;
       game.step = 'tech-out'; await goTo(full(), 0.6); say('Take out what’s dead', p.id === 'housing' ? 'Everything still works. Lift it out of the cracked case, top layer first.' : 'Tap it to lift it out. The rest can stay.');
       for (const id of p.out) { const m = inside.find((q) => q.userData.id === id); const o = await ask([m], [{ id: 'aside', label: 'Set it aside', kind: 'secondary', more: true }, { id: 'out', label: `Lift out the ${name(id)}` }]); if (o === 'aside') { clean(); return null; } inside.splice(inside.indexOf(m), 1); sfx.clink(); await flyTo(m, g, { p: V(item.position.x + w / 2 + 2, 0.2, item.position.z + (p.out.indexOf(id) - 1) * 2.4), arc: 2, seconds: 0.4 }); tween(0.3, (k) => m.scale.setScalar(Math.max(0.01, 1 - k))).then(() => m.removeFromParent()); }
       if (p.id === 'housing') { const old = item.children[0]; await tween(0.35, (k) => { old.position.x = -k * 9; old.scale.setScalar(Math.max(0.01, 1 - k)); }); old.removeFromParent(); item.add(makeCase(p)); sfx.clunk(); }
+      fit.out = true;
     }
 
     // 2. Put it together
@@ -98,22 +104,24 @@ export function makeTechBench(c, back) {
     const tray = box(g, cols * cell + 0.6, 0.1, rows * cell + 0.6, mat(0x1a1d20, { roughness: 1 }), tall ? 0 : 1.6 + cell, 0.02, tall ? 2.6 + ((rows - 1) * cell) / 2 : 0);
     const ghostMat = new THREE.MeshBasicMaterial({ color: 0xffb52e, transparent: true, opacity: 0.3, depthWrite: false }); let ghost = null, n = 0; const todo = need.slice(), counts = {};
     const hint = () => { ghost?.removeFromParent(); ghost = null; if (!todo.length) return; const id = todo[0], m = id === 'blade' ? new THREE.Group() : makePart(p, id); if (id === 'blade') box(m, 0.9, 0.2, 2.6, ghostMat, 0, 0.3, -1.3, false); m.traverse((o) => { if (o.isMesh && o.material.visible) o.material = ghostMat; o.castShadow = false; }); item.add(m); m.position.copy(slotOf(p, id, counts[id] || 0)).add(V(0, 0.05, 0)); ghost = m; say(`${n ? 'Next' : 'First'}: the ${name(id)}`, 'Drag it to the amber outline, or tap it. One of these parts is wrong.'.replace(p.odd ? '§' : ' One of these parts is wrong.', '')); };
+    for (const id of need.slice(0, fit.n)) { const s = loose.find((x) => !x.userData.used && !x.userData.odd && x.userData.id === id), m = s.userData.m; s.userData.used = true; item.add(m); m.position.copy(slotOf(p, id, counts[id] || 0)); m.rotation.set(0, 0, 0); m.scale.setScalar(1); m.userData.id = id; counts[id] = (counts[id] || 0) + 1; s.removeFromParent(); if (id === 'top') for (const x of inside) if (x.userData.rides) x.visible = true; todo.shift(); n++; }
     game.step = 'tech-fit'; goTo(full(), 0.6); hint(); game.tech = { loose, todo, p };
-    const r = await hands((finish) => new Assembling({ rig, plane: st.y + 0.03, finish, parts: () => loose.filter((s) => !s.userData.used), near: (s) => s.position.distanceTo(item.position) < Math.max(w, l) * 0.75 + 1, drop: async (s) => {
+    const r = !todo.length ? 'ok' : await hands((finish) => new Assembling({ rig, plane: st.y + 0.03, finish, parts: () => loose.filter((s) => !s.userData.used), near: (s) => s.position.distanceTo(item.position) < Math.max(w, l) * 0.75 + 1, drop: async (s) => {
       const u = s.userData, id = todo[0]; if (u.odd && u.id === id) { slip(p.odd[2]); await u.back(); return; } if (u.id !== id) { sfx.ratchet(); ui.toast(`The ${name(id)} goes in first.`); await u.back(); return; }
       u.used = true; const q = slotOf(p, id, counts[id] || 0), m = u.m; counts[id] = (counts[id] || 0) + 1; ghost?.removeFromParent(); ghost = null; item.attach(m); s.removeFromParent();
-      await flyTo(m, item, { p: q.clone().add(V(0, 2.2, 0)), r: new THREE.Euler(0, 0, 0), s: 1, arc: 1, seconds: 0.28 }); await flyTo(m, item, { p: q, s: 1, seconds: 0.16 }); ['top', 'cap'].includes(id) ? sfx.clunk() : sfx.click(); u.m.userData.id = id; if (id === 'top') for (const x of inside) if (x.userData.rides) x.visible = true; todo.shift(); n++; if (todo.length) hint(); else finish('ok');
+      await flyTo(m, item, { p: q.clone().add(V(0, 2.2, 0)), r: new THREE.Euler(0, 0, 0), s: 1, arc: 1, seconds: 0.28 }); await flyTo(m, item, { p: q, s: 1, seconds: 0.16 }); ['top', 'cap'].includes(id) ? sfx.clunk() : sfx.click(); u.m.userData.id = id; if (id === 'top') for (const x of inside) if (x.userData.rides) x.visible = true; todo.shift(); n++; fit.n = n; if (todo.length) hint(); else finish('ok');
     } }), (done) => [aside(done), { label: 'Fit it', onClick: () => { const s = loose.find((x) => !x.userData.used && !x.userData.odd && x.userData.id === todo[0]), a = game.active; if (s && a && !a.busy) { a.busy = true; a.drop(s).then(() => { a.busy = false; }); } } }]);
     if (r === 'aside') { key?.removeFromParent(); clean(); return null; }
     loose.filter((s) => !s.userData.used).forEach((s) => tween(0.3, (k) => s.scale.setScalar(Math.max(0.01, s.userData.fit * (1 - k)))).then(() => s.removeFromParent())); tray.visible = false;
-    game.step = 'tech-close'; if (!(await screwing(false))) { key?.removeFromParent(); clean(); return null; }
+    game.step = 'tech-close'; if (fit.shut) { set ||= Array.from({ length: p.screws }, () => makeScrew()); set.forEach((s, i) => { item.add(s); s.position.copy(screwAt(p, i)); s.scale.setScalar(1); }); } else if (!(await screwing(false))) { key?.removeFromParent(); clean(); return null; }
+    fit.shut = true;
 
     // 3. The test set
-    for (const kind of [p.puzzle, p.second].filter(Boolean)) {
+    for (const kind of [p.puzzle, p.second].filter(Boolean).slice(fit.tests)) {
       game.step = 'tech-test'; plate.clear(); panel.visible = true; panel.rotation.set(-0.35, yaw, 0, 'YXZ'); panel.position.copy(at(tall ? 0 : 3.4, 0, tall ? 2.6 : -1)).setY(st.y + 0.17); if (item.position.x === 0 && tall) item.position.z = -6;
       let fin; const mech = (game.mech = new CIRCUITS[kind](plate, { rig, finish: (r) => fin(r), sfx, seed: job.no + (kind === p.second ? 2 : 0), help })); mech.update(0);
       const e = new THREE.Vector3(0.16, 0.17, 0.16); await goTo(view(panel.position.clone().sub(e).add(V(0, tall ? 0 : -0.08, 0)), panel.position.clone().add(e), yaw, 0.35, 28, 0.5, 1.0), 0.8); teach(...CIRCUIT_TEXT[kind]);
-      const out = await hands((done) => { fin = done; return mech; }, (done) => [aside(done)]); slips += Math.min(4, mech.slips); if (out === 'aside') { key?.removeFromParent(); clean(); return null; }
+      const out = await hands((done) => { fin = done; return mech; }, (done) => [aside(done)]); slips += Math.min(4, mech.slips); fit.slips = slips; if (out === 'aside') { key?.removeFromParent(); clean(); return null; } fit.tests++;
     }
     panel.visible = false; game.step = 'tech-done';
     let out = true; const blade = p.fold && item.children.find((m) => m.userData.id === 'blade'), flick = async () => { out = !out; sfx.click(); sfx.ratchet(); const from = blade.rotation.y, to = out ? 0 : Math.PI * 0.97; await tween(0.28, (k) => { blade.rotation.y = from + (to - from) * k; }, (t) => 1 - (1 - t) ** 3); sfx.clink(); };

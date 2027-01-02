@@ -83,6 +83,12 @@ export const ui = {
   quick(list, pick) {
     $('quick').replaceChildren(...(list || []).map((q) => { const b = button({ ...q, only: true, kind: 'secondary', onClick: () => pick(q.id) }); if (q.badge) { const n = document.createElement('i'); n.className = 'badge'; n.textContent = q.badge; b.append(n); } b.dataset.id = q.id; return b; }));
   },
+  // The machines, in one look. rows: [{ name, text, k, wait }]
+  lines(rows, tray = 0, open) {
+    const e = $('lines'), sig = JSON.stringify([rows?.map((q) => [q.name, q.text, Math.round(q.k * 50)]), tray]); e.hidden = !rows?.length; if (e.hidden || this.ran === sig) return; this.ran = sig; e.onclick = open;
+    e.replaceChildren(...rows.map((q, i) => { const d = document.createElement('span'); d.className = q.wait ? 'wait' : ''; d.innerHTML = '<b></b><span></span><span class="bar"><i></i></span>'; d.children[0].textContent = `${rows.length > 1 ? `Line ${i + 1}: ` : 'Line: '}${q.name}`; d.children[1].textContent = q.text; d.querySelector('i').style.width = `${Math.round(q.k * 100)}%`; return d; }));
+    if (tray) { const t = document.createElement('em'); t.textContent = `${tray} finished, to post`; e.append(t); }
+  },
   // What you are working towards: [[label, text, 0..1 or null]]
   goal(rows) {
     const g = $('goal'); g.hidden = !rows?.length; if (g.hidden) return;

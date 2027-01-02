@@ -47,7 +47,7 @@ Open <http://localhost:8080>. The terminal also prints an address for a phone on
 
 **The back room** ($420, level 5) is where the machines stand. Give a machine an ordinary order and it works while you do something else. A vehicle bench and an electronics bench bring the better-paid assembly jobs. The electronics are abstract puzzles and copy no real system.
 
-**Lot 000, the Black Vault** is listed at $1,000,000 from level 4. Five marks, found in five commissions, each take $180,000 off. You can keep playing after it opens.
+**Lot 000, the Black Vault** is listed at $1,000,000 from level 4. Five marks, found in five commissions, each take $170,000 off. You can keep playing after it opens.
 
 **Heat** rises with suspicious jobs and with what you keep or read. At four, the shadier clients stop writing until ordinary work cools it.
 

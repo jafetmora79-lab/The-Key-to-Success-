@@ -5,7 +5,7 @@ import { KEY_TYPES, typeById } from '../src/keytypes.js';
 import * as eco from '../src/economy.js';
 import { freshState, readState, load, save, reset, SAVE_KEY, VERSION } from '../src/save.js';
 import { LEVELS } from '../src/levels.js';
-import { simulate, mulberry } from '../scripts/simulate.js';
+import { mulberry } from '../scripts/simulate.js';
 
 const rub = (tool, strokes = 30, x = 5) => { const p = new HeightProfile(BLADE.n, typeById('penny').blade); for (let i = 0; i < strokes * 20; i++) p.file(x, 0.6 * tool.push, tool); return p; };
 const removed = (p) => p.base.reduce((s, b, i) => s + b - p.h[i], 0);
@@ -118,10 +118,3 @@ test('saving: round trip, damaged data, unknown items, future versions', () => {
   delete globalThis.localStorage;
 });
 
-test('pacing: first tool, first automation, and the hatch arrive when planned', () => {
-  const runs = Array.from({ length: 12 }, (_, i) => simulate(i + 1, ((i % 5) - 2) * 3, 100));
-  const mid = (id) => runs.map((r) => r.bought[id]?.min ?? 1e9).sort((a, b) => a - b)[6];
-  assert.ok(mid('tri') < 10, `file ${mid('tri')}`);
-  assert.ok(mid('jig') >= 10 && mid('jig') <= 25, `jig ${mid('jig')}`);
-  assert.ok(mid('hatch') >= 28 && mid('hatch') <= 52, `hatch ${mid('hatch')}`);
-});

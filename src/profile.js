@@ -18,6 +18,8 @@ export const TOOLS = {
   rotary:  { flat: 0.46, slope: 1.3, reach: 0.95, push: 0.0125, pull: 0.0125, sink: 0.05, rough: 0.3,  pitch: 1.7, power: 62 },
   assist:  { flat: 0.46, slope: 1.3, reach: 0.95, push: 0.0140, pull: 0.0140, sink: 0.05, rough: 0.25, pitch: 1.1, power: 78, guided: true },
 };
+// A half-round file sits best in keys with rounded shoulders and tips: there it bites half as hard again.
+export const suits = (kind, shape) => (kind === 'half' && shape?.tip === 'round' ? 1.5 : 1);
 export const FILE_TOOL = TOOLS.tri;
 export const CUTTER = { flat: 0.46, slope: 1.3, reach: 1.7 }; // duplicator wheel, and the shape of factory cuts
 const CHISEL_TOOL = { flat: 0, slope: 1, reach: 0.3 };

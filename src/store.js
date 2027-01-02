@@ -5,6 +5,9 @@ import { LEVELS, levelOf, progress, unlocksAt } from './levels.js';
 import * as jobs from './jobs.js';
 import * as line from './line.js';
 import * as market from './market.js';
+import * as pace from './pace.js';
+import { typeById } from './keytypes.js';
+import { BOXTYPES as BOXES } from './items.js';
 import { storePic, artIcon } from './art.js';
 import { el, bar } from './os.js';
 import { dollars } from './ui.js';
@@ -12,15 +15,18 @@ import { sfx } from './audio.js';
 
 // ---------- what a purchase changes, in numbers taken from the game itself
 const ROUGH = (r) => (r > 0.6 ? 'Rough' : r > 0.35 ? 'A few marks' : r > 0.15 ? 'Fairly smooth' : 'Smooth');
+const KEY = typeById('larch'), DIAL = BOXES.find((b) => b.lock === 'dial'), secs = (n) => `${n < 10 ? Math.round(n * 2) / 2 : Math.round(n)} s`;
+// Times by hand are estimates for an ordinary key; the rest are the game's own settings
 const MEASURES = [
+  ['One key by hand, about', (s) => secs(pace.copySeconds(s, KEY))], ['Marking a key, about', (s) => (owns(s, 'duplicator') ? 'None' : secs(pace.markSeconds(s, KEY)))], ['Clamping, about', (s) => secs(pace.clampSeconds(s))], ['Cleaning up, about', (s) => secs(pace.cleanSeconds(s))], ['Opening a dial lock, about', (s) => secs(pace.lockSeconds(s, DIAL.lock, DIAL.hard))],
   ['Jobs in hand', (s) => jobs.slots(s)], ['Commissions on the board', (s) => jobs.boardSize(s)], ['A gap on the board', (s) => `${jobs.refill(s)} seconds`], ['Box of blanks', (s) => `${packOf(s).size} for ${dollars(packOf(s).price)}`], ['Unopened containers', (s) => market.room(s)],
-  ['Orders on the line', (s) => line.capacity(s)], ['Orders made at once', (s) => line.workers(s)], ['Seconds a key', (s) => (line.has(s) ? line.speed(s).toFixed(1).replace('.0', '') : 'By hand')], ['Match off the line', (s) => (line.has(s) ? `${line.quality(s).match}%` : 'None')], ['Finish off the line', (s) => (line.has(s) ? `${Math.round(line.quality(s).finish * 100)}%` : 'None')],
+  ['Orders on the line', (s) => line.capacity(s)], ['Orders made at once', (s) => line.workers(s)], ['A key on the line', (s) => (line.has(s) ? `${line.speed(s).toFixed(1).replace('.0', '')} s, while you work elsewhere` : 'By hand only')], ['Running on overnight', (s) => (line.overnightFor({ ...s, clock: 600 }) ? `Up to ${line.overnightFor({ ...s, clock: 600 })} s` : 'No')], ['Match off the line', (s) => (line.has(s) ? `${line.quality(s).match}%` : 'None')], ['Finish off the line', (s) => (line.has(s) ? `${Math.round(line.quality(s).finish * 100)}%` : 'None')],
 ];
 const WORDS = {
-  caliper: ['Depth of a notch', 'Judged by eye', 'Measured as you file'], jig: ['Marks', 'Position only', 'Position and depth'], maglamp: ['Closest view', 'Bare eyes', 'Much closer'], vac: ['Filings', 'Brushed off by hand', 'Gone as you work'], vise2: ['Clamping', 'Full turns, some wander', 'Half the turns, steadier file'],
+  caliper: ['Depth of a notch', 'Judged by eye', 'Measured, clicks when right'], jig: ['Each tap marks', 'One notch', 'Two, with their depth'], maglamp: ['Closest view', 'Bare eyes', 'Much closer'], vac: ['Filings', 'Brushed off by hand', 'Gone as you work'], vise2: ['While filing', 'The file wanders', 'Steadier, holds its mark'],
   organizer: ['Finding the blank', 'You compare them all', 'Two likeliest lit up'], polisher: ['Best finish', 'As filed', 'Mirror shine, with a tip'], mpress: ['Marking', 'One notch at a time', 'All of them, one pull'], deburr: ['Cleaning a key', 'By brush', 'Seconds on the wheel'], duplicator: ['Copying', 'Marked and filed', 'Under a minute, guided'],
   annex: ['Floor space', 'One room', 'Two rooms'], packer: ['Finished orders', 'You post them', 'Posted by themselves'], display: ['Shelves for finds', 'None', 'Four'], display2: ['Shelves for finds', 'Four', 'Eight'], autobench: ['Vehicle keys', 'Turned away', 'Accepted'], elecbench: ['Remotes and passes', 'Turned away', 'Accepted'], assembly: ['Parts', 'You line them up', 'They find their place'],
-  restock: ['Out of blanks', 'The line stops', 'A box is bought'], assistant: ['Wholesale orders', 'You take them on', 'Taken on by themselves'], express: ['Deliveries', 'Minutes', 'Moments'], network: ['Four-key contracts', 'None', 'Offered'], hatch: ['Locked objects', 'Turned away', 'Accepted at the door'], picks: ['Mechanisms', 'No hints', 'One thing revealed'], stand: ['Seals', 'As found', 'Hold one more blow'], heavy: ['Safes', 'Too heavy', 'Accepted'],
+  restock: ['Out of blanks', 'The line stops', 'A box is bought'], assistant: ['Work for the line', 'You queue it', 'Queued by itself'], express: ['Deliveries', 'Minutes', 'Moments'], network: ['Four-key contracts', 'None', 'Offered'], hatch: ['Locked objects', 'Turned away', 'Accepted at the door'], picks: ['Mechanisms', 'No hints', 'One thing revealed'], stand: ['Seals', 'As found', 'Hold one more blow'], heavy: ['Safes', 'Too heavy', 'Accepted'],
 };
 export function gains(s, id) {
   const before = []; for (let n = itemById(id).needs; n; n = itemById(n).needs) before.push(n); // compared with what it is built on, even if you don't have that yet
@@ -30,6 +36,7 @@ export function gains(s, id) {
     const was = TOOLS[s.equipped] || TOOLS.worn, now = TOOLS[f], rub = (t) => t.push + t.pull, name = FILE_NAMES[s.equipped] || FILE_NAMES.worn;
     rows.push(['In your hand', name, FILE_NAMES[f]]);
     if (now.power) rows.push(['Cutting', was.power ? 'Powered' : 'By your arm', now.guided ? 'Powered, stops at depth' : 'Powered']); else rows.push(['Metal each rub', '100%', `${Math.round(rub(now) / rub(was) * 100)}%`]);
+    if (f === 'half') rows.push(['On round-tipped keys', 'The same', 'Half as fast again']); if (f === 'premium') rows.push(['Coarse file in the same roll', 'No', `${Math.round(rub(TOOLS.coarse) / rub(was) * 100)}% metal a rub`]);
     rows.push(['Surface left', ROUGH(was.rough), ROUGH(now.rough)]);
   }
   for (const [name, of] of MEASURES) { const a = String(of(s)), b = String(of(then)); if (a !== b) rows.push([name, a, b]); }

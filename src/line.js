@@ -42,7 +42,7 @@ export function stockBulk(s, r = Math.random) {
   const level = levelOf(s), n = 2 + (level >= 8) + (level >= 10), fams = s.families.map(typeById).sort((a, b) => b.level - a.level).slice(0, 5), big = owns(s, 'auto');
   s.bulk = Array.from({ length: n }, (_, i) => { const t = fams[Math.floor(r() * fams.length)], count = Math.round((big ? 14 + r() * 22 : 6 + r() * 7) * (owns(s, 'line2') ? 1.5 : 1)); return { no: s.night * 10 + i, name: BUYERS[Math.floor(r() * BUYERS.length)], family: t.id, count, price: bulkPrice(level, t, r) }; });
 }
-const bulkPrice = (level, t, r) => Math.round((1 + level * level * 0.1 + Math.max(0, level - 8) * 4) * (1 + 0.06 * t.level) * (0.9 + r() * 0.25) * 2) / 2;
+const bulkPrice = (level, t, r) => Math.round((1 + level * level * 0.1 + Math.max(0, level - 8) * 9) * (1 + 0.06 * t.level) * (0.9 + r() * 0.25) * 2) / 2;
 export const bulkPay = (b) => Math.round(b.price * b.count);
 export function takeBulk(s, no) {
   const i = s.bulk.findIndex((b) => b.no === no); if (i < 0 || !jobs.working(s) || waitingRoom(s) < 1) return false;
@@ -53,7 +53,7 @@ export function takeBulk(s, no) {
 export function dispatch(s, no) {
   const i = s.line.out.findIndex((x) => x.no === no); if (i < 0 || s.phase === 'prep') return null;
   const [x] = s.line.out.splice(i, 1);
-  if (x.bulk) { const pay = book(s, 'auto', bulkPay(x)); return { name: x.name, pay, up: gainXp(s, Math.round(6 + x.count * 0.6)) }; }
+  if (x.bulk) { const pay = book(s, 'auto', bulkPay(x)); return { name: x.name, pay, up: gainXp(s, Math.round(3 + x.count * 0.3)) }; }
   const pay = jobs.finish(s, no, Array.from({ length: x.count }, () => quality(s)), 60, 'auto'); return pay && { name: x.name, pay: pay.total, up: pay.up };
 }
 // What a machine is waiting for, or ''
@@ -64,7 +64,10 @@ function restock(s, family) { const p = packOf(s); if (!owns(s, 'restock') || s.
 export function run(s, dt, alone = false) {
   if (!has(s) || (!s.line.jobs.length && !owns(s, 'assistant'))) return [];
   const out = [];
-  if (!alone && owns(s, 'assistant') && waitingRoom(s) > 0) { const b = [...s.bulk].sort((a, c) => bulkPay(c) - bulkPay(a))[0]; if (b && takeBulk(s, b.no)) out.push({ took: b }); }
+  if (!alone && owns(s, 'assistant') && waitingRoom(s) > 0) { // whatever pays best for a key, off the board or off the wholesale list
+    const j = s.jobs.filter((x) => x.status === 'offered' && !x.heat && !suits(s, x)).sort((a, c) => c.price - a.price)[0], b = [...s.bulk].sort((a, c) => c.price - a.price)[0];
+    if (j && (!b || j.price > b.price)) { if (jobs.acceptToLine(s, j.no)) out.push({ took: j }); } else if (b && takeBulk(s, b.no)) out.push({ took: b });
+  }
   for (const x of s.line.jobs.slice(0, workers(s))) {
     let left = dt;
     while (left > 0 && x.made < x.count) {
@@ -81,5 +84,11 @@ export function run(s, dt, alone = false) {
 // Only what is already queued, and only with the blanks that are on the rack. Returns what came of it, for the morning's page.
 export const overnightFor = (s) => (has(s) && owns(s, OVERNIGHT.needs) ? Math.min(OVERNIGHT.most, OVERNIGHT.share * s.clock) : 0);
 export function overnight(s) { const secs = overnightFor(s), e = secs > 0 ? run(s, secs, true) : []; return { secs: Math.round(secs), keys: e.filter((x) => x.made).length, pay: e.reduce((n, x) => n + (x.sent?.pay || 0), 0) }; }
+// The machines in one look, for the panel on the bench: one entry for each line
+export const report = (s) => Array.from({ length: workers(s) }, (_, i) => {
+  const x = s.line.jobs[i]; if (!x) return { name: 'Waiting for work', text: '', k: 0, wait: true };
+  const t = Math.ceil(etaOf(s, x)), w = waitsFor(s, x), two = (n) => String(n).padStart(2, '0');
+  return { name: x.name, text: w || `${x.made} / ${x.count} done, ${two(Math.floor(t / 60))}:${two(t % 60)} left, $${expected(x).toLocaleString('en-US')}`, k: (x.made + x.k / speed(s)) / x.count, wait: !!w };
+});
 export const expected = (x) => (x.bulk ? bulkPay(x) : x.price * x.count);
 export const etaOf = (s, x) => Math.max(0, (x.count - x.made) * speed(s) - x.k);

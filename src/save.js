@@ -80,7 +80,7 @@ export function readState(text) {
   s.used = strings(raw.used); s.finished = strings(raw.finished); s.recent = strings(raw.recent); s.booted = !!raw.booted;
   s.rel = map(raw.rel, Number.isFinite); s.flags = map(raw.flags, Boolean);
   s.jobs = objs(raw.jobs, (j) => Number.isInteger(j.no) && (s.families.includes(j.family) || (productById(j.tech) && typeById(j.family))) && typeof j.status === 'string' && Array.isArray(j.depths) && Number.isFinite(j.price) && (!j.ref || storyById(j.ref)))
-    .map((j) => ({ ...j, copies: Math.max(1, j.copies | 0), made: Array.isArray(j.made) ? j.made.slice(0, j.copies) : [] })).map((j) => { if (j.part !== undefined && !(partOk(j.part) && typeById(j.part.family))) delete j.part; return j; });
+    .map((j) => ({ ...j, copies: Math.max(1, j.copies | 0), made: Array.isArray(j.made) ? j.made.slice(0, j.copies) : [] })).map((j) => { if (j.part !== undefined && !(partOk(j.part) && typeById(j.part.family))) delete j.part; j.fit = fitOk(j); if (!j.fit) delete j.fit; return j; });
   s.mail = objs(raw.mail, (m) => typeof m.subject === 'string' && typeof m.body === 'string' && typeof m.from === 'string').map((m) => (typeof m.at === 'number' ? { ...m, night: Math.floor(m.at / 2400) + 1, at: stamp({ night: 2, clock: (m.at % 2400) / 4 }) } : m));
   s.night = Math.max(1, s.night);
   s.phase = s.opened === s.night && ['shift', 'closing'].includes(raw.phase) ? raw.phase : 'prep'; if (s.phase === 'prep') s.clock = 0; s.clock = Math.min(s.clock, lengthOf(s));
@@ -128,4 +128,10 @@ export function fromFile(text) { try { const v = JSON.parse(text); return v && N
 export function reset() {
   try { store()?.removeItem(SAVE_KEY); } catch { /* nothing to clear */ }
   return freshState();
+}
+// How far a remote or vehicle key has got on its bench
+function fitOk(j) {
+  const p = j.tech && productById(j.tech), f = j.fit; if (!p || !f || typeof f !== 'object') return undefined;
+  const parts = p.out ? p.fit.filter((id) => p.out.includes(id) || id === 'top').length : p.fit.length;
+  return { out: !!f.out, n: num(f.n, 0, parts), slips: num(f.slips, 0, 40), shut: !!f.shut, tests: num(f.tests, 0, 2) };
 }

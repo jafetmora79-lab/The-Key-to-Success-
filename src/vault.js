@@ -3,7 +3,7 @@ import { book, owns } from './economy.js';
 import { levelOf, MAX } from './levels.js';
 import { gainXp } from './levels.js';
 
-export const PRICE = 1000000, CLAIM = 180000, REP = 80, SEEN_LEVEL = 4;
+export const PRICE = 1000000, CLAIM = 170000, REP = 80, SEEN_LEVEL = 4;
 // Five pieces of Anselm Vey's work, each through a client who knew them. The estate takes every one as proof of a claim.
 export const MARKS = [
   { id: 'vey-1', name: 'The ring', text: 'Stamped on the clock-room key' }, { id: 'vey-2', name: 'The bar', text: 'Stamped on the key to the room below' }, { id: 'vey-3', name: 'The gate', text: 'Scratched inside a dead remote' },

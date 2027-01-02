@@ -35,9 +35,11 @@ test('what may go on the line', () => {
   const last = s.line.jobs.at(-1); assert.ok(line.recall(s, last.no)); assert.equal(jobs.jobOf(s, last.no).status, 'bench');
 });
 test('wholesale is bounded: new each night, nothing extra by waiting, and the machines stop for the night', () => {
-  const s = shop(['annex', 'semi', 'auto', 'feeder', 'packer', 'assistant', 'restock', 'line2'], 11), n = s.bulk.length, most = s.bulk.reduce((a, b) => a + line.bulkPay(b), 0), cash = s.money; assert.ok(n >= 2 && n <= 4);
+  const s = shop(['annex', 'semi', 'auto', 'feeder', 'packer', 'assistant', 'restock', 'line2'], 11), n = s.bulk.length, cash = s.money; assert.ok(n >= 2 && n <= 4);
+  for (const j of jobs.offers(s)) j.status = 'declined'; const most = s.bulk.reduce((a, b) => a + line.bulkPay(b), 0); s.later = []; s.opened = 0; // nothing on the board, and nothing to come
   work(s, 4000); assert.equal(s.bulk.length, 0); assert.equal(s.line.jobs.length, 0); assert.equal(s.books.auto, most); assert.ok(s.money <= cash + most);
   work(s, 1000); assert.equal(s.books.auto, most, 'idling pays nothing');
+  const two = shop(['annex', 'semi', 'auto', 'feeder', 'assistant'], 11); two.bulk = []; jobs.offerOrdinary(two, mulberry(4)); const j = two.jobs.at(-1); Object.assign(j, { needs: null, kind: 'home', heat: 0, tech: undefined }); for (const x of jobs.offers(two)) if (x !== j) x.status = 'declined'; two.opened = 0; work(two, 2); assert.equal(j.status, 'line', 'the assistant takes work off the board');
   const queue = (tools, clock) => { const q = shop(tools, 8); line.takeBulk(q, q.bulk[0].no); q.line.jobs[0].count = 500; q.clock = clock; const page = end(q, mulberry(2)); return page.machines; };
   assert.equal(queue(['annex', 'semi', 'auto', 'packer'], 600).keys, 0, 'nothing runs overnight without the feeder');
   const full = queue(['annex', 'semi', 'auto', 'feeder'], 600), half = queue(['annex', 'semi', 'auto', 'feeder'], 200), none = queue(['annex', 'semi', 'auto', 'feeder'], 0);

@@ -36,7 +36,7 @@ export const partPrice = (p) => 3 + p.lvl;
 export function takeParts(s, p) { const have = Math.min(s.parts || 0, p.cost); s.parts = (s.parts || 0) - have; return book(s, 'materials', -(p.cost - have) * partPrice(p)); }
 // Points: every wrong part or missed beat costs a little. blade: how well the cut matched, if there was one.
 export const techScore = (slips, blade = null) => Math.round(Math.max(40, 100 - slips * 4) * (blade === null ? 1 : 0.5) + (blade === null ? 0 : blade * 0.5));
-export const techXp = (p) => 30 + p.lvl * 9 + p.fit.length * 4;
+export const techXp = (p) => 20 + p.lvl * 6 + p.fit.length * 3;
 
 const A = (who, id, subject, body) => [who, [id, subject, body]];
 const LIST = [

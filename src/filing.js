@@ -2,7 +2,7 @@
 // whose origin is the blank's shoulder. Every controller has down/move/up/update/dispose.
 import * as THREE from '../vendor/three.module.js';
 import { SKEW } from './vise.js';
-import { BLADE, TOOLS } from './profile.js';
+import { BLADE, TOOLS, suits } from './profile.js';
 import { KEY, MM, MM_IN_KEY } from './dims.js';
 import { mat } from './build.js';
 import { fileSound, sfx, motor } from './audio.js';
@@ -118,7 +118,7 @@ export class Clamping {
     this.t = dir > 0 ? 0 : 1;
     this.goal = this.t;
     this.squeeze = 0;
-    this.gain = precision ? 2.2 : 1.25; // more travel than your hand really turned: kinder on the wrist
+    this.gain = precision ? 3.2 : 1.25; // more travel than your hand really turned: kinder on the wrist
     this.ticks = 0;
     this.wobble = 0;
   }
@@ -217,6 +217,10 @@ export class Marking {
     const ok = this.work.addMark(this.x, this.depth?.(this.x));
     if (ok) { sfx.tap(); this.rig.shake = 0.012; navigator.vibrate?.(12); } else sfx.click();
     this.onChange(ok);
+    if (ok && this.depth) { // the jig's second pin: the next bare notch along is struck in the same movement
+      const next = this.cuts.filter((c) => !this.work.marks.some((m) => Math.abs(m.x - c) < 0.3)).sort((a, b) => Math.abs(a - this.x) - Math.abs(b - this.x))[0];
+      if (next !== undefined) { await tween(0.1, (k) => { this.gap = 0.5 * Math.sin(k * Math.PI); this.x = this.want = this.x + (next - this.x) * k; }); if (this.work.addMark(next, this.depth(next))) { sfx.tap(); this.onChange(true); } }
+    }
     this.busy = false; // the next tap may land while the hammer is still drawing back
     await tween(0.18, (k) => { if (!this.busy) { this.gap = 1.2 * k; this.swing = k; } }, easeOut);
   }
@@ -257,6 +261,7 @@ export class Filing {
     this.held = new Held(this.space, this.tools[kind]);
     this.front = this.held.obj.userData.front * MM_IN_KEY; // edge length ahead of the contact point
     this.range = this.spec.power ? 2 : STROKE;
+    this.keen = suits(kind, this.target.shape);
   }
   // You aim at the face you see, not at the middle of the metal behind it
   #aim(e) { const p = onBlade(this.rig, this.space, e, FACE); if (p) this.want = this.work.clampX(p.x); this.over = e.touch ? null : e; }
@@ -305,7 +310,7 @@ export class Filing {
     if (!dist) return;
     this.push = dz > 0;
     this.travel += dist;
-    this.#cut(dist * (this.push ? this.spec.push : this.spec.pull), Math.ceil(dist / 0.6), sideways);
+    this.#cut(dist * this.keen * (this.push ? this.spec.push : this.spec.pull), Math.ceil(dist / 0.6), sideways);
   }
   #cut(work, steps, sideways) {
     const p = this.work.profile, tool = this.spec;
