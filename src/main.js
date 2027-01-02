@@ -1,5 +1,5 @@
 import * as THREE from '../vendor/three.module.js';
-import { makeApartment, makeEnvelope, makeCarton, VISE_POS, RACK, CRT, DOOR_X, TABLE } from './apartment.js';
+import { makeApartment, makeEnvelope, makeKeyCard, makeCarton, VISE_POS, RACK, CRT, DOOR_X, TABLE } from './apartment.js';
 import { linesFor } from './pixel.js';
 import { Key } from './keys.js';
 import { typeById } from './keytypes.js';
@@ -18,6 +18,7 @@ import { Equipment } from './equipment.js';
 import * as eco from './economy.js';
 import * as jobs from './jobs.js';
 import * as saves from './save.js';
+import { music } from './music.js';
 import { initAudio, setMuted, setVolumes, ambience, sfx } from './audio.js';
 import { ui } from './ui.js';
 import { icon } from './icons.js';
@@ -200,6 +201,8 @@ const near = (id, [x, y, z], [w, h, d]) => {
   const c = g.localToWorld(V(x, y, z)), s = V(w, h, d).multiplyScalar(MM / 2);
   return { min: c.clone().sub(s), max: c.clone().add(s) };
 };
+let atTable = false; // the whole table in view: phones get a finer picture there, where everything is small
+const onPhone = () => matchMedia('(pointer: coarse)').matches && Math.min(innerWidth, innerHeight) < 600;
 let sharp = false; // close work is drawn with more lines, so small cuts stay readable
 async function goTo(station, seconds = 0.8) {
   let s = typeof station === 'string' ? STATIONS[station] : station;
@@ -209,7 +212,8 @@ async function goTo(station, seconds = 0.8) {
   const relight = () => { lightOn(c, s.light, s.from); sun.intensity = s.sun ?? 1.9; lamp.intensity = s.still ? 1.1 : 4.2; };
   if (!seconds) relight(); else setTimeout(relight, seconds * 500);
   document.body.classList.toggle('precise', !!s.still);
-  if (!!s.still !== sharp) { sharp = !!s.still; setTimeout(resize, seconds * 600); }
+  const table = ['home', 'bench', 'title'].includes(station);
+  if (!!s.still !== sharp || (table !== atTable && onPhone())) { sharp = !!s.still; atTable = table; setTimeout(resize, seconds * 600); }
   document.body.classList.toggle('wall', station === 'wall');
   await rig.go(s, seconds);
 }
@@ -402,10 +406,11 @@ async function dropIn(env, n = 0) {
 
 // Held up in front of you, flap towards you and mouth at the top. Keys slide in and out along it.
 const FRONT = { r: E(Math.PI / 2 - 0.22, 0, 0) };
-function envelopeUp(env, seconds = 0.7) {
-  const fov = rig.station.fov, far = Math.max(inView(fov, 0.33), inView(fov, 0.25) / camera.aspect);
+function envelopeUp(env, seconds = 0.7, above = false) { // above: leave room over it for a card of keys
+  const fov = rig.station.fov, far = Math.max(inView(fov, above ? 0.44 : 0.33), inView(fov, 0.25) / camera.aspect);
   hold.position.set(0, 0, 0); pivot.rotation.set(0, 0, 0);
-  return flyTo(env, camera, { p: V(0, -0.045, -far), r: FRONT.r, arc: 0.03, seconds });
+  const p = V(0, above ? -0.085 : -0.045, -far);
+  return Object.assign(flyTo(env, camera, { p, r: FRONT.r, arc: 0.03, seconds }), { p });
 }
 const inPocket = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(V(0, 0, 1), V(1, 0, 0), V(0, 1, 0))); // flat between the sheets, head towards the mouth
 const pocketSpot = (env, out, i = 0) => V(i * 0.02 - 0.004, out ? 0.0075 : 0.0044, out ? -env.userData.depth / 2 - 0.05 : 0.002);
@@ -436,13 +441,32 @@ async function openEnvelope(order, env) {
   return original;
 }
 
+// Orders of several keys: blanks for all of them are fetched at once and wait on the tray, and every finished
+// copy goes on to a card with a place for each.
+Object.assign(game, { spares: [], route: null, marks: null });
+const spareSpot = (i) => ({ p: room.blankSpot.p.clone().add(V(0.004 * (i % 2), 0.0035 * Math.floor(i / 2), i % 2 ? 0.026 : -0.026)), r: room.blankSpot.r });
+const CARD = { p: V(0.3, TOP + 0.001, -1.27), r: E(0, -0.12, 0) };
+const clearSpares = () => { game.spares.forEach((k) => k.dispose()); game.spares = []; };
+const cardUp = (card, seconds = 0.5) => { const fov = rig.station.fov; return flyTo(card, camera, { p: V(0, 0.005, -Math.max(inView(fov, 0.27), inView(fov, 0.215) / camera.aspect)), r: FRONT.r, arc: 0.02, seconds }); };
+const onCard = (key, card, i, seconds = 0.45) => flyTo(key, card, { p: card.userData.spot(i), q: inPocket, s: KEY, seconds });
+async function stow(key, card, i, last) {
+  say(last ? 'That’s the set' : `Key ${i} is done`, last ? 'Every copy is on the card.' : 'It goes on the card with its number.');
+  if (state.settings.quick) { await onCard(key, card, i); sfx.clink(); return; }
+  await cardUp(card, 0.4); await onCard(key, card, i, 0.4); sfx.clink();
+  if (!last) { await wait(0.25); flyTo(card, world, { ...CARD, seconds: 0.5 }).then(() => sfx.paper()); }
+}
+
 async function workOrder(order, env) {
   order.now = 0; game.order = order;
   Object.assign(game, { clock: 0, ticking: true });
   shavings.clear();
   gear.vise.set(0);
   ui.slip(order);
+  clearSpares(); game.route = game.marks = null;
+  const card = order.copies > 1 ? makeKeyCard(order.no, order.copies) : null;
+  if (card) { world.add(card); card.position.copy(CARD.p); card.rotation.copy(CARD.r); }
   const original = await openEnvelope(order, env), copies = order.made.map(rebuilt);
+  if (card) copies.forEach((c, i) => { card.add(c.key); c.key.visible = true; c.key.position.copy(card.userData.spot(i + 1)); c.key.quaternion.copy(inPocket); });
   while (copies.length < order.copies) {
     order.now = copies.length;
     ui.slip(order);
@@ -450,30 +474,45 @@ async function workOrder(order, env) {
     if (!copy) break;
     copies.push(copy);
     order.made.push({ family: copy.key.type.id, h: Array.from(copy.key.profile.h, (v) => Math.round(v * 1e4) / 1e4), score: copy.score, input: copy.input }); persist();
+    if (card) { ui.slip({ ...order, now: copies.length }); game.step = 'stow'; if (copies.length < order.copies) toHolder(original, 0.6); await stow(copy.key, card, copies.length, copies.length === order.copies); }
+    if (copy.aside) break;
   }
+  clearSpares();
   game.ticking = false;
   if (copies.length < order.copies) { // set aside: everything goes back in its envelope
     for (const k of [original, ...copies.map((c) => c.key)]) k.dispose();
-    env.userData.flap(0); ui.slip(null);
+    card?.removeFromParent(); env.userData.flap(0); ui.slip(null);
     return null;
   }
-  return pack(order, original, copies, env);
+  return pack(order, original, copies, env, card);
 }
 
 // Keys back in, flap down, out through the slot
-async function pack(order, original, copies, env) {
+async function pack(order, original, copies, env, card) {
   game.step = 'pack';
   const all = [original, ...copies.map((c) => c.key)];
   await goTo('bench', 0.6);
-  say('Pack it up', all.length > 2 ? 'The original and every copy go back in the envelope.' : 'Both keys go back in the envelope.');
+  if (card) { // the set, strapped down, slides in as one
+    say('Pack the set', 'The original goes back on the left.');
+    await cardUp(card, 0.35); await onCard(original, card, 0); sfx.clink();
+    teach('Pack the set', `The original and ${copies.length} copies, each in its place. Tap the card to strap them down.`, 'Tap the card to strap them down.');
+    if (!state.settings.quick) await ask([card]);
+    sfx.strap(); await tween(0.22, (k) => card.userData.strap(k)); await wait(0.2);
+    tween(0.6, (k) => env.userData.flap(0.9 + 0.1 * k));
+    const up = envelopeUp(env, 0.6, true), above = V(0, 0.0017, -env.userData.depth - 0.002).applyEuler(FRONT.r).add(up.p); // straight over the mouth
+    flyTo(card, camera, { p: above, r: FRONT.r, seconds: 0.5 }); await up; await wait(0.12); sfx.paper();
+    await flyTo(card, env, { p: V(0, 0.0017, 0.001), r: E(0, 0, 0), seconds: 0.6 });
+  } else {
+  say('Pack it up', 'Both keys go back in the envelope.');
   tween(0.6, (k) => env.userData.flap(0.9 + 0.1 * k)); await envelopeUp(env, 0.6);
   for (const [i, k] of all.entries()) { const x = Math.min(2, i) - Math.min(2, all.length - 1) / 2; await flyTo(k, env, { p: pocketSpot(env, true, x), q: inPocket, s: KEY, seconds: 0.45 }); await flyTo(k, env, { p: pocketSpot(env, false, x), q: inPocket, s: KEY, seconds: 0.3 }); sfx.clink(); }
+  }
   teach('Seal it', 'Tap the envelope to press the flap down.', 'Tap to seal.');
   if (!state.settings.quick) await ask([env]);
   sfx.paper();
   await tween(0.35, (k) => env.userData.flap(1 - k));
   sfx.click();
-  all.forEach((k) => (k.visible = false));
+  all.forEach((k) => (k.visible = false)); card?.removeFromParent();
   game.step = 'post';
   carry(env);
   await goTo('slot', 1);
@@ -803,15 +842,23 @@ async function carryOriginal(original, seconds = 0.8) {
   return held() ? holdUp(original, { y: -halfH * 0.47, seconds }) : holdUp(original, { x: -halfW * 0.72, y: -halfH * 0.12, upright: true, seconds });
 }
 
+// One off the tray if it was fetched with the others, or a walk to the wall
+async function nextBlank(order, original) {
+  const k = game.spares[0];
+  if (!k || !(state.stock[k.type.id] > 0)) { clearSpares(); return pickBlank(order, original); }
+  game.spares.shift(); state.stock[k.type.id]--; applyState(); persist();
+  return withGrab(k);
+}
+
 // Returns { key, right } for a finished copy, or null if the player gives the order up.
 async function cutOne(order, original) {
   game.order = order;
-  let blank = await pickBlank(order, original), swap = false;
+  let blank = await nextBlank(order, original), swap = false;
   for (;;) {
     if (!blank) return null;
     const out = await workOn(order, original, blank, swap);
     if (out !== 'restart') return out;
-    scrap();
+    scrap(); game.route = null;
     const type = blank.type;
     gear.vise.set(0); blank.dispose();
     // The right family is already known, so nobody has to walk to the wall again
@@ -883,7 +930,8 @@ async function pickBlank(order, original) {
       flyTo(original, world, { p: beside.clone().add(V(1.5 * KEY, -hx * KEY - 0.006, 0)), r: E(0, 0, -Math.PI / 2), s: KEY, seconds: 0.6 });
       await goTo(stationOf(board), 0.6);
       teach(`${board.type.name} ${board.type.code}`, 'Yours hangs on the left. Same head? Same hole? Same groove and metal? A wrong blank can’t be fixed later.', `${board.stock} on the hooks.`);
-      let pick = await ask([board.hit], [{ id: 'back', label: 'Step back', kind: 'secondary' }, { id: 'hold', label: 'Compare in hand', kind: 'secondary' }, { id: 'take', label: 'Take this one' }], () => 'back');
+      const many = Math.max(1, Math.min(board.stock, (order.copies || 1) - (order.now || 0)));
+      let pick = await ask([board.hit], [{ id: 'back', label: 'Step back', kind: 'secondary' }, { id: 'hold', label: 'Compare in hand', kind: 'secondary' }, { id: 'take', label: many > 1 ? `Take ${many}` : 'Take this one' }], () => 'back');
       if (pick === 'hold') pick = await compareInHand(original, board);
       clip.visible = false;
       if (pick === 'back') { carryOriginal(original, 0.5); await goTo('wall', 0.5); continue; }
@@ -897,6 +945,11 @@ async function pickBlank(order, original) {
       sfx.clink();
       await flyTo(blank, world, { p: from.p.clone().add(V(0, 0.004, 0.06)), r: E(0, 0, -Math.PI / 2), s: KEY, seconds: 0.35 });
       withGrab(blank);
+      for (let i = 0; i < many - 1; i++) { // the rest of the order's blanks come along
+        const k = new Key(board.type), to = spareSpot(i); k.position.copy(from.p); k.rotation.copy(from.r); k.scale.setScalar(KEY); world.add(k); game.spares.push(k);
+        flyTo(k, world, { p: from.p.clone().add(V(0.02 * (i + 1), 0.004, 0.05)), r: E(0, 0, -Math.PI / 2), s: KEY, seconds: 0.3 }).then(() => wait(0.1 + i * 0.08)).then(() => { sfx.clink(); if (k.parent) flyTo(k, world, { ...to, s: KEY, arc: 0.06, seconds: 0.9 }); });
+      }
+      board.setStock(Math.max(0, state.stock[board.type.id] - game.spares.length));
       if (narrow) hold.position.z = -0.2;
       return blank;
     }
@@ -917,22 +970,30 @@ async function workOn(order, original, blank, swap = false) {
   toTray(blank);
   await goTo('bench', 0.9);
   sfx.clink();
+  // The second key of an order repeats what you set up for the first: same machine, same marks, no fiddling with the jaws
+  const rep = (order.now || 0) > 0, machines = has('duplicator') || has('mpress'), copied = rep && game.marks?.length;
   let route = 'vise', stage = 'place';
-  if (swap && !has('duplicator') && !has('mpress')) { // a fresh blank straight into the jaws
-    await flyTo(blank, work, { p: V(0, 0, 0), arc: 0.03, seconds: 0.5 });
-    await tween(0.35, (k) => gear.vise.set(k, 0.45)); sfx.clunk();
-    if (await mark(original, piece) === 'restart') return 'restart';
-    stage = 'file';
-  }
-  if (has('duplicator') || has('mpress')) {
+  if (rep && game.route) route = game.route;
+  else if (machines) {
     say('Choose how to cut it', 'By hand in the vise, or use a machine you own.');
     const b = [{ id: 'vise', label: 'Use the vise', kind: 'secondary' }];
     if (has('mpress')) b.push({ id: 'press', label: 'Marking press' });
     if (has('duplicator')) b.push({ id: 'dup', label: 'Duplicator' });
     route = await ask([], b);
   }
-  if (route === 'dup') { await duplicate(original, blank); stage = 'finish'; }
-  if (route === 'press') await pressMarks(original, blank, piece);
+  game.route = route;
+  if (route === 'dup') { await duplicate(original, blank, rep); stage = 'finish'; }
+  else if (route === 'press' && !copied) await pressMarks(original, blank, piece);
+  else if (rep || (swap && !machines)) { // straight into the jaws
+    game.step = 'seat';
+    await flyTo(blank, work, { p: V(0, 0, 0), arc: 0.03, seconds: 0.5 });
+    await tween(0.35, (k) => gear.vise.set(k, 0.45)); sfx.clunk();
+    if (copied) {
+      say('Marks copied', 'Same places as your last key.');
+      for (const x of game.marks) { if (piece.addMark(x, has('jig') ? original.profile.heightAt(x) : undefined)) { sfx.tap(); piece.marks.at(-1).nicked = true; piece.profile.nick(x); blank.blade.refresh(); piece.refresh(); await wait(0.09); } }
+    } else if (await mark(original, piece) === 'restart') return 'restart';
+    stage = 'file';
+  }
 
   for (;;) {
     if (stage === 'place') {
@@ -945,12 +1006,13 @@ async function workOn(order, original, blank, swap = false) {
       if (r === 'restart') return r;
       if (r === 'marks') { if (await mark(original, piece) === 'restart') return 'restart'; continue; }
       await brush(piece);
-      await openVise(blank);
+      if (piece.marks.length) game.marks = piece.marks.map((m) => m.x);
+      if ((order.copies || 1) > 1) { game.step = 'seat'; goTo('vise', 0.4); sfx.creak(); await tween(0.4, (k) => gear.vise.set(1 - k, 0.45)); await toTray(blank, 0.5); } else await openVise(blank);
       piece.clearMarks();
       stage = 'finish';
     }
     await finishing(blank);
-    const verdict = await lookOver(original, blank);
+    const verdict = await lookOver(original, blank, (order.copies || 1) - (order.now || 0) - 1);
     if (verdict === 'again') {
       toHolder(original, 0.7); toTray(blank, 0.7);
       await goTo('bench', 0.7);
@@ -960,7 +1022,7 @@ async function workOn(order, original, blank, swap = false) {
     if (verdict === 'restart') return 'restart';
     blank.userData.grab.removeFromParent();
     const score = scoreKey(original.type, original.profile, blank.profile);
-    return { key: blank, right, score, input: { match: score.match, excess: score.excess, finish: blank.profile.finish(), right, clean: !blank.userData.dirty } };
+    return { aside: verdict === 'aside', key: blank, right, score, input: { match: score.match, excess: score.excess, finish: blank.profile.finish(), right, clean: !blank.userData.dirty } };
   }
 }
 
@@ -1089,7 +1151,7 @@ async function finishing(blank) {
 }
 
 // 10. Compare the two before you let it go
-async function lookOver(original, blank) {
+async function lookOver(original, blank, left = 0) {
   game.step = 'check';
   goTo('bench', 0.5);
   sizeHold(0.085, 0.098);
@@ -1098,7 +1160,8 @@ async function lookOver(original, blank) {
   return hands(() => new Inspecting(pivot, { yaw: 0, pitch: 0 }), (done) => [
     startAgain(done),
     { label: 'Back to the vise', kind: 'secondary', icon: 'undo', onClick: () => done('again') },
-    { label: 'It’s ready', onClick: () => done('ok') },
+    ...(left ? [{ label: 'Keep it, set the rest aside', kind: 'secondary', more: true, onClick: () => done('aside') }] : []),
+    { label: left ? `Next key, ${left} to go` : 'It’s ready', onClick: () => done('ok') },
   ]);
 }
 
@@ -1123,18 +1186,17 @@ async function pressMarks(original, blank, piece) {
 }
 
 // Key duplicator: clamp both, switch on, guide the carriage
-async function duplicate(original, blank) {
+async function duplicate(original, blank, again = false) {
   const d = gear.machines.duplicator, seat = d.seat;
   game.step = 'load';
   d.carriage.position.set(0, 0, 0); d.left.set(0); d.right.set(0);
   goTo(machineView('duplicator', 0.12, 0.62), 0.8);
-  say('Load the duplicator', 'Tap the left clamp for the original, then the right clamp for the blank.');
+  if (again) { say('Load the duplicator', 'Same again.'); await wait(0.5); } else say('Load the duplicator', 'Tap the left clamp for the original, then the right clamp for the blank.');
   const load = (key, side) => flyTo(key, side.group, { p: seat.clone(), r: d.pose, s: K, arc: 0.05, seconds: 0.55 });
   const sides = [[d.left, original], [d.right, blank]];
   for (const [side, key] of sides) {
     const at = V(0, 0, 0);
-    pointAt(() => side.hit.getWorldPosition(at).add(V(0, 0.045, 0)), 0.006);
-    await ask([side.hit]);
+    if (!again) { pointAt(() => side.hit.getWorldPosition(at).add(V(0, 0.045, 0)), 0.006); await ask([side.hit]); }
     await load(key, side);
     await tween(0.25, (k) => side.set(k));
     sfx.clunk();
@@ -1184,7 +1246,7 @@ async function jump({ type: id = 'larch', stage = 'file', tool, done = 1, marks 
 // ---------- loop ----------
 function resize() {
   // A whole number of screen pixels per picture pixel, so every square is the same size
-  const dpr = window.devicePixelRatio || 1, high = innerHeight * dpr, n = Math.max(1, Math.round(high / (linesFor(state.settings.quality, sharp) * strain)));
+  const dpr = window.devicePixelRatio || 1, high = innerHeight * dpr, n = Math.max(1, Math.round(high / (Math.max(linesFor(state.settings.quality, sharp), atTable && onPhone() ? 860 : 0) * strain)));
   renderer.setPixelRatio(dpr / n);
   renderer.setSize(innerWidth, innerHeight, false);
   camera.aspect = innerWidth / innerHeight;
@@ -1215,6 +1277,7 @@ function frame(now) {
   if (game.living && !overlayOpen() && !document.hidden) { const all = jobs.tick(state, Math.min(raw, 1)); all.forEach(news); if ((game.saved = (game.saved || 0) + raw) > 20) { game.saved = 0; persist(); } }
   unease(dt);
   ambience(dt, { near: rig.station === STATIONS.crt ? 1 : 0.2, quiet: mood.quiet, siren: mood.siren });
+  music(dt, { hush: mood.quiet || sirenLeft > 0, busy: !game.living });
   room.door.time = state;
   if (game.living && Math.floor(now / 1000) !== game.sec) { game.sec = Math.floor(now / 1000); applyMoney(); }
   room.update(dt, mood);

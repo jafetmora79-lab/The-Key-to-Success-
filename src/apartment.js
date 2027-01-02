@@ -434,6 +434,27 @@ export function makeEnvelope(no) {
   const hit = box(g, W * 1.15, 0.05, D * 1.3, unseen, 0, 0.02, 0, false); g.userData.hit = hit;
   return g;
 }
+// For orders of several keys: a stiff card with a place for each, head up, the original on the left.
+// Lies flat like the envelope, and is a little smaller, so the whole set slides in as one piece.
+export function makeKeyCard(no, copies) {
+  const g = new THREE.Group(), W = 0.186, D = 0.114, n = copies + 1, gap = Math.min(0.04, 0.172 / n), x = (i) => (i - (n - 1) / 2) * gap;
+  box(g, W, 0.0009, D, mat(0xcdbb92, { roughness: 1 }), 0, 0.00045, 0);
+  const px = 1200, tex = canvasTexture(W * px, D * px, (c) => {
+    const X = (m) => (m + W / 2) * px, Z = (m) => (m + D / 2) * px;
+    c.clearRect(0, 0, W * px, D * px); c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#3a2c1a';
+    c.font = '11px "Silkscreen", monospace'; c.fillText(`JOB ${String(no).padStart(3, '0')}   ${copies} COPIES`, X(0), Z(-0.049));
+    for (let i = 0; i < n; i++) {
+      c.fillStyle = i ? 'rgba(70, 52, 28, .2)' : 'rgba(150, 40, 25, .22)'; c.fillRect(X(x(i) - gap * 0.43), Z(-0.041), gap * 0.86 * px, 0.08 * px);
+      c.fillStyle = i ? '#3a2c1a' : '#96281a'; c.font = i ? '14px "Silkscreen", monospace' : '8px "Silkscreen", monospace'; c.fillText(i ? i : 'ORIGINAL'.slice(0, gap > 0.038 ? 8 : 4), X(x(i)), Z(0.047));
+    }
+  });
+  const face = add(g, new THREE.PlaneGeometry(W, D), new THREE.MeshStandardMaterial({ map: tex, transparent: true, roughness: 1 }), 0, 0.00105, 0, false); face.rotation.x = -Math.PI / 2;
+  const strap = box(g, W, 0.0007, 0.006, mat(0x9a3524, { roughness: 0.9 }), 0, 0.0044, 0.012); strap.visible = false;
+  const hit = box(g, W * 1.1, 0.03, D * 1.15, unseen, 0, 0.01, 0, false);
+  g.userData = { hit, spot: (i) => new THREE.Vector3(x(i) - 0.0048, 0.0024, -0.006), strap(k) { strap.visible = k > 0; strap.scale.x = Math.max(0.01, k); } };
+  return g;
+}
+
 // Cardboard carton with tape and folding flaps. lid(k): 0 taped shut, 1 open.
 export function makeCarton(w, h, d, label = 'FRAGILE') {
   const g = new THREE.Group(), c = card(), tape = mat(0xa08a5c, { roughness: 0.6 }), T = 0.006;

@@ -90,7 +90,7 @@ export const ui = {
     $('slip-pic').innerHTML = type ? keyIcon(type, `#${FINISHES[type.finish].color.toString(16)}`) : '';
     $('slip-name').textContent = order.name;
     const bits = [`$${order.price * (order.copies || 1)}`];
-    if (order.copies > 1) bits.push(`copy ${Math.min(order.copies, (order.now || 0) + 1)} of ${order.copies}`);
+    if (order.copies > 1) bits.push(`key ${Math.min(order.copies, (order.now || 0) + 1)} of ${order.copies}`);
     if (order.needs?.match) bits.push(`${order.needs.match}% match or better`);
     if (order.needs?.finish) bits.push('smooth finish');
     $('slip-info').textContent = bits.join(', ');
@@ -134,7 +134,7 @@ export const ui = {
 
   result({ target, copy, score, pay, order, news }) {
     $('r-title').textContent = pay.title; $('result').dataset.grade = pay.grade;
-    $('r-match').textContent = `${pay.points} points of 100${order.copies > 1 ? `, average of ${order.copies} copies` : ''}`;
+    $('r-match').textContent = `${pay.points} points of 100${order.copies > 1 ? ` (${pay.graded.map((g) => g.points).join(', ')})` : ''}`;
     $('r-plot').style.display = $('r-legend').style.display = target ? '' : 'none';
     if (target) $('r-plot').innerHTML = plot(target, copy);
     $('r-tip').textContent = !target ? (pay.tip_text || '') : pay.graded[pay.worst].parts[0].of === 0 ? 'The blank was the wrong shape. Compare the head, the hole and the groove.' : advice(score);

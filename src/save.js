@@ -12,7 +12,7 @@ import { sellerById } from './market.js';
 export const SAVE_KEY = 'key-to-success';
 export const VERSION = 4;
 
-export const VOL = { all: 0.8, work: 1, room: 0.7, ui: 0.8 };
+export const VOL = { all: 0.8, work: 1, room: 0.7, ui: 0.8, music: 0.5 };
 
 export function freshState() {
   const families = KEY_TYPES.filter((t) => t.level === 0).map((t) => t.id);

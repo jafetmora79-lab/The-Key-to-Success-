@@ -1,6 +1,7 @@
 // Every sound is synthesised, so there is nothing to download.
-let ctx, out, rasp, master, muted = false, bus;
-const buses = {}, vol = { all: 0.8, work: 1, room: 0.7, ui: 0.8 };
+import { startMusic } from './music.js';
+let ctx, out, rasp, master, muted = false, bus, white;
+const buses = {}, vol = { all: 0.8, work: 1, room: 0.7, ui: 0.8, music: 0.5 };
 
 export function initAudio() {
   if (ctx) { if (ctx.state === 'suspended') ctx.resume(); return; }
@@ -10,8 +11,13 @@ export function initAudio() {
   master = ctx.createGain();
   master.gain.value = muted ? 0 : vol.all;
   master.connect(ctx.createDynamicsCompressor()).connect(ctx.destination);
-  for (const k of ['work', 'room', 'ui']) { buses[k] = ctx.createGain(); buses[k].gain.value = vol[k]; buses[k].connect(master); }
+  for (const k of ['work', 'room', 'ui', 'music']) { buses[k] = ctx.createGain(); buses[k].gain.value = vol[k]; buses[k].connect(master); }
   out = bus = buses.work;
+  // Plain noise, and a small bare room for things to sound in
+  const wn = ctx.sampleRate * 3; white = ctx.createBuffer(1, wn, ctx.sampleRate); { const d = white.getChannelData(0); for (let i = 0; i < wn; i++) d[i] = Math.random() * 2 - 1; }
+  const rn = Math.floor(ctx.sampleRate * 0.55), ir = ctx.createBuffer(2, rn, ctx.sampleRate);
+  for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); for (let i = 0, lo = 0; i < rn; i++) { lo += (Math.random() * 2 - 1 - lo) * (0.75 - 0.5 * (i / rn)); d[i] = lo * (1 - i / rn) ** 4; } }
+  const walls = ctx.createConvolver(), wet = ctx.createGain(); walls.buffer = ir; wet.gain.value = 0.16; walls.connect(wet).connect(master); buses.work.connect(walls); buses.room.connect(walls);
 
   // File teeth: noise chopped into uneven little ticks. Played faster as the hand moves faster.
   const sr = ctx.sampleRate;
@@ -31,6 +37,7 @@ export function initAudio() {
   src.start();
   rasp = { src, body, ring, gain };
   startRoom();
+  startMusic(ctx, buses.music, white);
 }
 
 const setGain = (g, v) => ctx && g.gain.setTargetAtTime(v, ctx.currentTime, 0.03);
@@ -125,53 +132,55 @@ function tone(freq, dur, { type = 'sine', vol = 0.2, at = 0, to } = {}) {
   o.connect(g).connect(bus);
   o.start(t); o.stop(t + dur + 0.02);
 }
-function noise(dur, freq, vol, at = 0) {
+// to: where the filter slides. attack: 0 for a knock, longer for a swish. q: narrow rings, wide hisses
+function noise(dur, freq, vol, at = 0, { to, attack = 0.001, q = 0.8, type = 'bandpass' } = {}) {
   if (!ctx) return;
-  const t = ctx.currentTime + at;
-  const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
-  s.buffer = rasp.src.buffer;
-  f.type = 'bandpass'; f.frequency.value = freq; f.Q.value = 0.8;
-  g.gain.setValueAtTime(vol, t);
-  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-  s.connect(f).connect(g).connect(bus);
-  s.start(t, Math.random()); s.stop(t + dur);
+  const t = ctx.currentTime + at, s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+  s.buffer = white; f.type = type; f.Q.value = q; f.frequency.setValueAtTime(freq, t); if (to) f.frequency.exponentialRampToValueAtTime(to, t + dur);
+  g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(vol * 0.62, t + attack); g.gain.exponentialRampToValueAtTime(0.0001, t + attack + dur);
+  s.connect(f).connect(g).connect(bus); s.start(t, Math.random() * 2); s.stop(t + attack + dur + 0.02);
 }
+// Something solid being struck: a handful of overtones that don't line up, the high ones gone first
+const STEEL = [1, 2.76, 5.4, 8.93], BRASS = [1, 1.52, 2.44, 3.38, 5.1], WOOD = [1, 1.57, 2.31], IRON = [1, 1.34, 2.09, 2.87, 4.2];
+const vary = (x, by = 0.05) => x * (1 - by + Math.random() * by * 2);
+function strike(freq, dur, vol, { body = STEEL, at = 0 } = {}) { freq = vary(freq, 0.035); body.forEach((k, i) => tone(vary(freq * k, 0.006), dur / (1 + i * 0.75), { vol: vol / (1 + i * 0.7), at })); }
 
 export const sfx = {
-  tap() { noise(0.06, 3200, 0.9); tone(2350, 0.16, { vol: 0.13 }); tone(3710, 0.1, { vol: 0.07 }); tone(190, 0.07, { vol: 0.3 }); },
-  clink() { [2900, 4150, 5300].forEach((f, i) => tone(f * (0.97 + Math.random() * 0.06), 0.28, { vol: 0.06, at: i * 0.022 })); },
-  click() { noise(0.03, 1800, 0.5); tone(150, 0.05, { vol: 0.25 }); },
-  clunk() { noise(0.09, 500, 0.9); tone(95, 0.18, { vol: 0.5, to: 60 }); tone(1300, 0.07, { vol: 0.06 }); },
-  screw(t) { noise(0.025, 1500 + t * 900, 0.28 + t * 0.2); tone(320 + t * 160, 0.03, { type: 'triangle', vol: 0.05 }); },
-  creak() { tone(210, 0.2, { type: 'sawtooth', vol: 0.05, to: 290 }); noise(0.18, 900, 0.3); },
-  brush(v, n) { noise(0.07, 3600 + Math.random() * 1400, 0.1 + 0.22 * v); if (n > 3) noise(0.05, 6500, 0.16); },
-  slot() { noise(0.07, 1400, 0.9); tone(520, 0.12, { type: 'square', vol: 0.05, to: 380 }); noise(0.1, 2600, 0.5, 0.16); tone(430, 0.1, { type: 'square', vol: 0.05, at: 0.32, to: 300 }); noise(0.06, 1200, 0.7, 0.32); },
-  tear() { for (let i = 0; i < 9; i++) noise(0.05, 2400 + i * 260 + Math.random() * 500, 0.28 + Math.random() * 0.2, i * 0.032); },
-  paper() { noise(0.12, 2600, 0.3); noise(0.09, 4200, 0.25, 0.07); },
-  buy() { tone(880, 0.25, { vol: 0.12 }); tone(1320, 0.4, { vol: 0.12, at: 0.09 }); noise(0.06, 400, 0.6, 0.02); },
-  level() { [784, 988, 1175, 1568].forEach((f, i) => tone(f, 0.5, { vol: 0.11, at: i * 0.1 })); },
-  wrong() { tone(190, 0.16, { type: 'triangle', vol: 0.25 }); tone(150, 0.25, { type: 'triangle', vol: 0.25, at: 0.13 }); },
-  cash() { noise(0.05, 2500, 0.6); [1319, 1760, 2637].forEach((f, i) => tone(f, 0.5, { vol: 0.12, at: 0.07 + i * 0.07 })); },
+  tap() { noise(0.018, 4200, 1.1); strike(1150, 0.16, 0.16); tone(vary(185), 0.06, { vol: 0.34, to: 110 }); noise(0.05, 900, 0.5, 0.004); },
+  clink() { const f = vary(2350, 0.12); strike(f, 0.3, 0.07, { body: BRASS }); noise(0.008, 6500, 0.35); if (Math.random() < 0.75) strike(f * 1.13, 0.2, 0.035, { body: BRASS, at: 0.045 + Math.random() * 0.04 }); if (Math.random() < 0.4) strike(f * 0.94, 0.14, 0.02, { body: BRASS, at: 0.13 }); },
+  click() { noise(0.01, 2600, 0.6); tone(vary(210), 0.03, { vol: 0.2, to: 130 }); noise(0.008, 3400, 0.3, 0.045); },
+  clunk() { noise(0.03, 1100, 0.9); strike(210, 0.2, 0.2, { body: IRON }); tone(92, 0.16, { vol: 0.5, to: 55 }); noise(0.09, 320, 0.8, 0.004); },
+  screw(t) { noise(0.014, 2100 + t * 900, 0.34 + t * 0.2, 0, { q: 2 }); strike(430 + t * 170, 0.04, 0.035, { body: IRON }); },
+  creak() { for (let i = 0; i < 9; i++) { const k = i / 9; noise(0.014, 700 + k * 500, 0.3 * (1 - k * 0.5), k * 0.26 + Math.random() * 0.012, { q: 7 }); tone(vary(190 + k * 80), 0.02, { type: 'triangle', vol: 0.05, at: k * 0.26 }); } },
+  brush(v, n) { noise(0.1, vary(3400, 0.15), 0.12 + 0.2 * v, 0, { attack: 0.03, to: 5200, q: 0.5 }); if (n > 3) for (let i = 0; i < 2; i++) strike(vary(5200, 0.2), 0.05, 0.012, { at: Math.random() * 0.08 }); },
+  slot() { strike(620, 0.22, 0.09, { body: IRON }); noise(0.03, 1800, 0.8); noise(0.2, 2200, 0.34, 0.1, { attack: 0.07, to: 4200, q: 0.5 }); strike(540, 0.25, 0.1, { body: IRON, at: 0.34 }); noise(0.04, 1200, 0.8, 0.34); strike(560, 0.12, 0.04, { body: IRON, at: 0.43 }); },
+  tear() { noise(0.34, 1500, 0.42, 0, { attack: 0.05, to: 5200, q: 0.6 }); for (let i = 0; i < 22; i++) noise(0.012, 1800 + i * 150 + Math.random() * 900, 0.3 + Math.random() * 0.3, i * 0.015 + Math.random() * 0.01); },
+  paper() { noise(0.16, 1900, 0.26, 0, { attack: 0.05, to: 4600, q: 0.5 }); noise(0.12, 5200, 0.16, 0.1, { attack: 0.04, to: 2600, q: 0.5 }); for (let i = 0; i < 4; i++) noise(0.01, 3000 + Math.random() * 3000, 0.16, Math.random() * 0.22); },
+  strap() { noise(0.16, 900, 0.3, 0, { attack: 0.1, to: 2600, q: 2 }); noise(0.02, 1500, 0.5, 0.2); tone(150, 0.09, { vol: 0.18, at: 0.2, to: 85 }); this.clink(); },
+  buy() { noise(0.02, 1500, 0.7); tone(140, 0.08, { vol: 0.35, to: 90 }); strike(1047, 0.5, 0.1, { body: BRASS, at: 0.06 }); strike(1568, 0.7, 0.08, { body: BRASS, at: 0.15 }); },
+  level() { [523, 659, 784, 988, 1175].forEach((f, i) => { tone(f, 0.9, { type: 'triangle', vol: 0.07, at: i * 0.085 }); tone(f * 2, 0.5, { vol: 0.03, at: i * 0.085 }); }); [262, 392].forEach((f) => tone(f, 1.6, { type: 'triangle', vol: 0.05, at: 0.42 })); },
+  wrong() { for (const [f, at] of [[196, 0], [155.6, 0.16]]) { tone(f, 0.3, { type: 'triangle', vol: 0.2, at }); tone(f / 2, 0.3, { vol: 0.16, at }); } noise(0.04, 300, 0.5); },
+  cash() { noise(0.03, 1700, 0.9); strike(330, 0.12, 0.12, { body: IRON }); noise(0.1, 900, 0.5, 0.05, { to: 400 }); strike(2093, 0.9, 0.1, { body: BRASS, at: 0.1 }); strike(2637, 1.1, 0.07, { body: BRASS, at: 0.17 }); for (let i = 0; i < 4; i++) strike(vary(3600, 0.2), 0.1, 0.018, { body: BRASS, at: 0.26 + i * 0.05 + Math.random() * 0.02 }); },
   // the computer
-  key() { noise(0.022, 2600 + Math.random() * 900, 0.35); tone(170, 0.03, { vol: 0.08 }); },
+  key() { const d = Math.random() * 0.006; noise(0.008, vary(3600, 0.2), 0.4, d); tone(vary(240, 0.12), 0.022, { vol: 0.1, at: d, to: 150 }); noise(0.008, vary(2300, 0.2), 0.16, 0.05 + d); },
   mail() { tone(880, 0.09, { type: 'square', vol: 0.045 }); tone(1175, 0.16, { type: 'square', vol: 0.045, at: 0.11 }); },
   boot() { tone(60, 0.7, { type: 'sawtooth', vol: 0.05, to: 120 }); tone(1000, 0.12, { type: 'square', vol: 0.04, at: 0.5 }); for (let i = 0; i < 7; i++) noise(0.05, 1100, 0.18, 0.7 + i * 0.13); },
   // the door
-  knock(n = 3) { for (let i = 0; i < n; i++) { noise(0.06, 260, 1.5, i * 0.42); tone(112, 0.16, { vol: 0.5, at: i * 0.42, to: 78 }); } },
-  steps(n = 4) { for (let i = 0; i < n; i++) { noise(0.06, 300, 0.4 * (1 - i / n * 0.7), i * 0.45); tone(85, 0.07, { vol: 0.12 * (1 - i / n * 0.7), at: i * 0.45 }); } },
-  latch() { noise(0.04, 2200, 0.8); tone(620, 0.09, { type: 'square', vol: 0.05 }); noise(0.07, 800, 0.9, 0.12); tone(140, 0.12, { vol: 0.35, at: 0.12 }); },
+  knock(n = 3) { for (let i = 0; i < n; i++) { const at = i * 0.42 + Math.random() * 0.03; strike(138, 0.16, 0.42, { body: WOOD, at }); noise(0.025, 700, 1, at); noise(0.12, 190, 0.9, at); } },
+  steps(n = 4) { for (let i = 0; i < n; i++) { const k = 1 - (i / n) * 0.7, at = i * 0.45 + Math.random() * 0.03; tone(vary(82), 0.09, { vol: 0.17 * k, at, to: 50 }); noise(0.05, vary(360, 0.2), 0.4 * k, at); noise(0.05, 1500, 0.09 * k, at + 0.09); } },
+  latch() { strike(900, 0.1, 0.07, { body: IRON }); noise(0.015, 2600, 0.8); noise(0.05, 900, 0.9, 0.13); strike(260, 0.16, 0.18, { body: IRON, at: 0.13 }); tone(120, 0.12, { vol: 0.35, at: 0.13, to: 70 }); },
   shutter() { for (let i = 0; i < 12; i++) noise(0.06, 700 + i * 70, 0.3, i * 0.045); noise(0.1, 420, 1.1, 0.56); tone(90, 0.2, { vol: 0.45, at: 0.56, to: 60 }); },
-  ping() { tone(1568, 0.5, { vol: 0.1 }); tone(2349, 0.6, { vol: 0.06, at: 0.08 }); },
-  scorch() { noise(0.5, 5200, 0.5); tone(190, 0.25, { type: 'triangle', vol: 0.12, to: 120 }); },
-  thump() { noise(0.12, 180, 1.4); tone(66, 0.25, { vol: 0.6, to: 44 }); },
-  tape() { for (let i = 0; i < 12; i++) noise(0.045, 1500 + i * 170, 0.4, i * 0.028); },
+  ping() { strike(1568, 0.9, 0.08, { body: BRASS }); strike(2349, 1.1, 0.06, { body: BRASS, at: 0.09 }); },
+  scorch() { noise(0.7, 6500, 0.5, 0, { attack: 0.03, to: 2800, q: 0.5 }); for (let i = 0; i < 9; i++) noise(0.012, 3000 + Math.random() * 4000, 0.4, Math.random() * 0.5); },
+  thump() { tone(74, 0.26, { vol: 0.65, to: 40 }); noise(0.13, 170, 1.4); noise(0.03, 800, 0.5); noise(0.1, 2400, 0.1, 0.05, { attack: 0.03 }); },
+  tape() { noise(0.4, 1500, 0.34, 0, { attack: 0.02, to: 4200, q: 1.2 }); for (let i = 0; i < 26; i++) noise(0.01, 1700 + i * 90, 0.4 + Math.random() * 0.25, i * 0.014 + Math.random() * 0.005); },
   // locked things
-  hinge() { tone(330, 0.5, { type: 'sawtooth', vol: 0.018, to: 410 }); tone(247, 0.6, { type: 'sawtooth', vol: 0.014, at: 0.06, to: 300 }); noise(0.3, 900, 0.14); },
-  tumbler(k = 0) { noise(0.03, 2400, 0.6); tone(420 + k * 90, 0.12, { type: 'triangle', vol: 0.14 }); tone(1260 + k * 200, 0.07, { vol: 0.05 }); },
-  ratchet() { noise(0.018, 3200, 0.4); tone(300, 0.025, { type: 'square', vol: 0.03 }); },
+  hinge() { for (let i = 0; i < 16; i++) { const k = i / 16; noise(0.016, 620 + Math.sin(k * 5) * 220, 0.24, k * 0.5 + Math.random() * 0.014, { q: 9 }); } noise(0.5, 400, 0.14, 0, { attack: 0.15 }); },
+  tumbler(k = 0) { noise(0.012, 2900, 0.7); strike(620 + k * 90, 0.14, 0.12, { body: IRON }); tone(150, 0.05, { vol: 0.25, to: 100 }); },
+  ratchet() { noise(0.008, vary(3400, 0.1), 0.5); strike(1300, 0.03, 0.035, { body: IRON }); },
   slip() { noise(0.1, 500, 0.7); tone(160, 0.2, { type: 'triangle', vol: 0.16, to: 105 }); },
-  unlock() { noise(0.05, 1800, 0.9); tone(180, 0.2, { vol: 0.5, to: 110 }); [523, 659, 988].forEach((f, i) => tone(f, 0.5, { type: 'triangle', vol: 0.06, at: 0.15 + i * 0.09 })); },
-  smash(k = 1) { noise(0.16, 900, 1.3 * k); noise(0.25, 2600, 0.7 * k, 0.02); tone(120, 0.25, { vol: 0.6 * k, to: 55 }); },
+  unlock() { noise(0.02, 2200, 0.9); strike(330, 0.24, 0.2, { body: IRON }); tone(130, 0.18, { vol: 0.5, to: 70 }); noise(0.05, 800, 0.7, 0.1); [392, 523, 659, 784].forEach((f, i) => tone(f, 0.9, { type: 'triangle', vol: 0.05, at: 0.2 + i * 0.08 })); },
+  smash(k = 1) { noise(0.03, 1500, 1.5 * k); noise(0.3, 700, 1.1 * k, 0.004, { to: 250 }); tone(110, 0.28, { vol: 0.6 * k, to: 45 }); strike(300, 0.3, 0.14 * k, { body: IRON }); for (let i = 0; i < 7; i++) noise(0.03, 900 + Math.random() * 2600, 0.5 * k, 0.05 + Math.random() * 0.22); },
   sting() { [98, 103.8, 146.8].forEach((f) => tone(f, 2.6, { type: 'triangle', vol: 0.07 })); },
 };
 const ROOM = ['slot', 'knock', 'steps', 'latch', 'shutter', 'thump', 'tape', 'sting'], UI = ['key', 'mail', 'boot', 'buy', 'level', 'wrong', 'cash', 'click'];
