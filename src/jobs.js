@@ -11,7 +11,7 @@ import * as limitless from './limitless.js';
 import { TECH_ORDERS, TECH_ASKS, productById, techXp } from './tech.js';
 import { typeById } from './keytypes.js';
 import { randomDepths } from './profile.js';
-import { NIGHT, FIRST_NIGHT, OPENS, HOURS, LAST_HOUR, LAST_QUARTER } from './balance.js';
+import { NIGHT, FIRST_NIGHT, OPENS, HOURS, LAST_HOUR, LAST_QUARTER, RUSH_LAST, STORY_EVERY } from './balance.js';
 
 const KINDS = [...ORDERS, ...TECH_ORDERS];
 const pick = (a, r) => a[Math.floor(r() * a.length)];
@@ -30,11 +30,12 @@ export const active = (s) => s.jobs.filter((j) => !['offered', 'done', 'declined
 export const inHand = (s) => active(s).filter((j) => !['line', 'tray'].includes(j.status)); // what the machines have is off your hands
 export const offers = (s) => s.jobs.filter((j) => j.status === 'offered');
 export const jobOf = (s, no) => s.jobs.find((j) => j.no === no);
-// How many commissions a night can bring, written ones included. They come one after another; s.more is how many are still to come.
-export const perNight = (s) => (s.night <= 1 ? 5 : s.night <= 3 ? 6 : s.night <= 7 ? 7 : s.night <= 14 ? 8 : 10) + 2 * owns(s, 'computer2');
-// How much work is in front of you at once. At first one job at a time, the next when that is done; later they pile up.
-export const pile = (s) => { const l = levelOf(s); return (l < 4 ? 1 : l < 6 ? 2 : l < 8 ? 3 : l < 10 ? 4 : 5) + owns(s, 'computer2'); };
-export const room = (s) => s.more > 0 && offers(s).length + inHand(s).length < pile(s);
+// The board: ordinary commissions you can choose from. Whenever one is taken, turned down or gone, another is pinned up a few
+// seconds later, without a sound and without a letter. The mail is for people with something to say.
+export const boardSize = (s) => { const l = levelOf(s); return Math.min(6, (l <= 2 ? 2 : l <= 4 ? 3 : l <= 7 ? 4 : l <= 9 ? 5 : 6) + owns(s, 'computer2')); };
+const written = (s) => offers(s).filter((j) => j.ref).length, pinned = (s) => offers(s).length - written(s);
+export const room = (s) => pinned(s) < Math.max(2, boardSize(s) - written(s));
+export const refill = (s) => (owns(s, 'computer2') ? 3 : 6); // seconds before a gap on the board is filled
 
 export function mail(s, m) {
   const out = { id: (s.mailNo = (s.mailNo || 0) + 1), night: s.night, at: stamp(s), read: false, ...m };
@@ -88,16 +89,17 @@ export function offerStory(s, r = Math.random, id = null, want = null) {
   return mail(s, m);
 }
 
+// An ordinary commission, pinned to the board with what the client wrote on it. Returns the job
 export function offerOrdinary(s, r = Math.random, again = false) {
-  const level = levelOf(s), here = new Set(offers(s).map((j) => j.client)), pool = stocked(s).length ? stocked(s) : s.families, list = [];
+  const level = levelOf(s), here = new Set(again ? [] : offers(s).map((j) => j.client)), up = new Set(offers(s).map((j) => j.kind)), hurry = s.phase !== 'shift' || left(s) > RUSH_LAST, pool = stocked(s).length ? stocked(s) : s.families, list = [];
   for (const c of CLIENTS) {
     // Some people only write again once they have introduced themselves
     const first = STORY.find((e) => e.from === c.id && e.job);
     if (s.rep < c.rep || (first && !s.finished.includes(first.id)) || (c.heat && s.heat >= 4) || (s.rel[c.id] || 0) <= -4 || here.has(c.id)) continue;
     [...c.asks, ...(TECH_ASKS[c.id] || [])].forEach((a, i) => {
       const o = KINDS.find((x) => x.id === a[0]);
-      if (o.lvl > level || (o.rep || 0) > s.rep || (o.family && !pool.includes(o.family)) || (o.tool && !owns(s, o.tool)) || s.recent.includes(`${c.id}${i}`)) return;
-      list.push({ c, o, a, key: `${c.id}${i}`, w: (level - o.lvl > 3 ? 0.3 : 1) * o.weight * (1 + 0.2 * o.lvl) * (1 + 0.12 * Math.max(0, s.rel[c.id] || 0)) });
+      if (o.lvl > level || (o.rush && !hurry) || (o.rep || 0) > s.rep || (o.family && !pool.includes(o.family)) || (o.tool && !owns(s, o.tool)) || s.recent.includes(`${c.id}${i}`)) return;
+      list.push({ c, o, a, key: `${c.id}${i}`, w: (up.has(o.id) ? 0.25 : 1) * (level - o.lvl > 3 ? 0.3 : 1) * o.weight * (1 + 0.2 * o.lvl) * (1 + 0.12 * Math.max(0, s.rel[c.id] || 0)) });
     });
   }
   if (!list.length && !again) { s.recent = []; return offerOrdinary(s, r, true); } // everybody has written lately: start over
@@ -108,7 +110,8 @@ export function offerOrdinary(s, r = Math.random, again = false) {
   const job = makeJob(s, r, { client: c.id, kind: o.id, name: o.name, copies: o.copies || 1, needs: o.needs || null, rush: o.rush || 0, family: o.family, ...(o.tech && { tech: o.tech, blade: !!productById(o.tech).blade }) });
   job.price = payFor(o, o.tech ? 1 + (level - o.lvl) / 2 : level, typeById(job.family), c.pay);
   limitless.raise(s, job, r);
-  return mail(s, { from: c.id, subject: a[1], body: a[2], job: job.no });
+  job.subject = a[1]; job.note = a[2];
+  return job;
 }
 
 // ---------- the night ----------
@@ -119,22 +122,17 @@ export function begin(s, r = Math.random) {
   s.opened = s.night; s.clock = 0; s.phase = 'prep'; stockMarket(s, r); line.stockBulk(s, r); reopen(s);
   const out = [], put = (m) => { if (m) out.push(m); return m; };
   for (let i = 0; i < 2; i++) if (!put(offerStory(s, r, null, 'letter'))) break;
-  s.more = perNight(s);
-  if (!s.used.includes('miles-1') && !s.done) { put(offerStory(s, r, 'miles-1')); s.more--; return out; }
+  s.more = 2; // written commissions still to come tonight, one at a time
+  if (!s.used.includes('miles-1') && !s.done) { put(offerStory(s, r, 'miles-1')); s.more = 1; return out; }
   if (!offers(s).some((j) => j.box) && !active(s).some((j) => j.box) && (s.night % 2 === 0 || !s.boxes)) put(offerStory(s, r, null, 'box'));
-  s.more = Math.max(1, s.more - offers(s).length);
-  do put(next(s, r)); while (room(s)); // something to do, whatever was carried over
+  if (written(s) < 2) put(offerStory(s, r, null, 'job'));
+  while (room(s)) next(s, r); // something to choose from, whatever was carried over
+  later(s, STORY_EVERY, { do: 'letter' });
   return out;
 }
 // Ten o'clock. True if this call is what started the shift
 export function startNight(s) { if (s.phase !== 'prep' || s.opened !== s.night) return false; s.phase = 'shift'; return true; }
-// The next commission: a written one if it is ready and there is not one waiting already, otherwise an ordinary one
-export function next(s, r = Math.random) {
-  if (!(s.more > 0)) return null;
-  s.more--; if (limitless.on(s) && s.more < 4) s.more += 8; // they never stop writing
-  const box = s.more % 4 === 0 && ![...offers(s), ...active(s)].some((j) => j.box) && offerStory(s, r, null, 'box');
-  return box || (offers(s).filter((j) => j.ref && !j.box).length < (pile(s) > 2 ? 2 : 1) && offerStory(s, r, null, 'job')) || offerOrdinary(s, r);
-}
+export const next = (s, r = Math.random) => offerOrdinary(s, r);
 export const rentOf = (s) => (s.night < 3 || limitless.on(s) ? 0 : 5 * levelOf(s));
 // What ending now would mean for the work you have accepted
 export const unfinished = (s) => active(s).map((job) => ({ job, lost: job.due <= s.night && !['line', 'tray'].includes(job.status), nights: job.due - s.night }));
@@ -160,6 +158,7 @@ export function endNight(s, r = Math.random) {
   s.history = [...s.history, { night: page.night, net: page.net, done: page.done, cash: page.cash }].slice(-60);
   s.page = page; s.books = {}; s.night++;
   s.jobs = s.jobs.filter((x) => !['done', 'declined'].includes(x.status));
+  s.later = s.later.filter((x) => !['next', 'letter'].includes(x.do));
   s.mail = s.mail.filter((m) => !m.job || m.read || jobOf(s, m.job)); // an offer nobody opened is gone with the night
   s.tonight = freshNight(s);
   for (const j of lost) mail(s, { from: j.client, subject: `Re: ${j.name}`, body: 'I needed it by now. I have sent somebody for my things. Another time, maybe.' });
@@ -179,6 +178,11 @@ export function accept(s, no) {
   later(s, j.box ? 2 : 0, { do: 'arrive', no });
   return true;
 }
+// Straight on to the machines: no envelope, no bench, and no tray taken up
+export function acceptToLine(s, no) {
+  const j = jobOf(s, no); if (!j || s.phase !== 'shift' || j.status !== 'offered' || line.suits(s, j) || line.waitingRoom(s) < 1) return false;
+  j.status = 'bench'; j.due = s.night + 1; if (j.heat) raise(s, j.heat); return line.assign(s, no);
+}
 export function decline(s, no) {
   const j = jobOf(s, no);
   if (!j || j.status !== 'offered') return false;
@@ -195,7 +199,7 @@ export function tick(s, dt, r = Math.random) {
   if (s.phase === 'prep') return arrivals(s, r, (x) => x.do === 'parcel' || x.do === 'crate');
   if (s.phase !== 'shift') return [];
   const was = spent(s), end = left(s); dt = Math.min(dt, end); s.t += dt; s.clock += dt;
-  if (s.opened === s.night && room(s) && !s.later.some((x) => x.do === 'next')) later(s, 5, { do: 'next' });
+  if (s.opened === s.night && (s.done || s.night > 1) && room(s) && !s.later.some((x) => x.do === 'next')) later(s, refill(s), { do: 'next' });
   const out = [...line.run(s, dt).map((x) => ({ line: x })), ...arrivals(s, r)], now = spent(s);
   for (const [k, at] of [['hour', LAST_HOUR], ['quarter', LAST_QUARTER]]) if (was < at && now >= at) out.push({ warn: k });
   if (dt >= end) { s.clock = lengthOf(s); s.phase = 'closing'; out.push({ closing: true }); }
@@ -205,7 +209,11 @@ function arrivals(s, r, only = () => true) {
   const out = [], due = s.later.filter((x) => x.at <= s.t && only(x)); if (!due.length) return out;
   s.later = s.later.filter((x) => !due.includes(x));
   for (const x of due) {
-    if (x.do === 'next' && room(s)) out.push({ mail: next(s, r) });
+    if (x.do === 'next' && room(s)) out.push({ board: next(s, r) });
+    if (x.do === 'letter' && (s.more > 0 || limitless.on(s))) { // somebody writes, if they have something to say and you are not buried in it already
+      const box = ![...offers(s), ...active(s)].some((j) => j.box) && offerStory(s, r, null, 'box'), m = box || (written(s) < 2 && offerStory(s, r, null, 'job')); if (m) { s.more--; out.push({ mail: m }); }
+      later(s, STORY_EVERY, { do: 'letter' });
+    }
     if (x.do === 'mail') out.push({ mail: mail(s, x.mail) });
     if (x.do === 'arrive') { const j = jobOf(s, x.no); if (j?.status === 'coming') { j.status = j.box ? (j.large ? 'left' : 'visiting') : 'slot'; out.push(j.box ? { [j.large ? 'left' : 'visit']: j } : { slot: j }); } }
     if (x.do === 'crate') { const c = s.crates.find((q) => q.no === x.no); if (c?.at === 'coming') { c.at = 'here'; out.push({ crate: c }); } }
@@ -242,7 +250,8 @@ export function finish(s, no, copies, seconds, heading = 'work') {
   like(s, j.client, pay.voice === 'ok' ? 1 : pay.voice === 'bad' ? -1 : 0);
   if (j.ref) s.flags[`${pay.voice === 'bad' ? 'bad' : 'ok'}:${j.ref}`] = true;
   Object.assign(pay, close(s, j, heading === 'auto' ? Math.min(1, pay.rep) : pay.rep, pay.grade, heading === 'auto' ? 0.35 : 1));
-  later(s, 4, { do: 'mail', mail: { from: j.client, subject: `Re: ${j.name}`, body: c[pay.voice][0], cash: pay.total } });
+  pay.says = c[pay.voice][0]; pay.from = c.name; // tucked in with the money
+  if (j.ref) later(s, 4, { do: 'mail', mail: { from: j.client, subject: `Re: ${j.name}`, body: pay.says, cash: pay.total } });
   return pay;
 }
 // out: { broke, looked: [names], took: [{ name, value }], read }

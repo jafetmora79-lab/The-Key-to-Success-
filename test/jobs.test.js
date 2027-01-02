@@ -45,7 +45,7 @@ test('the first night: one message, accept, envelope, pay once', () => {
   const pay = jobs.finish(s, no, [top], 60), money = s.money;
   assert.ok(pay.total >= 18); assert.equal(jobs.finish(s, no, [top], 60), null); assert.equal(s.money, money);
   const mail = run(s, 30, r).filter((e) => e.mail).map((e) => e.mail);
-  assert.ok(mail.some((m) => m.from === 'miles' && m.cash === pay.total), 'a receipt'); assert.equal(jobs.offers(s).length, 1, 'and the next job');
+  assert.ok(mail.some((m) => m.from === 'miles' && m.cash === pay.total), 'a receipt'); assert.equal(jobs.offers(s).filter((j) => !j.ref).length, 2, 'and two to choose from on the board');
 });
 
 test('trays limit what you can hold, and only one locked object at a time', () => {
@@ -57,14 +57,16 @@ test('trays limit what you can hold, and only one locked object at a time', () =
   assert.equal(jobs.accept(s, 901), false);
 });
 
-test('work comes one job at a time at first, and piles up later', () => {
-  const r = mulberry(11), s = first(r); s.stock.penny = s.stock.larch = 999;
-  const night = () => { let n = 0, most = 0; for (let i = 0; i < 60; i++) { const open = jobs.offers(s); most = Math.max(most, open.length); if (!open.length) { if (!s.more) break; run(s, 6, r); continue; } run(s, 60, r); const j = jobs.offers(s)[0]; most = Math.max(most, jobs.offers(s).length); assert.ok(jobs.accept(s, j.no)); run(s, 4, r); if (j.box) { j.status = 'table'; jobs.finishBox(s, j.no, { looked: [], took: [] }); } else jobs.finish(s, j.no, Array(j.copies).fill(top), 60); n++; } return { n, most }; };
-  assert.deepEqual(night(), { n: 5, most: 1 }, 'the first night: five, one after another');
-  const made = s.no; run(s, 4000, r); assert.equal(s.no, made, 'a night does end'); assert.deepEqual(jobs.begin(s, r), [], 'opening the same night twice does nothing');
-  s.xp = 0; end(s, r); s.more = 3; for (const j of jobs.offers(s)) j.status = 'declined'; run(s, 300, r); assert.equal(jobs.offers(s).length, 1, 'waiting does not pile them up yet');
-  s.xp = at(7); run(s, 60, r); assert.ok(jobs.offers(s).length >= 3, 'later it does');
-  const old = JSON.parse(JSON.stringify(s)); delete old.more; assert.ok(readState(JSON.stringify(old)).more > 0, 'an older save gets its work too');
+test('the board keeps a choice in front of you, fills itself quietly, and never runs dry', () => {
+  const r = mulberry(11), s = first(r); s.stock.penny = s.stock.larch = 999; jobs.accept(s, s.mail[0].job); run(s, 3); jobs.finish(s, s.mail[0].job, [top], 60); run(s, 20);
+  const plain = () => jobs.offers(s).filter((j) => !j.ref); assert.equal(plain().length, 2); const before = s.no; run(s, 60); assert.equal(plain().length, 2, 'waiting does not pile them up'); assert.ok(s.no <= before + 1);
+  for (let i = 0; i < 25; i++) { s.clock = 100; const j = plain()[0], mail = s.mail.length; assert.ok(j.note && j.subject); assert.ok(jobs.decline(s, j.no)); const ev = run(s, 7); assert.ok(ev.some((e) => e.board)); assert.ok(plain().length >= 2); assert.ok(ev.filter((e) => e.mail).every((e) => e.mail.ref || e.mail.from)); assert.ok(s.mail.length <= mail + 1); }
+  for (const [level, size] of [[1, 2], [3, 3], [6, 4], [8, 5], [11, 6]]) assert.equal(jobs.boardSize({ xp: at(level), tools: [] }), size); assert.equal(jobs.boardSize({ xp: at(1), tools: ['computer2'] }), 3);
+  s.xp = at(6); s.clock = 600; for (let i = 0; i < 40; i++) jobs.offerOrdinary(s, r); assert.ok(!jobs.offers(s).slice(-40).some((j) => j.rush), 'no rush jobs when there is no time left for one');
+  assert.ok(s.later.filter((x) => x.do === 'next').length <= 1);
+});
+test('people with something to say keep writing, a few each night', () => {
+  const r = mulberry(5), s = first(r); s.done = 30; s.rep = 60; s.xp = at(6); s.tools.push('hatch', 'heavy', 'slots2'); for (let n = 0; n < 4; n++) { end(s, r); let got = 0; for (let i = 0; i < 590; i++) { for (const j of jobs.offers(s)) if (j.ref) jobs.decline(s, j.no); got += jobs.tick(s, 1, r).filter((e) => e.mail?.job).length; } assert.ok(got <= 2, `${got} letters with work`); }
 });
 
 test('ending a night: offers expire, accepted work has a deadline, the books balance', () => {
@@ -95,11 +97,11 @@ test('play for sixty nights: nothing breaks, the story gets told', () => {
     const t = KEY_TYPES.find((k) => eco.canStock(s, k) && !s.families.includes(k.id)); if (t) { s.families.push(t.id); s.stock[t.id] = 999; }
     for (const f of s.families) s.stock[f] = 999;
     assert.ok(jobs.offers(s).length, `night ${s.night}: something to accept`);
-    for (const j of jobs.offers(s)) {
+    for (const half of [0, 1]) { if (half) run(s, 240, r); for (const j of jobs.offers(s).sort((a, b) => !!b.ref - !!a.ref)) {
       assert.ok(s.families.includes(j.family) && j.price > 0 && j.depths.length === typeById(j.family).cuts.length);
       assert.ok(jobs.accept(s, j.no)); run(s, 4);
       if (j.box) { assert.ok(['visiting', 'left'].includes(j.status)); j.status = 'table'; assert.ok(jobs.finishBox(s, j.no, { looked: [], took: [], broke: false })); } else assert.ok(jobs.finish(s, j.no, Array(j.copies).fill(top), 100));
-    }
+    } }
     for (const m of s.mail) { const a = storyById(m.ref)?.ask; if (a && !m.answered) jobs.answer(s, m.id, 0); m.read = true; }
     assert.ok(s.heat >= 0 && s.heat <= 5 && s.mail.length <= 61);
     assert.deepEqual(readState(JSON.stringify(s)), JSON.parse(JSON.stringify(s)), 'survives saving');

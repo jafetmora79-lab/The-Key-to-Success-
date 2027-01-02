@@ -16,12 +16,16 @@ export const waitingRoom = (s) => capacity(s) - s.line.jobs.length;
 export const quality = (s) => ({ match: owns(s, 'auto') ? 94 : 86, excess: 0.06, finish: owns(s, 'finisher') ? 0.92 : 0.58, right: true, clean: owns(s, 'finisher') || owns(s, 'vac') });
 const BUYERS = ['Harbour Lettings', 'Night Bus Depot', 'Ferrow Supply', 'Hotel Meridian', 'The Cold Store', 'City Lockers', 'Marrow & Sons', 'Plant 9 Canteen'];
 
-// Why a commission can't go on the line, or null. Written, valuable and delicate work stays in your hands.
-export function unfit(s, j) {
+// Why this kind of commission is not for machines, or null. Written, valuable and delicate work stays in your hands.
+export function suits(s, j) {
   if (!has(s)) return 'No machine'; if (j.ref || j.box || j.tech || j.kind === 'plant' || j.kind === 'antique') return 'By hand only';
-  if (!['slot', 'bench'].includes(j.status)) return j.status === 'coming' ? 'Not here yet' : 'Not in hand'; if (j.made.length) return 'Already started';
-  if (j.needs?.match && !owns(s, 'auto')) return 'Needs the automatic duplicator'; if (j.needs?.finish && !owns(s, 'finisher')) return 'Needs the finishing station';
-  return waitingRoom(s) < 1 ? 'The queue is full' : null;
+  if (j.needs?.match && !owns(s, 'auto')) return 'Needs the automatic duplicator'; if (j.needs?.finish && !owns(s, 'finisher')) return 'Needs the finishing station'; return null;
+}
+// Why this one can't go on the line now, or null
+export function unfit(s, j) {
+  const why = suits(s, j); if (why && ['No machine', 'By hand only'].includes(why)) return why;
+  if (!['slot', 'bench'].includes(j.status)) return j.status === 'coming' ? 'Not here yet' : 'Not in hand'; if (j.made.length || j.part) return 'Already started';
+  return why || (waitingRoom(s) < 1 ? 'The queue is full' : null);
 }
 export function assign(s, no) {
   const j = jobs.jobOf(s, no); if (!j || !jobs.working(s) || unfit(s, j)) return false;

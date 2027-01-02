@@ -3,7 +3,7 @@
 export const STEP = 1500; // experience from one rank to the next
 export const on = (s) => !!s.endless;
 export const can = (s) => !!s.flags.end;
-export function start(s) { if (!can(s) || s.endless) return false; s.endless = { night: s.night, done: s.done, xp: s.xp }; s.more = Math.max(s.more, 12); return true; }
+export function start(s) { if (!can(s) || s.endless) return false; s.endless = { night: s.night, done: s.done, xp: s.xp }; return true; }
 export const rank = (s) => (s.endless ? 1 + Math.floor(Math.max(0, s.xp - s.endless.xp) / STEP) : 0);
 export const toNext = (s) => (s.endless ? (Math.max(0, s.xp - s.endless.xp) % STEP) / STEP : 0);
 export const payMul = (s) => (s.endless ? 1 + 0.05 * (rank(s) - 1) : 1);

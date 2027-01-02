@@ -57,3 +57,8 @@ test('the evening it is all for: three commissions, a suitcase, a watch, a machi
   const j = ordinary(s, { tech: null, box: null, family: 'larch', depths: [2, 1, 3, 2, 1] }), remote = { ...j, no: ++s.no, tech: 'battery', kind: 'battery', copies: 1, price: 190, made: [] }; s.jobs.push(remote); s.stock[j.family] = 9; assert.ok(line.assign(s, j.no)); remote.status = 'bench'; assert.ok(line.unfit(s, remote)); work(s, 60);
   assert.equal(j.status, 'tray'); assert.equal(remote.status, 'bench'); const cash = s.money; assert.ok(line.dispatch(s, j.no).pay > 0); assert.ok(s.money > cash);
 });
+test('straight from the board to the machines', () => {
+  const s = shop(); jobs.offerOrdinary(s, mulberry(2)); const j = s.jobs.at(-1); Object.assign(j, { needs: null, rush: 0, kind: 'home', copies: 2 }); assert.equal(line.suits(s, j), null);
+  assert.ok(jobs.acceptToLine(s, j.no)); assert.equal(j.status, 'line'); assert.equal(jobs.inHand(s).length, 0); assert.equal(jobs.acceptToLine(s, j.no), false);
+  jobs.offerOrdinary(s, mulberry(3)); const k = s.jobs.at(-1); k.needs = { finish: 0.6 }; assert.equal(jobs.acceptToLine(s, k.no), false, 'not without the finishing station'); assert.equal(k.status, 'offered');
+});

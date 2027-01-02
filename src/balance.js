@@ -8,5 +8,9 @@ export const GRACE = 30; // after six, to finish the one thing in your hands. Re
 export const LAST_HOUR = 420 / 480, LAST_QUARTER = 465 / 480; // five o'clock, and a quarter to six, as a share of the night
 export const WARNINGS = { hour: 'One hour until closing.' };
 
+// ---------- work on offer ----------
+export const STORY_EVERY = 110; // seconds between one letter with work in it and the next
+export const RUSH_LAST = 240; // no rush jobs with less of the night left than this
+
 // ---------- what the machines may do after you have gone to bed ----------
 export const OVERNIGHT = { share: 0.15, most: 90, needs: 'feeder' };

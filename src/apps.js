@@ -11,6 +11,8 @@ import * as shelves from './collection.js';
 import * as vault from './vault.js';
 import * as line from './line.js';
 import * as market from './market.js';
+import * as pace from './pace.js';
+import { productById, BENCH } from './tech.js';
 import { thingById, boxById, RARITY, CATS } from './items.js';
 import { el, btn, facts, item } from './os.js';
 import { workshop } from './store.js';
@@ -18,6 +20,7 @@ import { sfx } from './audio.js';
 
 export const BOXES = { jewelry: 'jewelry box', cashbox: 'metal cash box', briefcase: 'leather briefcase', chest: 'wooden chest', suitcase: 'hard-shell suitcase', case: 'equipment case', safe: 'metal safe', puzzle: 'puzzle box' };
 const face = (id) => { const src = portrait(clientById(id)); return src ? el('img', { src, alt: '', width: 136, height: 136 }) : el('span', { html: icon('mail', 44) }); };
+const cap = (t) => t[0].toUpperCase() + t.slice(1);
 const h = (p, t) => p.append(el('h4', { textContent: t }));
 const say = (p, t, cls = '') => p.append(el('p', { textContent: t, className: cls }));
 const STATUS = { coming: 'on its way to you', slot: 'in the basket by the door', bench: 'on your bench', visiting: 'somebody is at the door', left: 'left inside your door', table: 'on the side table', line: 'on the production line', tray: 'finished, in the out tray' };
@@ -42,7 +45,7 @@ function mailPage(body, os) {
   const L = el('div', { className: 'letter' }, face(m.from), el('div', {}, el('h2', { textContent: m.subject }), el('p', { textContent: `From ${from.name}` }), el('p', { className: 'dimmed', textContent: `Night ${m.night}, ${m.at}` }), from.role && el('p', { className: 'dimmed', textContent: from.role })), el('p', { className: 'body', textContent: m.body }));
   const rows = [], row = el('div', { className: 'os-row' });
   if (j) {
-    rows.push(['Payment', dollars(j.price * j.copies), 'good'], ['Work', j.box ? `Open a ${BOXES[j.box]}` : j.copies > 1 ? `${j.copies} copies` : '1 copy']);
+    rows.push(['Payment', dollars(j.price * j.copies), 'good'], ['Takes', `${cap(pace.say(pace.jobSeconds(s, j)))}${!line.suits(s, j) ? ', or the line can do it' : ''}`], ['Work', j.box ? `Open a ${BOXES[j.box]}` : j.copies > 1 ? `${j.copies} copies` : '1 copy']);
     const n = needsText(j); if (n) rows.push(['Terms', n]);
     if (j.box) { rows.push(['Arrives', j.large ? 'Carried up and left inside your door' : 'In person, at the hatch']); if (e.box.preserve) rows.push(['Condition', 'To be opened without damage']); if (e.box.clue) rows.push(['Note', e.box.clue]); }
     rows.push(['Due', jobs.active(s).includes(j) ? dueText(s, j) : j.rush ? 'Tonight' : j.ref ? 'Within three nights' : 'By tomorrow night']);
@@ -62,14 +65,32 @@ function mailPage(body, os) {
   row.append(btn('All messages', () => { os.at.mail = null; os.draw(); }, 'os-back'));
   L.append(row); pane.append(L);
 }
-function contracts(p, os) {
-  const s = os.state, list = jobs.active(s), open = jobs.offers(s);
-  p.append(el('h2', { textContent: `In hand: ${list.length} of ${jobs.slots(s)}` }));
+function inHand(p, os) {
+  const s = os.state, list = jobs.active(s), mine = jobs.inHand(s).length;
+  h(p, `In hand: ${mine} of ${jobs.slots(s)}${list.length > mine ? `, and ${list.length - mine} with the machines` : ''}`);
   for (const j of list) item(os, p, { name: `${String(j.no).padStart(3, '0')}  ${j.name}`, text: [`${clientById(j.client).name}, ${STATUS[j.status]}`, dueText(s, j), j.copies > 1 && `${j.made.length} of ${j.copies} cut`, needsText(j)].filter(Boolean).join('. '), state: dollars(j.price * j.copies) });
   if (!list.length) say(p, 'Nothing accepted.', 'dimmed');
-  h(p, 'On offer');
-  for (const j of open) item(os, p, { name: j.name, text: `${clientById(j.client).name}. ${j.box ? `Open a ${BOXES[j.box]}` : j.copies > 1 ? `${j.copies} copies` : '1 copy'}${needsText(j) ? `, ${needsText(j)}` : ''}`, label: `Read, ${dollars(j.price * j.copies)}`, act: () => { os.go('mail', s.mail.find((m) => m.job === j.no)?.id); return false; } });
-  if (!open.length) say(p, 'Nothing more on offer.', 'dimmed');
+}
+// The job board: pinned notes, one page each
+const stars = { Easy: 1, Moderate: 2, Hard: 3, Expert: 4 };
+const repOf = (j) => (j.box ? '+4' : `+2, or +3 if it’s perfect${j.copies > 2 ? ', and 1 for the size' : ''}`);
+function board(p, os) {
+  const s = os.state, j = os.at.board && jobs.jobOf(s, os.at.board), open = jobs.offers(s), full = jobs.inHand(s).length >= jobs.slots(s), pay = (x) => x.price * x.copies;
+  if (j?.status === 'offered') {
+    const m = s.mail.find((x) => x.job === j.no), c = clientById(j.client), t = pace.jobSeconds(s, j), why = line.suits(s, j), two = j.box && jobs.active(s).some((x) => x.box), have = s.stock[j.family] || 0, tech = j.tech && productById(j.tech), short = have < j.copies;
+    p.append(el('div', { className: 'letter' }, face(j.client), el('div', {}, el('h2', { textContent: j.name }), el('p', { textContent: `From ${c.name}` }), c.role && el('p', { className: 'dimmed', textContent: c.role })), el('p', { className: 'body', textContent: j.note || m?.body || '' })));
+    if (full || two) say(p, two ? 'One locked object at a time. There is only one side table.' : `You have ${jobs.slots(s)} job${jobs.slots(s) > 1 ? 's' : ''} in hand, which is all you have room for. Finish one first.`, 'warn');
+    p.append(el('div', { className: 'os-row' }, btn('Accept', () => { if (os.hooks.accept(j.no)) { os.at.board = null; os.draw(); } }, 'go', { disabled: full || two, 'data-f': 'yes' }), !why && btn(line.waitingRoom(s) < 1 ? 'The line is full' : 'Accept, straight to the line', () => { if (os.hooks.toLine(j.no)) { os.at.board = null; os.draw(); } }, 'go', { disabled: line.waitingRoom(s) < 1, 'data-f': 'auto' }), btn('Turn it down', () => { os.hooks.decline(j.no); os.at.board = null; os.draw(); }), btn('The board', () => os.goBack())));
+    p.append(facts([['Payment', dollars(pay(j)), 'good'], ['Your time', `${cap(pace.say(t))} by hand, as you’re equipped`], ['Worth', `${dollars(pay(j) / t * 60)} a minute`], line.has(s) && ['Automation', why ? `No. ${why}` : `Yes: ${Math.round(pace.lineSeconds(s, j))} seconds of machine time, none of yours`, why ? '' : 'good'],
+      ['Work', j.box ? `Open a ${BOXES[j.box]}` : tech ? tech.text : j.copies > 1 ? `${j.copies} copies` : '1 copy'], needsText(j) && ['Terms', needsText(j)], ['Difficulty', pace.difficulty(j)], ['Equipment', tech ? CATALOG.find((x) => x.id === BENCH[tech.bench]).name : j.box ? 'The side table' : 'Whatever you file with'],
+      !j.box && (!tech || tech.blade) && ['Blanks', `${j.copies} ${typeById(j.family).name}. ${have} on the rack`, short ? 'warn' : ''], ['Reputation', repOf(j)], ['Heat', j.heat ? 'Goes up by 1' : 'None', j.heat ? 'warn' : ''], ['Due', `${j.rush ? 'Tonight' : j.ref ? 'Within three nights' : 'By tomorrow night'}. Late costs the job and 1 reputation`]].filter(Boolean)));
+    return;
+  }
+  p.append(el('h2', { textContent: `${open.length} on the board` })); say(p, s.phase === 'prep' ? 'Accepting one starts the night.' : 'As one goes, another is pinned up. What is left goes elsewhere in the morning.', 'dimmed');
+  const grid = el('div', { className: 'notes' }, open.map((x) => { const why = line.suits(s, x), t = pace.jobSeconds(s, x), d = stars[pace.difficulty(x)] || 3; return el('button', { type: 'button', className: x.ref ? 'special' : '', 'data-f': `b${x.no}`, onclick: () => os.into(x.no) },
+    el('span', { className: 'who', textContent: clientById(x.client).name }), el('b', { textContent: x.name }), el('span', { className: 'price', textContent: dollars(pay(x)) }), el('span', { textContent: `${cap(pace.say(t))}${x.copies > 1 ? `, ${x.copies} copies` : ''}` }), el('span', { className: 'dimmed', textContent: [`${'●'.repeat(d)}${'○'.repeat(4 - d)}`, needsText(x), x.heat && 'heat +1', !why && 'line can do it'].filter(Boolean).join('  ') })); }));
+  p.append(grid); if (!open.length) say(p, s.done ? 'Another will be up in a moment.' : 'Nothing yet. Answer your mail first.', 'dimmed');
+  inHand(p, os);
 }
 function supplier(p, os) {
   const s = os.state, pack = packOf(s), way = (kind, id) => pending(s, kind, id) && 'On its way';
@@ -158,7 +179,7 @@ function production(p, os) {
   if (s.line.out.length) { h(p, 'Finished'); for (const x of s.line.out) item(os, p, { name: x.name, text: `${x.count} keys, in the out tray.`, state: dollars(line.expected(x)) }); p.append(el('div', { className: 'os-row' }, btn('Seal and post them all', () => { if (os.hooks.line('send')) os.draw(); }, 'go', { 'data-f': 'send' }))); }
   h(p, 'Commissions in hand'); const mine = jobs.inHand(s).filter((j) => !j.box);
   for (const j of mine) { const no = line.unfit(s, j); item(os, p, { name: `${String(j.no).padStart(3, '0')}  ${j.name}`, text: `${clientById(j.client).name}. ${j.copies > 1 ? `${j.copies} copies` : '1 copy'}${needsText(j) ? `, ${needsText(j)}` : ''}. ${dollars(j.price * j.copies)}`, need: no, label: 'Give it to the line', act: act('assign', j.no) }); }
-  if (!mine.length) say(p, 'None. Accept one from the mail first.', 'dimmed');
+  if (!mine.length) say(p, 'None. The job board can send one straight here.', 'dimmed');
   h(p, 'Wholesale, tonight only');
   for (const b of s.bulk) { const t = typeById(b.family), cost = Math.max(0, b.count - (s.stock[b.family] || 0)); item(os, p, { name: b.name, pic: keyIcon(t, '#8dffa4'), text: `${b.count} ${t.name} keys at ${b.price % 1 ? `$${b.price.toFixed(2)}` : dollars(b.price)}. ${cost ? `You are ${cost} blank${cost > 1 ? 's' : ''} short.` : `${s.stock[b.family]} blanks on the rack.`}`, need: line.waitingRoom(s) < 1 ? 'The queue is full' : null, label: `Take it, ${dollars(line.bulkPay(b))}`, act: act('takeBulk', b.no) }); }
   if (!s.bulk.length) say(p, 'No more wholesale tonight.', 'dimmed');
@@ -191,7 +212,7 @@ function settings(p, os) { p.append(el('h2', { textContent: 'Settings' })); say(
 const unread = (s) => s.mail.filter((m) => !m.read && !m.gone).length;
 export const APPS = [
   { id: 'mail', name: 'Mail', icon: 'mail', split: true, badge: unread, page: mailPage },
-  { id: 'contracts', name: 'Active contracts', icon: 'contract', badge: (s) => jobs.active(s).length, page: contracts },
+  { id: 'board', name: 'Job board', icon: 'contract', badge: (s) => jobs.offers(s).length, page: board },
   { id: 'supplier', name: 'Tool supplier', icon: 'truck', page: supplier },
   { id: 'workshop', name: 'Workshop', icon: 'tree', page: workshop },
   { id: 'blindbid', name: 'BlindBid', icon: 'bid', when: (s) => market.open(s), page: blindbid },

@@ -294,3 +294,6 @@ img.pic { image-rendering: auto; object-fit: contain; }
 /* ==== Being paid ==== */
 .fly-cash { position: fixed; left: 0; top: 0; width: 36px; height: 36px; z-index: 30; pointer-events: none; image-rendering: pixelated; } #cash.hit { animation: cash-hit .22s ease-out; } @keyframes cash-hit { 40% { transform: scale(1.12); } }
 body.paying #readout { font-size: clamp(40px, 7vh, 64px); color: #f2c25c; padding: 2px 22px; }
+
+/* ==== The job board ==== */
+#os .notes { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 10px; margin: 12px 0 18px; } #os .notes button { position: relative; display: grid; grid-template-columns: 1fr auto; gap: 3px 10px; align-content: start; min-height: 132px; padding: 14px 12px 10px; text-align: left; border: 1px solid #17602c; } #os .notes button::before { content: ''; position: absolute; left: 50%; top: -4px; width: 8px; height: 8px; background: #e0a51c; } #os .notes :is(.who, b, .who ~ span:not(.price)) { grid-column: 1 / -1; } #os .notes .who { opacity: .75; } #os .notes b { grid-column: 1; color: #d6ffdf; font-weight: 400; font-size: 1.2em; } #os .notes .price { grid-column: 2; color: #ffd27a; font-size: 1.2em; } #os .notes .special { border-color: #e0a51c; } #os .notes button:hover :is(b, .price, .dimmed) { color: inherit; }

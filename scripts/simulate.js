@@ -43,7 +43,7 @@ export function simulate(seed, skill = 0, until = 100, list = ROUTE) {
     for (const m of s.mail) { m.read = true; if (storyById(m.ref)?.ask && !m.answered) jobs.answer(s, m.id, 0); }
     while (jobs.working(s)) {
       const best = jobs.offers(s).sort((a, b) => b.price * b.copies - a.price * a.copies).find((j) => jobs.accept(s, j.no));
-      if (!best) { if (s.more && jobs.inHand(s).length < jobs.slots(s)) { pass(6); continue; } break; }
+      if (!best) { if (jobs.inHand(s).length < jobs.slots(s)) { pass(6); continue; } break; }
       if (!line.unfit(s, Object.assign(best, { status: 'bench' })) && best.price * best.copies < 400) { line.assign(s, best.no); pass(8); tend(); continue; }
       pass(best.box ? 12 : s.done < 1 ? 30 : 14);
       const type = typeById(best.family);

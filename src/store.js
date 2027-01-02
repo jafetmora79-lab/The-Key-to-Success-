@@ -13,7 +13,7 @@ import { sfx } from './audio.js';
 // ---------- what a purchase changes, in numbers taken from the game itself
 const ROUGH = (r) => (r > 0.6 ? 'Rough' : r > 0.35 ? 'A few marks' : r > 0.15 ? 'Fairly smooth' : 'Smooth');
 const MEASURES = [
-  ['Jobs in hand', (s) => jobs.slots(s)], ['Offers at a time', (s) => jobs.pile(s)], ['Offers a night', (s) => jobs.perNight(s)], ['Box of blanks', (s) => `${packOf(s).size} for ${dollars(packOf(s).price)}`], ['Unopened containers', (s) => market.room(s)],
+  ['Jobs in hand', (s) => jobs.slots(s)], ['Commissions on the board', (s) => jobs.boardSize(s)], ['A gap on the board', (s) => `${jobs.refill(s)} seconds`], ['Box of blanks', (s) => `${packOf(s).size} for ${dollars(packOf(s).price)}`], ['Unopened containers', (s) => market.room(s)],
   ['Orders on the line', (s) => line.capacity(s)], ['Orders made at once', (s) => line.workers(s)], ['Seconds a key', (s) => (line.has(s) ? line.speed(s).toFixed(1).replace('.0', '') : 'By hand')], ['Match off the line', (s) => (line.has(s) ? `${line.quality(s).match}%` : 'None')], ['Finish off the line', (s) => (line.has(s) ? `${Math.round(line.quality(s).finish * 100)}%` : 'None')],
 ];
 const WORDS = {

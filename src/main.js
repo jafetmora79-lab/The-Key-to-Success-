@@ -592,6 +592,7 @@ function news(e) {
   if (e.warn) { if (e.warn === 'hour') ui.toast(WARNINGS.hour); sfx.chime(e.warn === 'hour' ? 1 : 2); return; }
   if (e.line) { if (e.line.made || e.line.blank) { if (!e.line.made && game.step !== 'pick') for (const b of room.boards) if (b.type.id === e.line.blank.family) b.setStock(onWall(b.type.id)); return back.event(e.line); } back.event(e.line); applyMoney(); persist(); if (['home', 'annex', 'line'].includes(game.step)) game.news?.(); return; }
   if (e.mail) { sfx.mail(); paintTube(); if (os.open) os.draw(); else if (game.step === 'home') ui.toast(`Mail from ${senderOf(e.mail.from).name}`); }
+  if (e.board) { paintTube(); if (os.open) os.draw(); if (game.step === 'home') game.news?.(); persist(); return; } // pinned up without a word
   if (e.slot) dropIn(envOf(e.slot), withStatus('slot').length - 1);
   if (e.parcel) { sfx.knock(2); setTimeout(() => sfx.thump(), 900); layOut(); ui.toast('A delivery, inside your door.'); }
   if (e.crate) salvage.arrive(e.crate);
@@ -603,6 +604,7 @@ function applyMoney() { ui.setMoney(state.money - (game.owed || 0), !game.living
 
 const os = new OS({
   accept(no) { beginShift(); const ok = jobs.accept(state, no); if (ok) { sfx.click(); applyMoney(); persist(); if (jobs.inHand(state).length >= jobs.slots(state) || !jobs.offers(state).length) setTimeout(() => game.leave?.(), 650); } else sfx.wrong(); return ok; },
+  toLine(no) { beginShift(); const ok = jobs.acceptToLine(state, no); if (ok) { sfx.clunk(); applyState(); persist(); } else sfx.wrong(); return ok; },
   decline(no) { jobs.decline(state, no); sfx.key(); persist(); },
   answer(id, i) { const ok = jobs.answer(state, id, i); if (ok) { sfx.key(); applyMoney(); persist(); } else sfx.wrong(); return ok; },
   order(kind, id) { const o = eco.order(state, kind, id); if (o) { jobs.ship(state, o); sfx.buy(); applyMoney(); persist(); } else sfx.wrong(); return o; },
@@ -665,12 +667,10 @@ function prompt() {
   if (bench.length) return [`Job ${n(bench[0])} is on the bench`, 'Tap the envelope when you’re ready.'];
   if (unread) return [unread > 1 ? `${unread} unread messages` : 'One unread message', 'Tap the computer to read your mail.'];
   if (withStatus('coming').length) return ['On its way', 'Listen for the mail slot.'];
-  if (state.orders.length) return ['Waiting for Ferrow Supply', 'There may be work in the inbox meanwhile.'];
+  if (state.orders.length) return ['Waiting for Ferrow Supply', 'There is work on the board meanwhile.'];
   const open = jobs.offers(state).length;
-  if (open) return [open > 1 ? `${open} commissions on offer` : 'One commission on offer', 'In the inbox. They go elsewhere when you end the night.'];
-  if (state.done === 1 && state.tools.length < 2) return ['Your first wages', 'A better file is under Workshop on the computer. More work is on its way.'];
-  if (state.more) return ['Another message is on its way', 'Or end the night with the moon.'];
-  return ['No work left tonight', 'The rest of the night is yours.'];
+  if (open) return [open > 1 ? `${open} commissions on the board` : 'One commission on the board', state.done === 1 && state.tools.length < 2 ? 'And a better file is under Workshop, if you can spare the money.' : 'Take your pick on the computer.'];
+  return ['Another job in a moment', 'The board fills itself. Look in on the computer.'];
 }
 
 // The blind over the window. Tap the window, or press B.
@@ -679,11 +679,11 @@ function toggleBlind() { const me = ++blindMove, from = room.window.blind, to = 
 addEventListener('keydown', (e) => { if (e.key.toLowerCase() === 'b' && !e.repeat && !overlayOpen() && !os.open && game.living && !e.target.closest?.('input,select')) toggleBlind(); });
 const QUICK = [{ id: 'crt', label: 'Computer', icon: 'computer' }, { id: 'inventory', label: 'Inventory', icon: 'bag' }, { id: 'workshop', label: 'Workshop upgrades', icon: 'wrench' }, { id: 'night', label: 'End the night', icon: 'moon' }];
 // Nothing in hand and nothing on its way
-const calm = () => !state.more && !jobs.active(state).length && !jobs.offers(state).length && !state.orders.length && !state.crates.length;
+const calm = () => jobs.left(state) < 60 && !jobs.active(state).length && !jobs.offers(state).length && !state.orders.length && !state.crates.length;
 async function endNight() {
   if (state.phase !== 'shift') return;
   const open = jobs.unfinished(state), offers = jobs.offers(state).filter((j) => !j.ref).length, n = (j) => `${String(j.no).padStart(3, '0')} ${j.name}`;
-  const text = [...open.map((u) => `${n(u.job)}: ${['line', 'tray'].includes(u.job.status) ? 'on the line, which runs on for a while' : u.lost ? 'will be lost, and noticed' : u.nights > 1 ? `keeps until night ${u.job.due}` : 'keeps until tomorrow night'}`), offers ? `${offers} offer${offers > 1 ? 's' : ''} you haven’t taken will go elsewhere.` : '', jobs.rentOf(state) ? `Rent tonight: $${jobs.rentOf(state)}.` : ''].filter(Boolean).join('\n') || 'Everything is done. The rest can wait.';
+  const text = [...open.map((u) => `${n(u.job)}: ${['line', 'tray'].includes(u.job.status) ? line.overnightFor(state) ? `on the line, which runs on for ${Math.round(line.overnightFor(state))} seconds` : 'on the line, where it waits until tomorrow' : u.lost ? 'will be lost, and noticed' : u.nights > 1 ? `keeps until night ${u.job.due}` : 'keeps until tomorrow night'}`), offers ? `${offers} offer${offers > 1 ? 's' : ''} you haven’t taken will go elsewhere.` : '', jobs.rentOf(state) ? `Rent tonight: $${jobs.rentOf(state)}.` : ''].filter(Boolean).join('\n') || 'Everything is done. The rest can wait.';
   if (!await ui.confirm('End the night?', text, 'End night', { no: 'Stay up', danger: open.some((u) => u.lost) })) return;
   await closeShift();
 }
@@ -726,6 +726,7 @@ async function evening() {
     if (onTable) b.push({ id: 'table', label: 'Side table', kind: door ? 'secondary' : 'primary' });
     if (crate) b.push({ id: 'crate', label: 'Haul it over', icon: 'crate', kind: door ? 'secondary' : 'primary' });
     bench.forEach((j, i) => b.push({ id: j.no, label: `Start job ${String(j.no).padStart(3, '0')}`, kind: door || onTable || crate || i ? 'secondary' : 'primary' }));
+    const open = jobs.offers(state).length, free = jobs.inHand(state).length < jobs.slots(state); if (open && free && state.done && !prep) b.push({ id: 'board', label: `Job board (${open})`, icon: 'contract', kind: b.length ? 'secondary' : 'primary' });
     if (eco.owns(state, 'annex')) b.push({ id: 'annex', label: state.line.out.length ? `Back room (${state.line.out.length})` : 'Back room', icon: 'factory', kind: 'secondary' });
     if (!b.length) b.push({ id: 'door', label: 'Turn round', kind: 'secondary', icon: 'door' });
     if (prep) for (const x of b) if (x.id !== 'start') x.kind = 'secondary';
@@ -740,7 +741,7 @@ async function evening() {
     if (o === 'night') { await endNight(); goTo('home', 0.9); continue; }
     if (game.toCabinet) game.toCabinet = false;
     if (o === 'annex') { await backRoom(); goTo('home', 0.9); continue; }
-    if (o === 'inventory' || o === 'workshop') { await useComputer(o); goTo('home', 0.6); continue; }
+    if (o === 'inventory' || o === 'workshop' || o === 'board') { await useComputer(o); goTo('home', 0.6); continue; }
     if (o === 'crate') { await goTo(salvage.look(), 0.9); await onTheJob(() => salvage.haul(crate)); goTo('home', 0.9); continue; }
     if (o === 'table') { await onTheJob(() => (onTable.price !== undefined && onTable.at ? salvage : table).work(onTable)); goTo('home', 0.9); continue; }
     if (o === 'door' || o === room.door.hit) { const job = await atDoor(); if (job) await onTheJob(() => doJob(job)); layOut(); goTo('home', 0.9); continue; }
@@ -808,12 +809,12 @@ async function techJob(job) {
   env.visible = false; await back.enter(); const done = await techWork(job, key); key?.dispose(); game.ticking = false; await back.leave();
   if (!done) { env.visible = true; ui.slip(null); return; }
   const blade = job.made[0]?.input, match = techScore(done.slips, blade ? blade.match : null), pay = (game.pay = jobs.finish(state, job.no, [{ match, right: true, excess: 0, finish: blade ? blade.finish : 1, clean: blade ? blade.clean : true }], game.clock)); persist(); envs.delete(job.no); env.removeFromParent();
-  if (pay) { game.owed = pay.total; applyState(); pay.graded[0].parts[0].label = 'Assembly and test'; pay.graded[0].parts[0].note = done.slips ? `${done.slips} slip${done.slips > 1 ? 's' : ''}${blade ? `, blade ${blade.match}%` : ''}` : blade ? `no slips, blade ${blade.match}%` : 'no slips'; if (!blade) pay.graded[0].parts.length = 1; const best = pay.grade === 'perfect' && keepBest(state, job.tech); if (best) { ui.toast('A second one goes in your collection.', 'good'); persist(); } pay.tip_text = ''; await goTo('slot', 0.9); await payday(pay.total); await ui.result({ pay, order: job, news: levelNews(pay.up) }); }
+  if (pay) { game.owed = pay.total; applyState(); pay.graded[0].parts[0].label = 'Assembly and test'; pay.graded[0].parts[0].note = done.slips ? `${done.slips} slip${done.slips > 1 ? 's' : ''}${blade ? `, blade ${blade.match}%` : ''}` : blade ? `no slips, blade ${blade.match}%` : 'no slips'; if (!blade) pay.graded[0].parts.length = 1; const best = pay.grade === 'perfect' && keepBest(state, job.tech); if (best) { ui.toast('A second one goes in your collection.', 'good'); persist(); } pay.tip_text = ''; await goTo('slot', 0.9); await payday(pay.total, 'slot', pay.says); await ui.result({ pay, order: job, news: levelNews(pay.up) }); }
   ui.slip(null);
 }
 // Somebody pays you: an envelope back through the slot, the notes out of it, and into your pocket. The money is already
 // in the books and in the save; only the figure in the corner waits for it. The clock stands still meanwhile.
-async function payday(sum, from = 'slot') {
+async function payday(sum, from = 'slot', says = '') {
   if (!(sum > 0)) return;
   const door = room.door, env = prop(makePayEnvelope()), list = notesFor(sum), bills = list.map((v) => prop(makeBill(v))); game.owed = sum; game.story = true; game.step = 'paid'; applyMoney(); ui.belt();
   try {
@@ -821,7 +822,7 @@ async function payday(sum, from = 'slot') {
     await wait(from === 'slot' ? 0.55 : 0.05); env.visible = true; sfx.slot(); tween(0.2, (k) => door.flap(k)).then(() => wait(0.35)).then(() => tween(0.4, (k) => door.flap(1 - k)));
     await flyTo(env, world, { p: door.slotIn.clone(), r: E(0.2, 0, 0), seconds: 0.25 });
     const up = envelopeUp(env, 0.55), at = up.p.clone().add(V(0, -0.025, 0)); await up; await flyTo(env, camera, { p: at, r: FRONT.r, seconds: 0.15 });
-    say('Your money', 'Tap to open it.'); game.story = true; if (!state.settings.quick) await ask([env], [{ id: 'open', label: 'Open it' }]);
+    say('Your money', says ? `“${says.split('\n')[0]}”` : 'Tap to open it.'); game.story = true; if (!state.settings.quick) await ask([env], [{ id: 'open', label: 'Open it' }]);
     sfx.paper(); await tween(0.28, (k) => env.userData.flap(k));
     const n = bills.length, wide = Math.min(0.034, 0.15 / n), d = env.userData.depth, last = sum - list.reduce((a, b) => a + b, 0); let shown = 0; document.body.classList.add('paying');
     await Promise.all(bills.map(async (b, i) => {
@@ -851,7 +852,7 @@ async function doJob(job) {
   envs.delete(job.no);
   if (pay) {
     game.score = copies[pay.worst].score;
-    game.owed = pay.total; applyState(); if (pay.total > 0) await payday(pay.total); else sfx.wrong();
+    game.owed = pay.total; applyState(); if (pay.total > 0) await payday(pay.total, 'slot', pay.says); else sfx.wrong();
     await ui.result({ target: original.profile, copy: copies[pay.worst].key.profile, score: game.score, pay, order: job, news: levelNews(pay.up) });
   }
   ui.slip(null);
