@@ -42,9 +42,22 @@
   <div>
     <h1>The Key<br>to Success</h1>
     <p id="title-sub">A rented room. A worn file. An unread message.</p>
-    <button id="start" class="btn primary" disabled>Loading</button>
+    <div id="t-menu">
+      <button id="start" class="btn primary" disabled>Loading</button>
+      <button id="t-limitless" class="btn" hidden>Limitless mode</button>
+      <button id="t-new" class="btn" hidden>New game</button>
+      <button id="t-film" class="btn" hidden>Watch the intro</button>
+      <button id="t-settings" class="btn">Settings</button>
+      <button id="t-quit" class="btn" hidden>Quit</button>
+    </div>
   </div>
 </section>
+
+<div id="film" hidden>
+  <div id="film-shade"></div><div class="band"></div><div class="band low"></div>
+  <div id="film-card" hidden></div><p id="film-text" aria-live="polite"></p>
+  <button id="film-skip" type="button">Skip</button>
+</div>
 
 <section id="result" class="overlay" hidden>
   <div class="panel ticket" role="dialog" aria-modal="true" aria-labelledby="r-title">
@@ -88,7 +101,8 @@
     <label><input type="checkbox" id="m-lens"> Magnifier while filing</label>
     <label><input type="checkbox" id="m-left"> Left-handed: tools come in from the left</label>
     <p id="m-stats"></p>
-    <div class="row"><button id="m-close" class="btn primary">Back to the room</button></div>
+    <div class="row"><button id="m-export" class="btn">Save a copy</button><button id="m-import" class="btn">Load a copy</button><input type="file" id="m-file" accept=".json,application/json" hidden></div>
+    <div class="row"><button id="m-quit" class="btn" hidden>Quit the game</button><button id="m-close" class="btn primary">Close</button></div>
     <button id="m-reset" class="link">Start over from nothing</button>
     <div id="m-confirm" hidden><p>This erases your money, tools, blanks and reputation. It can’t be undone.</p><div class="row"><button id="m-keep" class="btn primary">Keep going</button><button id="m-erase" class="btn danger">Erase everything</button></div></div>
   </div>

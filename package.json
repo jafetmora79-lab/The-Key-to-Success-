@@ -1,13 +1,13 @@
 {
   "name": "the-key-to-success",
-  "version": "0.3.0",
+  "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "A 3D key-cutting booth sim. No build step, no runtime dependencies to install.",
+  "description": "A 3D key-cutting booth sim. The web version needs no build step.",
   "scripts": {
     "start": "node server.js",
     "test": "node --test",
-    "build": "node scripts/build.js",
+    "build": "cd desktop && npm install && npm run dist",
     "simulate": "node scripts/simulate.js"
   }
 }

@@ -1,0 +1,49 @@
+# Builds the Windows version, runs the finished program once to see that it works, and puts it on the Releases page.
+name: Windows version
+on:
+  workflow_dispatch:
+  push:
+    branches: [claude/sweet-ritchie-2sxujx]
+    paths: ['src/**', 'assets/**', 'vendor/**', 'index.html', 'style.css', 'desktop/**', '.github/workflows/windows.yml']
+permissions:
+  contents: write
+concurrency:
+  group: windows
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm test
+      - run: npm ci --no-audit --no-fund
+        working-directory: desktop
+      - run: npm run dist
+        working-directory: desktop
+      - name: Run the finished program
+        shell: pwsh
+        run: |
+          $out = "$env:RUNNER_TEMP\smoke"; New-Item -ItemType Directory -Force $out | Out-Null; $env:SMOKE_OUT = $out
+          $p = Start-Process -FilePath "desktop\dist\win-unpacked\The Key to Success.exe" -ArgumentList "--smoke" -PassThru
+          if (-not $p.WaitForExit(240000)) { $p.Kill(); Write-Error "It did not finish in time" }
+          Get-ChildItem $out; Get-Content "$out\*.txt"
+          if ((Get-Content "$out\result.txt") -ne "ok") { exit 1 }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pictures-of-the-running-program
+          path: ${{ runner.temp }}/smoke
+      - name: Put it on the Releases page
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          V="v$(node -p "require('./desktop/package.json').version")"
+          gh release view "$V" > /dev/null 2>&1 || gh release create "$V" --target "$GITHUB_SHA" --title "The Key to Success ${V#v}" --notes "**The-Key-to-Success-Setup.exe** installs the game. **The-Key-to-Success-Windows.zip** needs no installing: extract it and start *The Key to Success.exe*. Windows 10 or 11, 64-bit. No internet needed to play."
+          gh release upload "$V" desktop/dist/The-Key-to-Success-Setup.exe desktop/dist/The-Key-to-Success-Windows.zip --clobber

@@ -2,6 +2,7 @@
 // Pure logic. Equipment gets its level from the catalog; this file holds the ladder and the experience.
 import { price, marks, SEEN_LEVEL } from './vault.js';
 import { CATALOG } from './economy.js';
+import * as limitless from './limitless.js';
 
 // xp: needed in all to stand here. open: work and activities that start at this level.
 export const LEVELS = [
@@ -36,6 +37,7 @@ export function goals(s, { blocked, owns, pending }) {
   const buy = CATALOG.filter((c) => !owns(s, c.id) && !pending(s, 'tool', c.id) && !blocked(s, c)).sort((a, b) => a.price - b.price), next = buy.find((c) => c.price > s.money) || buy[0];
   if (next) out.push(['Next purchase', `${next.name}, $${next.price.toLocaleString('en-US')}`, s.money / next.price]);
   if (p.next) out.push(['Next level', `${p.next}, ${levelName(p.next)}`, p.k]);
+  if (limitless.on(s)) { out.push([`Rank ${limitless.rank(s) + 1}`, 'Every job pays 5% more', limitless.toNext(s)]); return out; }
   if (s.flags.end) { out.push(['After hours', 'There will always be keys to cut', null]); return out; }
   if (n >= SEEN_LEVEL) { out.push(s.vault ? ['One day', 'Open the Black Vault', s.vault.stage / 5] : ['One day', `The Black Vault, $${price(s).toLocaleString('en-US')}`, Math.min(1, marks(s) * 0.1 + 0.5 * s.money / price(s))]); return out; }
   const far = LANDMARKS.find(([l]) => l > n); if (far) out.push([`Level ${far[0]}`, far[1], null]);

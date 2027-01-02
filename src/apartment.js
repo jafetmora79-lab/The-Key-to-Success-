@@ -99,15 +99,19 @@ function keyRack(g, fixed) {
     if (geo.userData.plastic) meshes.push(instanced(g, geo.userData.plastic, plasticMaterial(type.plastic), list, true));
     const hit = box(g, PANEL.w, PANEL.h, 0.05, unseen, x, y, WALL_Z + 0.04, false);
     boards.push({
-      type, hit, x, y, stock: 0, box: [V(x - PANEL.w / 2, y - PANEL.h / 2, WALL_Z + 0.03), V(x + PANEL.w / 2, y + PANEL.h / 2, WALL_Z + 0.05)],
+      type, hit, x, y, stock: 0, hung: 0, box: [V(x - PANEL.w / 2, y - PANEL.h / 2, WALL_Z + 0.03), V(x + PANEL.w / 2, y + PANEL.h / 2, WALL_Z + 0.05)],
       setStock(k) { // null: family not carried yet
-        this.stock = k ?? 0;
-        const none = k === null || k === undefined;
-        meshes.forEach((m) => { m.count = none ? 0 : Math.min(WALL_CAP, this.stock); m.visible = m.count > 0; });
+        const none = k === null || k === undefined, was = this.stock, now = k ?? 0; this.stock = now;
+        // Every blank you take leaves its hook. More than fit wait in their box, and go up when a delivery comes or the hooks are bare.
+        if (now > was) this.hung = Math.min(WALL_CAP, now); else this.hung = Math.min(now, this.hung - (was - now));
+        if (this.hung < 1) this.hung = Math.min(WALL_CAP, now);
+        this.draw();
         tag.visible = none; cardMesh.visible = !none;
         if (!none) write(this.stock);
       },
-      front() { const it = list[Math.max(0, Math.min(WALL_CAP, this.stock) - 1)]; return { p: V(...it.p), r: E(...it.r) }; },
+      draw(off = 0) { meshes.forEach((m) => { m.count = Math.max(0, this.hung - off); m.visible = m.count > 0; }); },
+      // The last one on the rack, or the nth from the end
+      front(n = 0) { const it = list[Math.max(0, this.hung - 1 - n)]; return { p: V(...it.p), r: E(...it.r) }; },
     });
   });
   instanced(g, new THREE.CylinderGeometry(0.0013, 0.0013, 0.04, 5), metal(0x9a9fa3), hooks, false);
@@ -423,12 +427,12 @@ export function makeEnvelope(no) {
   for (const s of [-1, 1]) box(g, 0.0012, 0.0076, D, paper, s * (W / 2 - 0.0006), 0.0038, 0); box(g, W, 0.0076, 0.0012, paper, 0, 0.0038, D / 2 - 0.0006);
   slab(g, [[-W / 2, D / 2], [W / 2, D / 2], [W / 2, -D / 2], [0.055, -D / 2], [0.03, -D / 2 + 0.014], [-0.03, -D / 2 + 0.014], [-0.055, -D / 2], [-W / 2, -D / 2]], 0.0009, paper, { plane: 'xz', bevel: 0.0001, at: [0, 0.0072, 0] });
   for (const s of [-1, 1]) slab(g, [[s * W / 2, -D / 2 + 0.02], [s * W / 2, D / 2], [s * 0.01, 0.014]], 0.0007, paper, { plane: 'xz', bevel: 0.0001, at: [0, 0.008, 0] });
-  const hinge = new THREE.Group(); hinge.position.set(0, 0.0088, -D / 2); g.add(hinge); slab(hinge, [[-W / 2, 0], [W / 2, 0], [0.02, 0.072], [-0.02, 0.072]], 0.0012, paper, { plane: 'xz', bevel: 0.0002 });
+  const hinge = new THREE.Group(); hinge.position.set(0, 0.0088, -D / 2); g.add(hinge); slab(hinge, [[-W / 2, -0.0012], [W / 2, -0.0012], [0.02, 0.072], [-0.02, 0.072]], 0.0012, paper, { plane: 'xz', bevel: 0.0002 });
   const key = String(no).padStart(3, '0');
   if (!stampTex.has(key)) stampTex.set(key, canvasTexture(56, 24, (c) => { c.clearRect(0, 0, 56, 24); c.strokeStyle = '#1d140c'; c.strokeRect(2.5, 2.5, 51, 19); c.fillStyle = '#1d140c'; c.font = '16px "Silkscreen", monospace'; c.textAlign = 'center'; c.fillText(key, 28, 18); }));
   const s = add(hinge, new THREE.PlaneGeometry(0.068, 0.03), new THREE.MeshStandardMaterial({ map: stampTex.get(key), transparent: true, roughness: 1 }), 0, 0.0012, 0.032, false); s.rotation.x = -Math.PI / 2;
   box(hinge, 0.04, 0.0006, 0.006, mat(0x8a2a1e), 0.045, 0.0012, 0.012, false);
-  g.userData = { flap(k) { hinge.rotation.x = -k * 3.4; /* all the way over, behind the mouth, so what comes out is in front of it */ }, inside: new THREE.Vector3(0, 0.004, 0), depth: D };
+  g.userData = { flap(k) { hinge.rotation.x = -k * 3.4; hinge.position.y = 0.0088 - 0.0076 * Math.min(1, k * 1.15); /* all the way over, and down to the back sheet it is part of: no gap at the fold, and what comes out is in front of it */ }, inside: new THREE.Vector3(0, 0.004, 0), depth: D };
   const hit = box(g, W * 1.15, 0.05, D * 1.3, unseen, 0, 0.02, 0, false); g.userData.hit = hit;
   return g;
 }

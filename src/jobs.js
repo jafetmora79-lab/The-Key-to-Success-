@@ -7,6 +7,7 @@ import { STORY, storyById } from './story.js';
 import { stockMarket } from './market.js';
 import * as line from './line.js';
 import { reopen } from './vault.js';
+import * as limitless from './limitless.js';
 import { TECH_ORDERS, TECH_ASKS, productById, techXp } from './tech.js';
 import { typeById } from './keytypes.js';
 import { randomDepths } from './profile.js';
@@ -99,6 +100,7 @@ export function offerOrdinary(s, r = Math.random, again = false) {
   s.recent = [...s.recent, key].slice(-5);
   const job = makeJob(s, r, { client: c.id, kind: o.id, name: o.name, copies: o.copies || 1, needs: o.needs || null, rush: o.rush || 0, family: o.family, ...(o.tech && { tech: o.tech, blade: !!productById(o.tech).blade }) });
   job.price = payFor(o, o.tech ? 1 + (level - o.lvl) / 2 : level, typeById(job.family), c.pay);
+  limitless.raise(s, job, r);
   return mail(s, { from: c.id, subject: a[1], body: a[2], job: job.no });
 }
 
@@ -119,11 +121,11 @@ export function begin(s, r = Math.random) {
 // The next commission: a written one if it is ready and there is not one waiting already, otherwise an ordinary one
 export function next(s, r = Math.random) {
   if (!(s.more > 0)) return null;
-  s.more--;
+  s.more--; if (limitless.on(s) && s.more < 4) s.more += 8; // they never stop writing
   const box = s.more % 4 === 0 && ![...offers(s), ...active(s)].some((j) => j.box) && offerStory(s, r, null, 'box');
   return box || (offers(s).filter((j) => j.ref && !j.box).length < (pile(s) > 2 ? 2 : 1) && offerStory(s, r, null, 'job')) || offerOrdinary(s, r);
 }
-export const rentOf = (s) => (s.night < 3 ? 0 : 5 * levelOf(s));
+export const rentOf = (s) => (s.night < 3 || limitless.on(s) ? 0 : 5 * levelOf(s));
 // What ending now would mean for the work you have accepted
 export const unfinished = (s) => active(s).map((job) => ({ job, lost: job.due <= s.night && !['line', 'tray'].includes(job.status), nights: job.due - s.night }));
 export const freshNight = (s) => ({ done: 0, rep: 0, xp: 0, level: levelOf(s), hot: false, start: s.money });

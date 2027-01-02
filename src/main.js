@@ -19,6 +19,8 @@ import * as eco from './economy.js';
 import * as jobs from './jobs.js';
 import * as saves from './save.js';
 import { music } from './music.js';
+import { film, epilogue } from './film.js';
+import * as limitless from './limitless.js';
 import { initAudio, setMuted, setVolumes, ambience, sfx } from './audio.js';
 import { ui } from './ui.js';
 import { icon } from './icons.js';
@@ -113,10 +115,12 @@ function dust(id, groundY) {
   return (sparks[id] ??= new Shavings(gear.machines[id].group, { size: 5, ground: () => groundY }));
 }
 
+// Blanks already fetched for this order are on the tray, not on the hooks
+const onWall = (id) => Math.max(0, (state.stock[id] || 0) - (game?.spares || []).filter((k) => k.type.id === id).length);
 function applyState() {
   gear.sync(state);
   inLens(gear.vise.group);
-  for (const b of room.boards) b.setStock(state.families.includes(b.type.id) ? state.stock[b.type.id] || 0 : null);
+  for (const b of room.boards) b.setStock(state.families.includes(b.type.id) ? onWall(b.type.id) : null);
   for (const [id, o] of Object.entries(room.extras)) o.visible = eco.owns(state, id);
   back.sync(); cabinet.sync(state); lastLock.sync(); scene.environmentIntensity = 0.62 + 0.12 * eco.owns(state, 'fitout') + 0.12 * eco.owns(state, 'fitout2');
   room.door.setHatch(eco.owns(state, 'hatch'));
@@ -352,6 +356,14 @@ setting('m-see', 'solid', true); setting('m-lens', 'noLens', true); setting('m-l
 $('lens-toggle').onclick = () => { state.settings.noLens = !state.settings.noLens; sfx.click(); applySettings(); persist(); };
 $('m-reset').onclick = () => { $('m-confirm').hidden = false; $('m-reset').hidden = true; $('m-keep').focus(); };
 $('m-keep').onclick = () => { $('m-confirm').hidden = true; $('m-reset').hidden = false; };
+// A copy of the game as a file: to keep, or to carry on in another browser or the Windows version
+$('m-export').onclick = () => { persist(); const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(new Blob([JSON.stringify(state)], { type: 'application/json' })), download: `key-to-success-night-${state.night}.json` }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); };
+$('m-import').onclick = () => $('m-file').click();
+$('m-file').onchange = async (e) => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  const s = saves.fromFile(await f.text()); if (!s) { ui.note('That is not a saved game', 'Choose a file made with “Save a copy”.', undefined, false); return; }
+  if (await ui.confirm('Load this game?', `Night ${s.night}, ${s.done} jobs done, $${s.money.toLocaleString('en-US')}. It takes the place of the game you have open.`, 'Load it')) { state = s; saves.save(s); location.reload(); }
+};
 $('m-erase').onclick = () => { saves.reset(); location.reload(); };
 addEventListener('keydown', (e) => {
   if (e.key !== 'Escape') return;
@@ -409,7 +421,7 @@ function envelopeUp(env, seconds = 0.7, above = false) { // above: leave room ov
   return Object.assign(flyTo(env, camera, { p, r: FRONT.r, arc: 0.03, seconds }), { p });
 }
 const inPocket = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(V(0, 0, 1), V(1, 0, 0), V(0, 1, 0))); // flat between the sheets, head towards the mouth
-const pocketSpot = (env, out, i = 0) => V(i * 0.02 - 0.004, out ? 0.0075 : 0.0044, out ? -env.userData.depth / 2 - 0.05 : 0.002);
+const pocketSpot = (env, out, i = 0) => V(i * 0.02 - 0.004, 0.0043, out ? -env.userData.depth / 2 - 0.05 : 0.002);
 
 async function openEnvelope(order, env) {
   game.step = 'open-env';
@@ -442,7 +454,7 @@ async function openEnvelope(order, env) {
 Object.assign(game, { spares: [], route: null, marks: null });
 const spareSpot = (i) => ({ p: room.blankSpot.p.clone().add(V(0.004 * (i % 2), 0.0035 * Math.floor(i / 2), i % 2 ? 0.026 : -0.026)), r: room.blankSpot.r });
 const CARD = { p: V(0.3, TOP + 0.001, -1.27), r: E(0, -0.12, 0) };
-const clearSpares = () => { game.spares.forEach((k) => k.dispose()); game.spares = []; };
+const clearSpares = () => { if (!game.spares.length) return; game.spares.forEach((k) => k.dispose()); game.spares = []; applyState(); };
 const cardUp = (card, seconds = 0.5) => { const fov = rig.station.fov; return flyTo(card, camera, { p: V(0, 0.005, -Math.max(inView(fov, 0.27), inView(fov, 0.215) / camera.aspect)), r: FRONT.r, arc: 0.02, seconds }); };
 const onCard = (key, card, i, seconds = 0.45) => flyTo(key, card, { p: card.userData.spot(i), q: inPocket, s: KEY, seconds });
 async function stow(key, card, i, last) {
@@ -541,7 +553,7 @@ function layOut() { // put everything the save says is here where it belongs
 }
 
 function news(e) {
-  if (e.line) { if (e.line.made || e.line.blank) { if (!e.line.made && game.step !== 'pick') for (const b of room.boards) if (b.type.id === e.line.blank.family) b.setStock(state.stock[b.type.id]); return back.event(e.line); } back.event(e.line); applyMoney(); persist(); if (['home', 'annex', 'line'].includes(game.step)) game.news?.(); return; }
+  if (e.line) { if (e.line.made || e.line.blank) { if (!e.line.made && game.step !== 'pick') for (const b of room.boards) if (b.type.id === e.line.blank.family) b.setStock(onWall(b.type.id)); return back.event(e.line); } back.event(e.line); applyMoney(); persist(); if (['home', 'annex', 'line'].includes(game.step)) game.news?.(); return; }
   if (e.mail) { sfx.mail(); paintTube(); if (os.open) os.draw(); else if (game.step === 'home') ui.toast(`Mail from ${senderOf(e.mail.from).name}`); }
   if (e.slot) dropIn(envOf(e.slot), withStatus('slot').length - 1);
   if (e.parcel) { sfx.knock(2); setTimeout(() => sfx.thump(), 900); layOut(); ui.toast('A delivery, inside your door.'); }
@@ -550,7 +562,7 @@ function news(e) {
   applyMoney(); persist();
   game.news?.();
 }
-function applyMoney() { ui.setMoney(state.money, !game.living); ui.setHeat(state.heat); ui.setRep(state.rep); ui.setLevel(levelOf(state), levelName(levelOf(state)), progress(state).k); ui.setNight(state.night, jobs.stamp(state), state.orders.filter((o) => !o.here).length); }
+function applyMoney() { ui.setMoney(state.money, !game.living); ui.setHeat(state.heat); ui.setRep(state.rep); const rk = limitless.rank(state); if (rk) { ui.setLevel(rk, 'Limitless', limitless.toNext(state)); if (game.rank && rk > game.rank) { sfx.level(); ui.toast(`Limitless, rank ${rk}. Every job pays 5% more, and asks for more.`, 'good'); } game.rank = rk; } else ui.setLevel(levelOf(state), levelName(levelOf(state)), progress(state).k); ui.setNight(state.night, jobs.stamp(state), state.orders.filter((o) => !o.here).length); }
 
 const os = new OS({
   accept(no) { const ok = jobs.accept(state, no); if (ok) { sfx.click(); applyMoney(); persist(); if (jobs.inHand(state).length >= jobs.slots(state) || !jobs.offers(state).length) setTimeout(() => game.leave?.(), 650); } else sfx.wrong(); return ok; },
@@ -872,20 +884,17 @@ function withGrab(blank) {
   return blank;
 }
 
-// A dark plate behind the key being matched, so nothing behind it confuses the outline
-const clip = box(scene, 0.062, 0.1, 0.004, mat(0x17191b, { roughness: 1 }), 0, 0, 0, false); clip.visible = false;
-
 // One off the hook, turned over next to the original
 async function compareInHand(original, board) {
   const from = board.front(), sample = new Key(board.type);
   sample.position.copy(from.p); sample.rotation.copy(from.r); sample.scale.setScalar(KEY); world.add(sample);
-  board.setStock(board.stock - 1); sfx.clink();
+  board.draw(1); sfx.clink();
   sizeHold(0.085, 0.098);
   await Promise.all([holdUp(original, { y: 0.019, seconds: 0.5 }), holdUp(sample, { y: -0.014, seconds: 0.5 })]);
   say('Compare them', 'Yours is on top, with the red dot. Drag to turn both.');
   const r = await hands(() => new Inspecting(pivot, { yaw: 0, pitch: 0 }), (done) => [{ label: 'Put it back', kind: 'secondary', onClick: () => done('back') }, { label: 'Use this one', onClick: () => done('take') }]);
   await flyTo(sample, world, { p: from.p, r: from.r, s: KEY, seconds: 0.3 });
-  sample.dispose(); board.setStock(board.stock + 1);
+  sample.dispose(); board.draw();
   return r;
 }
 
@@ -922,35 +931,29 @@ async function pickBlank(order, original) {
       const board = boards.find((b) => b.hit === hit);
       sfx.click();
       // Hold the original against the rack, at the same size and angle as the blanks
-      const beside = V(board.box[0].x - 0.05, board.y, board.box[0].z + 0.012), hx = CENTRE(original.type);
-      clip.position.set(beside.x, beside.y, beside.z - 0.006); clip.visible = true;
-      flyTo(original, world, { p: beside.clone().add(V(1.5 * KEY, -hx * KEY - 0.006, 0)), r: E(0, 0, -Math.PI / 2), s: KEY, seconds: 0.6 });
+      // in the free strip between two families, level with the top row
+      flyTo(original, world, { p: V(board.x - 0.154 - 1.5 * KEY, board.y + 0.052 + (original.type.hole.x - 0.9) * KEY, board.box[0].z + 0.008), r: E(0, 0, -Math.PI / 2), s: KEY, seconds: 0.6 });
       await goTo(stationOf(board), 0.6);
       teach(`${board.type.name} ${board.type.code}`, 'Yours hangs on the left. Same head? Same hole? Same groove and metal? A wrong blank can’t be fixed later.', `${board.stock} on the hooks.`);
       const many = Math.max(1, Math.min(board.stock, (order.copies || 1) - (order.now || 0)));
       let pick = await ask([board.hit], [{ id: 'back', label: 'Step back', kind: 'secondary' }, { id: 'hold', label: 'Compare in hand', kind: 'secondary' }, { id: 'take', label: many > 1 ? `Take ${many}` : 'Take this one' }], () => 'back');
       if (pick === 'hold') pick = await compareInHand(original, board);
-      clip.visible = false;
       if (pick === 'back') { carryOriginal(original, 0.5); await goTo('wall', 0.5); continue; }
-      const from = board.front();
-      const blank = new Key(board.type);
-      blank.position.copy(from.p); blank.rotation.copy(from.r); blank.scale.setScalar(KEY);
-      world.add(blank);
-      state.stock[board.type.id]--;
-      board.setStock(state.stock[board.type.id]);
-      persist();
-      sfx.clink();
+      // The last one on the rack comes off first, then the one before it: each leaves its own hook empty
+      const from = board.front(), rest = Array.from({ length: many - 1 }, (_, i) => board.front(i + 1)), blank = new Key(board.type);
+      blank.position.copy(from.p); blank.rotation.copy(from.r); blank.scale.setScalar(KEY); world.add(blank);
+      state.stock[board.type.id]--; board.setStock(onWall(board.type.id)); persist(); sfx.clink();
       await flyTo(blank, world, { p: from.p.clone().add(V(0, 0.004, 0.06)), r: E(0, 0, -Math.PI / 2), s: KEY, seconds: 0.35 });
       withGrab(blank);
-      for (let i = 0; i < many - 1; i++) { // the rest of the order's blanks come along
-        const k = new Key(board.type), to = spareSpot(i); k.position.copy(from.p); k.rotation.copy(from.r); k.scale.setScalar(KEY); world.add(k); game.spares.push(k);
-        flyTo(k, world, { p: from.p.clone().add(V(0.02 * (i + 1), 0.004, 0.05)), r: E(0, 0, -Math.PI / 2), s: KEY, seconds: 0.3 }).then(() => wait(0.1 + i * 0.08)).then(() => { sfx.clink(); if (k.parent) flyTo(k, world, { ...to, s: KEY, arc: 0.06, seconds: 0.9 }); });
+      for (const [i, at] of rest.entries()) { // the rest of the order's blanks come along
+        const k = new Key(board.type), to = spareSpot(i); k.position.copy(at.p); k.rotation.copy(at.r); k.scale.setScalar(KEY); world.add(k); game.spares.push(k); board.setStock(onWall(board.type.id)); sfx.clink();
+        flyTo(k, world, { p: at.p.clone().add(V(0, 0.004, 0.05)), r: E(0, 0, -Math.PI / 2), s: KEY, seconds: 0.3 }).then(() => wait(0.1)).then(() => { if (k.parent) flyTo(k, world, { ...to, s: KEY, arc: 0.06, seconds: 0.9 }); });
+        await wait(0.16);
       }
-      board.setStock(Math.max(0, state.stock[board.type.id] - game.spares.length));
       if (narrow) hold.position.z = -0.2;
       return blank;
     }
-  } finally { clip.visible = false; hintLamps.forEach((l) => (l.intensity = 0)); }
+  } finally { hintLamps.forEach((l) => (l.intensity = 0)); }
 }
 
 const toTray = (key, seconds = 0.8) => flyTo(key, world, { p: room.blankSpot.p, r: room.blankSpot.r, s: KEY, arc: 0.03, seconds });
@@ -1303,7 +1306,7 @@ setMuted(state.settings.muted); setVolumes(state.settings.vol);
 const back = makeBackroom({ state, goTo, view, ask, say, persist, room, camera, game, wait, apply: applyState }, scene);
 const techWork = makeTechBench({ state, rig, goTo, view, ask, hands, say, teach, world, camera, game }, back);
 const cabinet = makeCabinet(world, room.group.userData.shelf);
-const lastLock = makeVaultWork({ state, rig, goTo, view, ask, hands, say, teach, persist, game, wait, apply: applyState, rebuilt, cut: cutLastKey }, back);
+const lastLock = makeVaultWork({ state, rig, goTo, view, ask, hands, say, teach, persist, game, wait, apply: applyState, rebuilt, cut: cutLastKey, finale }, back);
 const table = makeTable({
   world, room, state, rig, camera, game, mood, goTo, view, ask, hands, say, teach, tween, wait, flyTo, persist, hold, pivot, sizeHold, Inspecting, apply: applyState,
   cutKey: cutOne, recut(job, original, key) { const grab = new THREE.Group(); key.add(grab); key.userData.grab = grab; key.userData.recut = true; return workOn(job, original, key).then((o) => (o === 'restart' ? (scrap(), gear.vise.set(0), key.dispose(), cutOne(job, original)) : o)); },
@@ -1327,16 +1330,54 @@ if (DEV) {
     dev: { jump, get state() { return state; }, grant(s = {}) { Object.assign(state, s); for (const f of state.families) state.stock[f] ??= 24; applyState(); layOut(); persist(); }, jobs, eco, news, entry: storyById, cut: cutProfile, lay() { applyState(); layOut(); table.lay(); salvage.lay(); }, market, salvage, line, back, os },
   });
 }
-$('start').disabled = false;
-if (state.done) { $('title-sub').textContent = `Night ${state.night}. ${state.done} job${state.done === 1 ? '' : 's'} done. $${state.money} in the tin.`; }
-$('start').textContent = state.done ? 'Back to work' : 'Sit down';
-$('start').onclick = async () => {
-  initAudio();
-  sfx.click();
-  $('title').hidden = true;
-  applyMoney();
-  $('hud').hidden = false;
-  game.living = true;
-  if (state.page) { game.living = false; await morning(); } else if (jobs.begin(state).length) { sfx.mail(); paintTube(); persist(); }
-  await home();
+// ---------- the opening, the ending, and the title between them ----------
+const spot = (x0, x1, y0, y1, z, yaw, pitch, fov = 38) => ({ ...view(V(x0, y0, z), V(x1, y1, z), yaw, pitch, fov, 1.6, 1.02) });
+const WINDOW_FAR = spot(-0.25, 0.7, 1.28, 2.1, -1.8, 0.16, 0.02), WINDOW_NEAR = spot(0.02, 0.5, 1.45, 1.95, -1.8, -0.05, 0);
+const RACK_A = spot(-1.66, -1.06, 1.62, 1.98, -1.75, 0.3, 0.02), RACK_B = spot(-1.34, -0.74, 1.62, 1.98, -1.75, -0.1, 0);
+const BENCH_A = spot(-0.34, 0.2, 0.76, 1.1, -1.4, 0.5, 0.3, 32), BENCH_B = spot(-0.22, 0.2, 0.8, 1.06, -1.4, 0.1, 0.34, 32);
+const DOOR_A = spot(DOOR_X - 0.5, DOOR_X + 0.5, 0.7, 1.9, 1.7, Math.PI + 0.25, 0.04, 42), DOOR_B = spot(DOOR_X - 0.26, DOOR_X + 0.26, 0.72, 1.14, 1.68, Math.PI + 0.05, 0.16);
+const TUBE_A = spot(0.4, 0.96, 0.9, 1.3, -1.5, 0.1, 0.16), TUBE_B = spot(0.53, 0.83, 0.98, 1.22, -1.5, -0.24, 0.08, 34);
+const HOME_A = spot(-0.9, 1.0, 0.85, 2.0, -1.4, 0.1, 0.12, 48), HOME_B = spot(-1.1, 1.2, 0.8, 2.05, -1.4, 0, 0.16, 50);
+const letterFalls = () => { sfx.slot(); tween(0.3, (k) => room.door.flap(k)).then(() => tween(0.5, (k) => room.door.flap(1 - k))); };
+const opening = () => film([
+  { from: WINDOW_FAR, to: WINDOW_NEAR, secs: 4.6, text: 'Ten in the evening. It has rained since Tuesday.' },
+  { from: RACK_A, to: RACK_B, secs: 4.8, text: 'The room came cheap: a bench, a wall of hooks, and a landlady who does not ask.' },
+  { from: BENCH_A, to: BENCH_B, secs: 4.6, text: 'You came with twelve dollars, a worn file and steady hands.', act: () => sfx.clink() },
+  { from: DOOR_A, to: DOOR_B, secs: 4.8, text: 'There is no sign on the door. People who need a key find the slot.', act: () => setTimeout(letterFalls, 1600) },
+  { from: TUBE_A, to: TUBE_B, secs: 4.4, text: 'And on the first night, somebody wrote.', act: () => setTimeout(() => sfx.mail(), 700) },
+  { from: HOME_A, to: HOME_B, secs: 4, card: { title: 'The Key to Success', lines: ['Night 1'] }, act: () => sfx.sting() },
+], { goTo });
+const ending = () => { const t = epilogue(state); return film([
+  { from: DOOR_A, to: DOOR_B, secs: 5, text: t[0] }, { from: TUBE_A, to: TUBE_B, secs: 6, text: t[1] }, { from: RACK_A, to: RACK_B, secs: 5.5, text: t[2] },
+  { from: WINDOW_NEAR, to: WINDOW_FAR, secs: 6, text: t[3] }, { from: BENCH_B, to: BENCH_A, secs: 5.5, text: t[4], act: () => sfx.clink() },
+  { from: HOME_A, to: HOME_B, secs: 9, card: { title: 'The End', lines: [`${state.night} nights`, `${state.done} jobs, ${state.perfect} of them perfect`, `$${Math.round(state.earned).toLocaleString('en-US')} earned`, `${state.opens} containers opened`] }, act: () => sfx.level() },
+], { goTo }); };
+const stay = () => ui.note('Limitless mode', 'The story is over. The work isn’t.\n\nCommissions never run out, and there is no rent. Every rank pays 5% more for every job, and clients ask for a closer match. There is no last rank.\n\nYou keep everything you own.', [{ id: 'later', label: 'Not now', kind: 'secondary' }, { id: 'go', label: 'Keep cutting' }], false).then((a) => { if (a === 'go' && limitless.start(state)) { persist(); applyState(); sfx.level(); } });
+// Called from the vault, once its letter has been read
+async function finale() {
+  const living = game.living; game.living = false; game.step = 'ending';
+  const curtain = await ending(); state.seen.ending = 1; persist();
+  goTo('home', 0); await curtain(); await stay(); game.living = living;
+}
+
+const titleView = () => {
+  const begun = state.done || state.night > 1 || state.seen.intro, over = limitless.can(state);
+  $('title-sub').textContent = limitless.on(state) ? `Limitless, rank ${limitless.rank(state)}. Night ${state.night}. $${state.money.toLocaleString('en-US')} in the tin.` : begun ? `Night ${state.night}. ${state.done} job${state.done === 1 ? '' : 's'} done. $${state.money.toLocaleString('en-US')} in the tin.` : 'A rented room. A worn file. An unread message.';
+  $('start').textContent = begun ? 'Continue' : 'New game'; $('start').disabled = false;
+  $('t-limitless').hidden = !over || limitless.on(state); $('t-new').hidden = !begun; $('t-film').textContent = over ? 'Watch the ending' : 'Watch the intro'; $('t-film').hidden = !begun; $('t-quit').hidden = $('m-quit').hidden = !globalThis.desktop;
 };
+async function enter(first) {
+  initAudio(); sfx.click(); $('title').hidden = true;
+  if (state.page) { applyMoney(); $('hud').hidden = false; game.living = false; await morning(); return home(); }
+  const mail = jobs.begin(state).length; if (mail) { paintTube(); persist(); }
+  if (first) { const curtain = await opening(); state.seen.intro = 1; persist(); applyMoney(); $('hud').hidden = false; goTo('home', 0); curtain(); } else if (mail) sfx.mail();
+  applyMoney(); $('hud').hidden = false; game.living = true;
+  return home();
+}
+titleView();
+$('start').onclick = () => enter(!(state.done || state.night > 1 || state.seen.intro));
+$('t-limitless').onclick = async () => { initAudio(); await stay(); titleView(); if (limitless.on(state)) enter(false); };
+$('t-film').onclick = async () => { initAudio(); $('title').hidden = true; const curtain = await (limitless.can(state) ? ending() : opening()); goTo('title', 0); $('title').hidden = false; curtain(); };
+$('t-new').onclick = async () => { initAudio(); if (await ui.confirm('Start over from nothing?', 'This erases your money, tools, blanks and reputation. It can’t be undone. You can keep a copy of your game first, under Settings.', 'Erase and start', { danger: true })) { saves.reset(); location.reload(); } };
+$('t-settings').onclick = openMenu;
+$('t-quit').onclick = $('m-quit').onclick = () => { persist(); globalThis.desktop.quit(); };

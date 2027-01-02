@@ -31,6 +31,8 @@ export function freshState() {
     line: { jobs: [], out: [] }, bulk: [],
     // behind glass, and the last lot
     shown: {}, vault: null,
+    // after the end: when limitless mode began
+    endless: null,
   };
   s.tonight = freshNight(s);
   return s;
@@ -86,6 +88,7 @@ export function readState(text) {
   s.bulk = objs(raw.bulk, lot); s.line = { jobs: objs(raw.line?.jobs, run), out: objs(raw.line?.out, run) };
   for (const j of s.jobs) if (['line', 'tray'].includes(j.status) && ![...s.line.jobs, ...s.line.out].some((x) => x.no === j.no && !x.bulk)) j.status = 'bench';
   s.salvage = objs(raw.salvage, thing); s.found = numbers(raw.found); s.shown = readShown(raw.shown); s.vault = raw.vault && Number.isInteger(raw.vault.stage) ? { stage: Math.min(5, Math.max(0, raw.vault.stage)), made: Array.isArray(raw.vault.made) ? raw.vault.made.slice(0, 1) : [] } : null;
+  const en = raw.endless; s.endless = s.flags.end && en && ['night', 'done', 'xp'].every((k) => Number.isFinite(en[k])) ? { night: en.night, done: en.done, xp: en.xp } : null;
   s.later = objs(raw.later, (x) => Number.isFinite(x.at) && ['mail', 'arrive', 'parcel', 'crate', 'next'].includes(x.do));
   s.more = Number.isFinite(raw.more) ? num(raw.more, 0, 20) : s.opened === s.night ? perNight(s) : 0; // saves from when a night had a fixed few jobs
   // Nothing may be lost between two saves: whatever was on its way is sent again
@@ -112,6 +115,8 @@ export function load() {
 export function save(state) {
   try { store()?.setItem(SAVE_KEY, JSON.stringify(state)); return true; } catch { return false; }
 }
+// A game out of a file somebody chose: null unless it really is one of ours
+export function fromFile(text) { try { const v = JSON.parse(text); return v && Number.isInteger(v.v) && v.v <= VERSION && Number.isFinite(v.money) && Array.isArray(v.tools) ? readState(text) : null; } catch { return null; } }
 export function reset() {
   try { store()?.removeItem(SAVE_KEY); } catch { /* nothing to clear */ }
   return freshState();

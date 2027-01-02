@@ -1,0 +1,28 @@
+{
+  "name": "the-key-to-success",
+  "productName": "The Key to Success",
+  "version": "1.0.0",
+  "private": true,
+  "description": "The Key to Success",
+  "author": "The Key to Success",
+  "main": "main.cjs",
+  "scripts": {
+    "prepare-game": "node prepare.mjs",
+    "start": "node prepare.mjs && electron .",
+    "dist": "node prepare.mjs && electron-builder --win --x64 --publish never"
+  },
+  "devDependencies": {
+    "electron": "45.8.3",
+    "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "game.thekeytosuccess",
+    "publish": null,
+    "electronLanguages": ["en-US"],
+    "directories": { "output": "dist", "buildResources": "." },
+    "files": ["main.cjs", "preload.cjs", "icon.png", "game/**/*"],
+    "extraFiles": [{ "from": "game/LICENSES.txt", "to": "GAME LICENSES.txt" }],
+    "win": { "icon": "icon.ico", "target": ["nsis", "zip"], "artifactName": "The-Key-to-Success-Windows.${ext}" },
+    "nsis": { "oneClick": false, "allowToChangeInstallationDirectory": true, "deleteAppDataOnUninstall": false, "artifactName": "The-Key-to-Success-Setup.${ext}" }
+  }
+}

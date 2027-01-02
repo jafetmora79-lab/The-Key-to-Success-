@@ -4,10 +4,10 @@ A rented room in a tired city, a worn file, and an unread message. Clients write
 
 ## Play it
 
-- **Windows:** download [The-Key-to-Success-Windows.zip](download/The-Key-to-Success-Windows.zip), extract it and double-click **The Key to Success.html**. Nothing to install, no internet needed.
+- **Windows:** get the game from the [Releases page](https://github.com/jafetmora79-lab/The-Key-to-Success-/releases/latest). `The-Key-to-Success-Setup.exe` installs it. `The-Key-to-Success-Windows.zip` only needs extracting; then start `The Key to Success.exe`. F11 switches full screen. The program is not signed, so Windows may ask once whether you trust it.
 - **In the browser:** <https://jafetmora79-lab.github.io/The-Key-to-Success-/>, once GitHub Pages is on (Settings, Pages, Deploy from a branch, `claude/sweet-ritchie-2sxujx`, `/ (root)`).
 
-Each place keeps its own save.
+Each place keeps its own save. **Save a copy** and **Load a copy** in the settings carry a game from one to the other.
 
 ## Run it from the source
 
@@ -36,6 +36,8 @@ Open <http://localhost:8080>. The terminal also prints an address for a phone on
 **A job:** accept it in the inbox, collect the envelope at the door, find the blank, cut the copy, then seal both keys in the envelope and post it. Payment arrives by email. Orders from Ferrow Supply come in boxes by the door.
 
 **A night** has a few commissions and then it is over. End it from the moon button and the summary shows what you earned. The goals panel always shows a next purchase, a next level and the last one.
+
+**The end, and after:** the story closes when the Black Vault opens. Then you can switch to limitless mode: commissions never run out, there is no rent, and every rank pays 5% more and asks for a closer match.
 
 **BlindBid** (level 4) sells locked containers unopened. Some are worth it and most are not. Open them on the side table, then sell, keep or display what was inside.
 
@@ -70,7 +72,7 @@ npm run simulate
 - `test/gallery.html?show=keys` (or `vise`, `tools`, `work`, `machines`) shows models on their own.
 - `http://localhost:8080/?dev` exposes `dev.grant({ money: 2000, rep: 50 })` in the browser console. `dev.jump({ type: 'larch', stage: 'file', tool: 'needle', done: 1 })` goes straight to a step. It only works on localhost.
 
-`npm run build` makes the Windows ZIP again. It fetches esbuild once; the game itself has nothing to install.
+`npm run build` makes the Windows program in `desktop/dist`. On GitHub, every change to the game builds it again, runs it once on Windows and updates the Releases page.
 
 ### Where things are
 

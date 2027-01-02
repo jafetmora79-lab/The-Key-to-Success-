@@ -62,7 +62,7 @@ export const CLIENTS = [
     asks: [], ok: ['Good.'], meh: ['It was enough.'], bad: ['We will both remember that.'] },
 ];
 export const clientById = (id) => CLIENTS.find((c) => c.id === id);
-export const portrait = (c) => { const src = c?.n ? `assets/portraits/${String(c.n).padStart(2, '0')}.png` : null; return globalThis.PACKED?.[src] || src; }; // PACKED: the one-file build carries its pictures inside
+export const portrait = (c) => (c?.n ? `assets/portraits/${String(c.n).padStart(2, '0')}.png` : null);
 // People and machines that write but never commission anything
 export const SENDERS = { supply: { name: 'Ferrow Supply', role: 'Tools, blanks, no small talk.' }, wire: { name: 'The Night Wire', role: 'City news.' }, unknown: { name: 'UNKNOWN', role: '' } };
 export const senderOf = (id) => clientById(id) || SENDERS[id] || SENDERS.unknown;
