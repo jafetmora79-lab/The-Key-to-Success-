@@ -267,13 +267,18 @@ img.pic { image-rendering: auto; object-fit: contain; }
 
 /* ==== Loading: a key on a dark page, cut further as things are ready ==== */
 #load { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; background: radial-gradient(circle at 50% 42%, #14202f, #060a11 62%); transition: opacity .5s steps(6); } #load.gone { opacity: 0; pointer-events: none; }
-#load-in { width: min(560px, 82vw); text-align: center; } #load p { margin: 0; }
-#load-name { font: 400 clamp(44px, 9vw, 84px)/.92 Stencil, Impact, sans-serif; letter-spacing: .01em; text-transform: uppercase; color: #f3e2b8; text-shadow: 4px 5px 0 #02060c; } #load-name em { font-style: normal; color: #d0321f; }
-#load-bar { --k: .12; position: relative; height: clamp(74px, 15vw, 118px); margin: 34px 0 20px; --key: polygon(3% 50%, 4% 30%, 8% 16%, 14% 10%, 20% 16%, 24% 30%, 25% 42%, 100% 42%, 100% 58%, 97% 58%, 97% 82%, 91% 82%, 91% 66%, 86% 66%, 86% 90%, 79% 90%, 79% 58%, 72% 58%, 72% 74%, 66% 74%, 66% 58%, 25% 58%, 24% 70%, 20% 84%, 14% 90%, 8% 84%, 4% 70%); }
-#load-bar i { position: absolute; inset: 0; clip-path: var(--key); background: radial-gradient(circle at 12.5% 50%, #0b1420 0 4.2%, transparent 4.3%), #24334a; } #load-bar i + i { background: radial-gradient(circle at 12.5% 50%, #0b1420 0 4.2%, transparent 4.3%), linear-gradient(#ffd98a, #d4912a 55%, #94590f); mask: linear-gradient(90deg, #000 calc(var(--k) * 100%), transparent 0); -webkit-mask: linear-gradient(90deg, #000 calc(var(--k) * 100%), transparent 0); }
+#load-in { width: min(620px, 84vw, 92vh); text-align: center; } #load p { margin: 0; }
+#load-bar { --k: .12; position: relative; margin-bottom: clamp(20px, 4vh, 38px); } #load-bar img { display: block; width: 100%; height: auto; }
+/* the key in the logo is the bar: the same picture used as a stencil, cropped to the key, and gold as far as we have got */
+#load-bar i { position: absolute; inset: 0; background: #2c3c55; -webkit-mask: url(assets/menu/logo-light.png) 0 0 / 100% 100%; mask: url(assets/menu/logo-light.png) 0 0 / 100% 100%; clip-path: polygon(30.5% 37%, 46% 37%, 48% 45.2%, 89% 45.2%, 89% 61.9%, 30.5% 61.9%); }
+#load-bar i + i { --x: calc(30.5% + var(--k) * 58.5%); background: linear-gradient(#ffdf96 40%, #dc9a30 52%, #a8690f 61%); clip-path: polygon(30.5% 37%, min(46%, var(--x)) 37%, min(48%, var(--x)) 45.2%, var(--x) 45.2%, var(--x) 61.9%, 30.5% 61.9%); }
 #load-text { font: 400 clamp(20px, 2.4vw, 26px)/1.2 Ui, sans-serif; color: #b9c6d6; } 
 /* ==== Instructions have to be read from where you sit: they grow with the window ==== */
 #task h2, #task p { font-size: clamp(23px, .65vw + 1.55vh, 32px); line-height: 1.15; } #task { padding: 3px 6px; } #toast, #readout { font-size: clamp(21px, .55vw + 1.4vh, 29px); }
 @media (max-width: 700px), (max-height: 560px) { #task h2, #task p { font-size: 21px; } #toast, #readout { font-size: 20px; } }
 /* Over the room every button is the same navy, so none of them sinks into the cardboard behind it; the one to press next has amber letters and an amber edge */
 #bottom .btn.primary { border-image-source: url(assets/ui/buttons/navy.png); color: #ffd071; text-shadow: 0 1px 0 rgba(0, 0, 0, .6); filter: drop-shadow(0 0 0 #f2b243) drop-shadow(2px 0 0 #f2b243) drop-shadow(-2px 0 0 #f2b243) drop-shadow(0 2px 0 #f2b243) drop-shadow(0 -2px 0 #f2b243); } #bottom .btn.primary:disabled { filter: none; color: #c5bda9; }
+
+/* ==== The logo: on the sheet of the menu in its own ink, and in light ink over anything dark ==== */
+.logo { position: absolute; margin: 0; left: 9.5%; width: 84%; top: 16.2%; } .logo img { display: block; width: 100%; height: auto; } #film-card img { width: min(620px, 78vw, 88vh); height: auto; margin-bottom: 14px; filter: drop-shadow(4px 5px 0 rgba(2, 5, 10, .8)); }
+#film-card:has(h2) img { width: min(430px, 74vw, 50vh); } #film-card:has(h2) h2 { font-size: clamp(2rem, 7vh, 3.6rem); margin-bottom: 6px; }

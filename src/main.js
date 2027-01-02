@@ -1359,12 +1359,12 @@ const opening = () => film([
   { from: BENCH_A, to: BENCH_B, secs: 4.6, text: 'You came with twelve dollars, a worn file and steady hands.', act: () => sfx.clink() },
   { from: DOOR_A, to: DOOR_B, secs: 4.8, text: 'There is no sign on the door. People who need a key find the slot.', act: () => setTimeout(letterFalls, 1600) },
   { from: TUBE_A, to: TUBE_B, secs: 4.4, text: 'And on the first night, somebody wrote.', act: () => setTimeout(() => sfx.mail(), 700) },
-  { from: HOME_A, to: HOME_B, secs: 4, card: { title: 'The Key to Success', lines: ['Night 1'] }, act: () => sfx.sting() },
+  { from: HOME_A, to: HOME_B, secs: 4, card: { logo: true, lines: ['Night 1'] }, act: () => sfx.sting() },
 ], { goTo });
 const ending = () => { const t = epilogue(state); return film([
   { from: DOOR_A, to: DOOR_B, secs: 5, text: t[0] }, { from: TUBE_A, to: TUBE_B, secs: 6, text: t[1] }, { from: RACK_A, to: RACK_B, secs: 5.5, text: t[2] },
   { from: WINDOW_NEAR, to: WINDOW_FAR, secs: 6, text: t[3] }, { from: BENCH_B, to: BENCH_A, secs: 5.5, text: t[4], act: () => sfx.clink() },
-  { from: HOME_A, to: HOME_B, secs: 9, card: { title: 'The End', lines: [`${state.night} nights`, `${state.done} jobs, ${state.perfect} of them perfect`, `$${Math.round(state.earned).toLocaleString('en-US')} earned`, `${state.opens} containers opened`] }, act: () => sfx.level() },
+  { from: HOME_A, to: HOME_B, secs: 9, card: { logo: true, title: 'The End', lines: [`${state.night} nights`, `${state.done} jobs, ${state.perfect} of them perfect`, `$${Math.round(state.earned).toLocaleString('en-US')} earned`, `${state.opens} containers opened`] }, act: () => sfx.level() },
 ], { goTo }); };
 const stay = () => ui.note('Limitless mode', 'The story is over. The work isn’t.\n\nCommissions never run out, and there is no rent. Every rank pays 5% more for every job, and clients ask for a closer match. There is no last rank.\n\nYou keep everything you own.', [{ id: 'later', label: 'Not now', kind: 'secondary' }, { id: 'go', label: 'Keep cutting' }], false).then((a) => { if (a === 'go' && limitless.start(state)) { persist(); applyState(); sfx.level(); } });
 // Called from the vault, once its letter has been read

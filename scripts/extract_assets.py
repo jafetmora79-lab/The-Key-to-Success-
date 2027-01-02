@@ -100,6 +100,7 @@ def main():
         made += [save(img, lab, cells[n], OUT / folder / f'{n}.png', 64) for n in row]
     img = cut_out(SRC / 'paper.webp')
     lab, found = pieces(img)
+    # The sheet in the repository has had its old lettering taken off since; the logo lies over it as menu/logo.png. Keep that one.
     made.append(save(img, lab, found, OUT / 'menu' / 'paper.png', 96))
 
     # Plain paper to lay under cards and slips: the clean middle of the sheet, mirrored both ways so it repeats without a seam

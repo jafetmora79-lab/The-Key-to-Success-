@@ -1,5 +1,7 @@
 # The Key to Success
 
+<img src="assets/menu/logo.png" alt="The Key to Success" width="420">
+
 A rented room in a tired city, a worn file, and an unread message. Clients write to an old computer and post their keys through your door. Cut copies by hand, buy better equipment, and decide how much you want to know about the people who pay you.
 
 ## Play it

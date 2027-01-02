@@ -17,7 +17,7 @@ export async function film(shots, { goTo }) {
     if (s.from) { goTo(s.from, 0); if (s.to && !still.matches) setTimeout(() => { if (!over) goTo(s.to, s.secs + 1.5); }, 30); }
     shade.classList.toggle('dim', !!s.card); shade.classList.remove('on');
     await pause(0.5); if (over) break;
-    if (s.card) { card.replaceChildren(...[['h2', s.card.title], ...(s.card.lines || []).map((l) => ['p', l])].map(([t, v]) => Object.assign(document.createElement(t), { textContent: v }))); card.hidden = false; }
+    if (s.card) { card.replaceChildren(...(s.card.logo ? [Object.assign(new Image(), { src: 'assets/menu/logo-light.png', alt: 'The Key to Success' })] : []), ...[...(s.card.title ? [['h2', s.card.title]] : []), ...(s.card.lines || []).map((l) => ['p', l])].map(([t, v]) => Object.assign(document.createElement(t), { textContent: v }))); card.hidden = false; }
     text.textContent = s.text || ''; if (s.text) text.classList.add('on');
     s.act?.();
     await pause(s.secs);
