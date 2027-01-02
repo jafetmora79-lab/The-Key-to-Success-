@@ -6,11 +6,12 @@ import { CLIENTS, clientById } from './clients.js';
 import { STORY, storyById } from './story.js';
 import { stockMarket } from './market.js';
 import * as line from './line.js';
-import { reopen } from './vault.js';
+import { reopen, marks, price as vaultPrice, SEEN_LEVEL } from './vault.js';
 import * as limitless from './limitless.js';
 import { TECH_ORDERS, TECH_ASKS, productById, techXp } from './tech.js';
 import { typeById } from './keytypes.js';
 import { randomDepths } from './profile.js';
+import * as aims from './aims.js';
 import { NIGHT, FIRST_NIGHT, OPENS, HOURS, LAST_HOUR, LAST_QUARTER, RUSH_LAST, STORY_EVERY } from './balance.js';
 
 const KINDS = [...ORDERS, ...TECH_ORDERS];
@@ -121,7 +122,7 @@ export function offerOrdinary(s, r = Math.random, again = false) {
 // Safe to call again after a reload.
 export function begin(s, r = Math.random) {
   if (s.opened === s.night) return [];
-  s.opened = s.night; s.clock = 0; s.phase = 'prep'; stockMarket(s, r); line.stockBulk(s, r); reopen(s);
+  s.opened = s.night; s.clock = 0; s.phase = 'prep'; stockMarket(s, r); line.stockBulk(s, r); reopen(s); aims.setAims(s, r);
   const out = [], put = (m) => { if (m) out.push(m); return m; };
   for (let i = 0; i < 2; i++) if (!put(offerStory(s, r, null, 'letter'))) break;
   s.more = 2; // written commissions still to come tonight, one at a time
@@ -138,7 +139,13 @@ export const next = (s, r = Math.random) => offerOrdinary(s, r);
 export const rentOf = (s) => (s.night < 3 || limitless.on(s) ? 0 : 5 * levelOf(s));
 // What ending now would mean for the work you have accepted
 export const unfinished = (s) => active(s).map((job) => ({ job, lost: job.due <= s.night && !['line', 'tray'].includes(job.status), nights: job.due - s.night }));
-export const freshNight = (s) => ({ done: 0, rep: 0, xp: 0, level: levelOf(s), hot: false, start: s.money });
+export const freshNight = (s) => ({ done: 0, rep: 0, xp: 0, level: levelOf(s), hot: false, start: s.money, miles: 0, ...aims.COUNTS });
+// The night's money, three ways. gross: all that came in. costs: what it took to work. profit: the difference.
+// Equipment is counted apart, because it stays; net is what the cash in the tin really changed by.
+export function accounts(books) {
+  const sum = (keys, ok) => keys.reduce((n, k) => n + (ok(books[k] || 0) ? books[k] : 0), 0), gross = sum(['work', 'auto', 'salvage', 'other'], (v) => v > 0), costs = Math.abs(sum(['work', 'auto', 'salvage', 'other', 'materials', 'crates', 'fees', 'rent'], (v) => v < 0));
+  return { gross, costs, profit: gross - costs, tools: Math.abs(books.tools || 0), net: net(books) };
+}
 
 // Closes the books, moves the calendar and lays out the next night. Returns the page for the night that ended.
 // Only a shift can be ended, and it ends once: called again, in any way, it does nothing and returns null.
@@ -152,12 +159,14 @@ export function endNight(s, r = Math.random) {
   }
   for (const j of offers(s)) if (!j.ref) j.status = 'declined';
   if (s.heat > 0 && !s.tonight.hot) s.heat--;
+  const extra = [...aims.check(s, true), ...aims.checkMilestones(s)], sum = accounts(s.books), before = s.history.at(-1), best = s.best || 0; s.best = Math.max(best, sum.profit);
   const t = s.tonight, level = levelOf(s), opened = []; for (let n = t.level + 1; n <= level; n++) opened.push(...unlocksAt(n));
   const next = unlocksAt(level + 1)[0], page = {
-    night: s.night, done: t.done, books: s.books, net: net(s.books), rep: t.rep, xp: t.xp, from: t.level, to: level, name: levelName(level), cash: s.money, worked: Math.round(s.clock), length: lengthOf(s), machines, short: rent - paid, lost: lost.map((j) => j.name),
+    night: s.night, done: t.done, books: s.books, ...sum, last: before ? before.profit ?? before.net : null, best, keys: t.keys, auto: t.auto, boxes: t.boxes, each: t.keys ? Math.round(t.hands / t.keys) : 0, aims: aims.view(s).map((a) => ({ text: a.text, done: a.done, prize: a.prize })), miles: aims.MILESTONES.slice(s.mile - t.miles, s.mile),
+    vault: s.vault || limitless.on(s) || level < SEEN_LEVEL ? null : { price: vaultPrice(s), marks: marks(s), rep: s.rep }, rep: t.rep, xp: t.xp, from: t.level, to: level, name: levelName(level), cash: s.money, worked: Math.round(s.clock), length: lengthOf(s), machines, short: rent - paid, lost: lost.map((j) => j.name),
     unlocked: opened.map((u) => u.name), next: next && level < MAX ? { name: next.name, level: level + 1, price: next.price || 0 } : null,
   };
-  s.history = [...s.history, { night: page.night, net: page.net, done: page.done, cash: page.cash }].slice(-60);
+  s.history = [...s.history, { night: page.night, net: page.net, profit: page.profit, gross: page.gross, done: page.done, cash: page.cash }].slice(-60);
   s.page = page; s.books = {}; s.night++;
   s.jobs = s.jobs.filter((x) => !['done', 'declined'].includes(x.status));
   s.later = s.later.filter((x) => !['next', 'letter'].includes(x.do));
@@ -202,7 +211,7 @@ export function tick(s, dt, r = Math.random) {
   if (s.phase !== 'shift') return [];
   const was = spent(s), end = left(s); dt = Math.min(dt, end); s.t += dt; s.clock += dt;
   if (s.opened === s.night && (s.done || s.night > 1) && room(s) && !s.later.some((x) => x.do === 'next')) later(s, refill(s), { do: 'next' });
-  const out = [...line.run(s, dt).map((x) => ({ line: x })), ...arrivals(s, r)], now = spent(s);
+  const out = [...line.run(s, dt).map((x) => ({ line: x })), ...arrivals(s, r), ...aims.check(s), ...aims.checkMilestones(s)], now = spent(s);
   for (const [k, at] of [['hour', LAST_HOUR], ['quarter', LAST_QUARTER]]) if (was < at && now >= at) out.push({ warn: k });
   if (dt >= end) { s.clock = lengthOf(s); s.phase = 'closing'; out.push({ closing: true }); }
   return out;
@@ -230,7 +239,7 @@ export const shipCrate = (s, c) => later(s, s.phase === 'prep' ? 0 : owns(s, 'ex
 // Experience for a job: harder work and work you have not done before teach more
 const LESSON = { perfect: 1.3, good: 1.15, ok: 1, poor: 0.6, fail: 0.2 };
 export function xpFor(s, j, grade = 'good') {
-  const key = j.box ? `box:${j.box}` : `${j.kind}`, first = !s.seen[`did:${key}`] ? 25 : 0, easy = !j.box && !j.ref && !j.tech && levelOf(s) - (KINDS.find((o) => o.id === j.kind)?.lvl || 1) > 2 ? 0.7 : 1; // what you could do long ago teaches less
+  const key = j.box ? `box:${j.box}` : `${j.kind}`, first = !s.seen[`did:${key}`] ? 25 : 0, easy = !j.box && !j.ref && !j.tech && levelOf(s) - (KINDS.find((o) => o.id === j.kind)?.lvl || 1) > 2 ? 0.5 : 1; // what you could do long ago teaches less
   return Math.round((j.box ? 110 : j.tech ? techXp(productById(j.tech)) * (LESSON[grade] || 1) : (28 + 7 * typeById(j.family).level + (j.needs?.match ? 14 : 0) + (j.needs?.finish ? 10 : 0) + 10 * (j.copies - 1) + (j.ref ? 12 : 0)) * easy * (LESSON[grade] || 1)) + first);
 }
 function close(s, j, rep, grade, share = 1) {
@@ -248,6 +257,7 @@ export function finish(s, no, copies, seconds, heading = 'work') {
   const pay = settle(j, copies, seconds), c = clientById(j.client);
   book(s, heading, pay.total);
   if (pay.grade === 'perfect') s.perfect++;
+  if (heading === 'work') { const t = s.tonight; t.keys += copies.length; t.hands += Math.max(0, seconds || 0); t.sharp += copies.filter((c) => c.match >= 95).length; if (j.tech && productById(j.tech).bench === 'elec') t.elec++; if (!j.tech || j.blade) aims.sawFamily(s, j.family); }
   s.lastFamily = j.family;
   like(s, j.client, pay.voice === 'ok' ? 1 : pay.voice === 'bad' ? -1 : 0);
   if (j.ref) s.flags[`${pay.voice === 'bad' ? 'bad' : 'ok'}:${j.ref}`] = true;
@@ -269,7 +279,7 @@ export function finishBox(s, no, out) {
   s.flags[`ok:${j.ref}`] = true;
   if (!broke && !out.took.length && !out.read) like(s, j.client, 2);
   const rep = broke && e.box.preserve ? 0 : 4;
-  j.looked = out.looked; s.boxes = (s.boxes || 0) + 1;
+  s.tonight.boxes++; j.looked = out.looked; s.boxes = (s.boxes || 0) + 1;
   const got = close(s, j, rep, 'good');
   later(s, 5, { do: 'mail', mail: { from: j.client, subject: `Re: ${e.subject}`, body: clientById(j.client)[broke && e.box.preserve ? 'bad' : 'ok'][0], cash: total } });
   return { ...got, total, stolen, rep, halved: broke && !!e.box.preserve, ruined: !!out.ruined };

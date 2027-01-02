@@ -12,6 +12,7 @@ import * as vault from './vault.js';
 import * as line from './line.js';
 import * as market from './market.js';
 import * as pace from './pace.js';
+import * as aims from './aims.js';
 import { productById, BENCH } from './tech.js';
 import { thingById, boxById, RARITY, CATS } from './items.js';
 import { el, btn, facts, item } from './os.js';
@@ -89,7 +90,8 @@ function board(p, os) {
   p.append(el('h2', { textContent: `${open.length} on the board` })); say(p, s.phase === 'prep' ? 'Accepting one starts the night.' : 'As one goes, another is pinned up. What is left goes elsewhere in the morning.', 'dimmed');
   const grid = el('div', { className: 'notes' }, open.map((x) => { const why = line.suits(s, x), t = pace.jobSeconds(s, x), d = stars[pace.difficulty(x)] || 3; return el('button', { type: 'button', className: x.ref ? 'special' : '', 'data-f': `b${x.no}`, onclick: () => os.into(x.no) },
     el('span', { className: 'who', textContent: clientById(x.client).name }), el('b', { textContent: x.name }), el('span', { className: 'price', textContent: dollars(pay(x)) }), el('span', { textContent: `${cap(pace.say(t))}${x.copies > 1 ? `, ${x.copies} copies` : ''}` }), el('span', { className: 'dimmed', textContent: [`${'●'.repeat(d)}${'○'.repeat(4 - d)}`, needsText(x), x.heat && 'heat +1', !why && 'line can do it'].filter(Boolean).join('  ') })); }));
-  p.append(grid); if (!open.length) say(p, s.done ? 'Another will be up in a moment.' : 'Nothing yet. Answer your mail first.', 'dimmed');
+  p.append(grid); const tonight = aims.view(s); if (tonight.length) { h(p, 'Tonight, if you like'); for (const a of tonight) item(os, p, { name: a.text, text: `Worth ${a.prize}.`, state: a.done ? 'Done' : a.late ? 'Counted at six' : a.n > 1 ? `${Math.floor(a.of).toLocaleString('en-US')} / ${a.n.toLocaleString('en-US')}` : 'Not yet' }); }
+  if (!open.length) say(p, s.done ? 'Another will be up in a moment.' : 'Nothing yet. Answer your mail first.', 'dimmed');
   inHand(p, os);
 }
 function supplier(p, os) {
@@ -202,10 +204,11 @@ function contacts(p, os) {
 }
 function records(p, os) {
   const s = os.state;
-  p.append(el('h2', { textContent: 'Financial records' }), facts([['Cash', dollars(s.money)], ['Earned in all', dollars(s.earned)], ['Jobs', `${s.done}, of which ${s.perfect} perfect${s.boxes ? `, ${s.boxes} opened` : ''}`], ['Reputation', String(s.rep)], ['Heat', `${s.heat} of 5`], ['Rent', jobs.rentOf(s) ? `${dollars(jobs.rentOf(s))} a night` : 'Free until night 3']]));
-  const now = Object.entries(HEADINGS).filter(([k]) => s.books[k]);
-  h(p, `Night ${s.night}, so far`); if (now.length) p.append(facts([...now.map(([k, n]) => [n, dollars(s.books[k])]), ['Net', dollars(net(s.books)), 'good']], 'money')); else say(p, 'Nothing yet.', 'dimmed');
-  if (s.history.length) { h(p, 'Nights before'); p.append(facts(s.history.slice(-20).reverse().map((x) => [`Night ${x.night}, ${x.done} job${x.done === 1 ? '' : 's'}`, dollars(x.net)]), 'money')); }
+  p.append(el('h2', { textContent: 'Financial records' }), facts([['Cash', dollars(s.money), 'good'], ['Earned in all', dollars(s.earned)], ['In the workshop', `${dollars(s.invested)} of equipment, yours for good`], ['Best night', s.best ? `${dollars(s.best)} profit` : 'Still to come'], ['Jobs', `${s.done}, of which ${s.perfect} perfect${s.boxes ? `, ${s.boxes} opened` : ''}`], ['Reputation', String(s.rep)], ['Heat', `${s.heat} of 5`], ['Rent', jobs.rentOf(s) ? `${dollars(jobs.rentOf(s))} a night` : 'Free until night 3']]));
+  const now = Object.entries(HEADINGS).filter(([k]) => s.books[k]), sum = jobs.accounts(s.books);
+  h(p, `Night ${s.night}, so far`); if (now.length) p.append(facts([...now.map(([k, n]) => [n, dollars(s.books[k])]), ['Profit', dollars(sum.profit), 'good'], ['Change in cash', dollars(sum.net)]], 'money')); else say(p, 'Nothing yet.', 'dimmed');
+  h(p, 'Round numbers, out of all you’ve earned'); p.append(facts(aims.MILESTONES.map((m, n) => [`First ${dollars(m)}`, n < s.mile ? 'Done' : n === s.mile ? `${Math.floor(s.earned / m * 100)}%` : 'Not yet', n < s.mile ? 'good' : ''])));
+  if (s.history.length) { h(p, 'Nights before, profit'); p.append(facts(s.history.slice(-20).reverse().map((x) => [`Night ${x.night}, ${x.done} job${x.done === 1 ? '' : 's'}`, dollars(x.profit ?? x.net)]), 'money')); }
 }
 function settings(p, os) { p.append(el('h2', { textContent: 'Settings' })); say(p, 'Picture, sound, and how the tools behave.', 'dimmed'); p.append(el('div', { className: 'os-row' }, btn('Open settings', () => os.hooks.settings(), 'go'))); }
 

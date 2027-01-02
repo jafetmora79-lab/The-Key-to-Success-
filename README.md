@@ -37,7 +37,11 @@ Open <http://localhost:8080>. The terminal also prints an address for a phone on
 
 **A job:** accept it in the inbox, collect the envelope at the door, find the blank, cut the copy, then seal both keys in the envelope and post it. Payment arrives by email. Orders from Ferrow Supply come in boxes by the door.
 
-**A night** has a few commissions and then it is over. End it from the moon button and the summary shows what you earned. The goals panel always shows a next purchase, a next level and the last one.
+**A night** runs from 10 PM to 6 AM, which is ten minutes of play (twelve on the first). It waits for you: read, plan and buy, then press Start night. The clock stops for menus, reading, cutscenes, the first-time lessons and a hidden tab. At six you get 30 seconds to finish what is in your hands. Anything half done is kept for the next night. Going to bed early is fine and earns nothing.
+
+**The job board** always has a few commissions to choose from, and fills itself as you take them. Each one shows the pay, the time it will take with your equipment, and whether a machine could do it. The mail is for people with something to say.
+
+**Aims** are one or two small extras a night. Ignore them if you like. The account at the end of the night counts profit apart from equipment, because equipment stays.
 
 **The end, and after:** the story closes when the Black Vault opens. Then you can switch to limitless mode: commissions never run out, there is no rent, and every rank pays 5% more and asks for a closer match.
 
@@ -45,7 +49,7 @@ Open <http://localhost:8080>. The terminal also prints an address for a phone on
 
 **The service hatch** ($130, level 5) lets clients bring locked objects. The locks are invented puzzles. Forcing them works too, and costs you.
 
-**The back room** ($420, level 5) is where the machines stand. Give a machine an ordinary order and it works while you do something else. A vehicle bench and an electronics bench bring the better-paid assembly jobs. The electronics are abstract puzzles and copy no real system.
+**The back room** ($600, level 5) is where the machines stand. Give a machine an ordinary order and it works while you do something else. A vehicle bench and an electronics bench bring the better-paid assembly jobs. The electronics are abstract puzzles and copy no real system.
 
 **Lot 000, the Black Vault** is listed at $1,000,000 from level 4. Five marks, found in five commissions, each take $170,000 off. You can keep playing after it opens.
 
@@ -69,7 +73,7 @@ npm test
 npm run simulate
 ```
 
-`simulate` plays 30 rough careers and prints when each purchase and level arrives. `node scripts/simulate.js 12` runs them for 12 hours. `node scripts/blindbid.js` shows what each container returns.
+`simulate` has a casual, an average and an optimized player play the real rules until they own the vault, and prints income, levels and purchases by night. `node scripts/simulate.js 75 15` sets the most nights and the number of seeds. What is assumed about each player is at the top of the file; how long work takes is in `src/pace.js`. `node scripts/blindbid.js` shows what each container returns.
 
 - `test/gallery.html?show=keys` (or `vise`, `tools`, `work`, `machines`) shows models on their own.
 - `http://localhost:8080/?dev` exposes `dev.grant({ money: 2000, rep: 50 })` in the browser console. `dev.jump({ type: 'larch', stage: 'file', tool: 'needle', done: 1 })` goes straight to a step. It only works on localhost.
@@ -84,6 +88,8 @@ npm run simulate
 | `src/jobs.js` | Offers, arrivals, payment, relationships, heat, follow-ups. No graphics |
 | `src/economy.js`, `src/save.js` | Catalog, deliveries, grading, pay, reputation, saving and migration |
 | `src/levels.js` | The 12 workshop levels, what each opens, and the goals panel |
+| `src/balance.js`, `src/pace.js`, `src/aims.js` | Length of the night, how long work takes, and the small aims and round numbers |
+| `src/keep.js` | Half-finished work, as it is saved |
 | `src/os.js`, `src/apps.js`, `src/store.js` | The computer, its apps, and the equipment catalogue |
 | `src/art.js`, `scripts/extract_assets.py` | Which illustration stands for what, and the script that cuts them out of `art/source` |
 | `src/menuscene.js`, `src/inkmenu.js` | The desk behind the main menu, and the menu printed on the paper |

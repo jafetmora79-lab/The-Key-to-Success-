@@ -121,7 +121,7 @@ export function takeItem(s, crate, uidOf) {
   return { item: it, first, up: first ? gainXp(s, 8 + def.rar * 6) : 0 };
 }
 export const ruin = (crate) => { for (const it of crate.items) if (thingById(it.id).frag && !it.hurt) { it.hurt = true; it.value = Math.round(it.value * 0.4); it.seems = Math.max(1, Math.round(it.seems * 0.4)); it.cond = +(it.cond * 0.4).toFixed(2); } };
-export const opened = (s, crate) => { if (crate.counted) return 0; crate.counted = true; s.opens = (s.opens || 0) + 1; return gainXp(s, 22 + Math.round(9 * Math.log2(1 + boxById(crate.kind).cost / 12))); };
+export const opened = (s, crate) => { if (crate.counted) return 0; crate.counted = true; s.tonight.boxes++; s.opens = (s.opens || 0) + 1; return gainXp(s, 22 + Math.round(9 * Math.log2(1 + boxById(crate.kind).cost / 12))); };
 // An empty box is broken up for scrap. Returns how the purchase went.
 export function clearCrate(s, no) {
   const c = s.crates.find((x) => x.no === no); if (!c || c.items.length) return null;
@@ -135,7 +135,7 @@ export const estimate = (it) => (it.known ? it.value : it.seems); // what it is 
 export const keeps = (it) => !!it.keep || !!thingById(it.id).story;
 export function sell(s, ids) {
   const list = ids.map((id) => has(s, id)).filter((it) => it && !keeps(it)); if (!list.length) return 0;
-  s.salvage = s.salvage.filter((x) => !list.includes(x)); return book(s, 'salvage', list.reduce((n, x) => n + x.value, 0));
+  s.tonight.sold += list.length; s.salvage = s.salvage.filter((x) => !list.includes(x)); return book(s, 'salvage', list.reduce((n, x) => n + x.value, 0));
 }
 export const junkOf = (s) => s.salvage.filter((x) => thingById(x.id).cat === 'junk' && !keeps(x));
 export const appraiseFee = (it) => Math.max(1, Math.round(it.seems * 0.03));

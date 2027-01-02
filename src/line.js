@@ -73,7 +73,7 @@ export function run(s, dt, alone = false) {
     while (left > 0 && x.made < x.count) {
       if (!x.cut) { if (!(s.stock[x.family] > 0) && (alone || !restock(s, x.family))) break; s.stock[x.family]--; x.cut = true; x.k = 0; out.push({ blank: x }); }
       const need = speed(s) - x.k, go = Math.min(need, left); x.k += go; left -= go;
-      if (x.k >= speed(s) - 1e-6) { x.made++; x.cut = false; x.k = 0; out.push({ made: x }); }
+      if (x.k >= speed(s) - 1e-6) { x.made++; s.tonight.auto++; x.cut = false; x.k = 0; out.push({ made: x }); }
     }
     if (x.made >= x.count) { s.line.jobs = s.line.jobs.filter((q) => q !== x); s.line.out.push(x); if (!x.bulk) jobs.jobOf(s, x.no).status = 'tray'; out.push({ done: x }); }
   }

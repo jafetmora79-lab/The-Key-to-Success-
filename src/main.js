@@ -34,6 +34,7 @@ import { makeChisel } from './tools.js';
 import { OS, paintDesk, deskKey } from './os.js';
 import { levelOf, levelName, progress, goals, unlocksAt } from './levels.js';
 import { showSummary } from './summary.js';
+import * as aims from './aims.js';
 import { makeSalvage } from './salvage.js';
 import { makeCabinet, madeModel, CABINET } from './cabinet.js';
 import { keepBest } from './collection.js';
@@ -590,6 +591,8 @@ async function tidy() {
 
 function news(e) {
   if (e.closing) return sixOClock();
+  if (e.aim) { sfx.stamp(); ui.toast(`Tonight’s aim: ${e.aim.text.toLowerCase()}. ${e.aim.prize}.`, 'good'); applyState(); persist(); return; }
+  if (e.mile) { sfx.level(); ui.toast(`You have earned your first ${dollars(e.mile)}.`, 'good'); persist(); return; }
   if (e.warn) { if (e.warn === 'hour') ui.toast(WARNINGS.hour); sfx.chime(e.warn === 'hour' ? 1 : 2); return; }
   if (e.line) { if (e.line.made || e.line.blank) { if (!e.line.made && game.step !== 'pick') for (const b of room.boards) if (b.type.id === e.line.blank.family) b.setStock(onWall(b.type.id)); return back.event(e.line); } back.event(e.line); applyMoney(); persist(); if (['home', 'annex', 'line'].includes(game.step)) game.news?.(); return; }
   if (e.mail) { sfx.mail(); paintTube(); if (os.open) os.draw(); else if (game.step === 'home') ui.toast(`Mail from ${senderOf(e.mail.from).name}`); }
@@ -702,7 +705,7 @@ async function closeShift(sunrise = false) {
 async function morning() {
   for (const [no, e] of envs) if (!withStatus('slot', 'bench').some((j) => j.no === no)) { e.removeFromParent(); envs.delete(no); }
   layOut(); table.lay();
-  if (state.page) await showSummary(state.page, state.xp);
+  if (state.page) { const g = goals(state, eco).find((x) => x[0] === 'Next purchase'); await showSummary({ ...state.page, buy: g && `${g[1]}. You have ${dollars(state.money)}.` }, state.xp); }
   state.page = null; persist(); applyState(); game.living = true;
   if (state.mail.some((m) => !m.read)) sfx.mail();
 }
@@ -717,7 +720,7 @@ async function evening() {
   for (;;) {
     if (state.phase === 'closing') return;
     if (state.night === 1 && state.done && !state.seen.shift) { state.seen.shift = 1; persist(); await ui.note('Ten to six', 'Your shift ends at 6 AM. Better tools mean more jobs before sunrise.\n\nThe clock at the top shows how much of the night is left.', undefined, false); }
-    game.step = 'home'; ui.slip(null); ui.goal(goals(state, eco));
+    game.step = 'home'; ui.slip(null); ui.goal([...goals(state, eco), ...aims.view(state).map((a) => ['Tonight', a.text + (a.done ? '. Done' : ''), a.done ? 1 : a.late ? null : a.of / a.n])]);
     say(...prompt());
     const bench = withStatus('bench'), visit = withStatus('visiting')[0], left = withStatus('left')[0], onTable = withStatus('table')[0] || salvage.onTable(), crate = !salvage.busy() && salvage.here()[0], door = visit || left || withStatus('slot').length || state.orders.some((o) => o.here);
     mood.quiet = !!visit;
@@ -1157,7 +1160,7 @@ const startAgain = (done) => ({ label: `Start again (-$${eco.scrapFee(game.order
   const yes = await ui.note('Start this key again?', `The blank goes in the scrap tin and $${eco.scrapFee(game.order)} goes with it. You get a fresh one, ready to mark.`, [{ id: 'no', label: 'Keep going', kind: 'secondary' }, { id: 'yes', label: 'Start again', kind: 'danger' }], false) === 'yes';
   if (yes) done('restart');
 } });
-function scrap() { game.keep = null; delete game.order.part;  eco.book(state, 'fees', -eco.scrapFee(game.order)); sfx.clunk(); shavings.clear(); applyMoney(); persist(); }
+function scrap() { game.keep = null; delete game.order.part;  state.tonight.spoiled++; eco.book(state, 'fees', -eco.scrapFee(game.order)); sfx.clunk(); shavings.clear(); applyMoney(); persist(); }
 
 // 5. Chisel marks by eye
 async function mark(original, piece) {

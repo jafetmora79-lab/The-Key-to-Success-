@@ -21,20 +21,20 @@ export const CATALOG = [
   { id: 'mpress', lvl: 5, tier: 3, price: 420, name: 'Marking press', text: 'Pull the lever once: every notch marked, with a line for its depth.' },
   { id: 'deburr', lvl: 5, tier: 3, price: 480, name: 'Deburring wheel', text: 'Strips burrs and debris in seconds. It can’t scorch a key, or make it shine.' },
   { id: 'assist', lvl: 6, tier: 3, price: 520, name: 'Assisted filing head', text: 'A powered head that stops at the depth of the original.' },
-  { id: 'duplicator', lvl: 6, tier: 3, price: 420, name: 'Key duplicator', text: 'Clamp both keys, switch on, guide the carriage. A copy in under a minute.' },
+  { id: 'duplicator', lvl: 6, tier: 3, price: 640, name: 'Key duplicator', text: 'Clamp both keys, switch on, guide the carriage. A copy in under a minute.' },
   { id: 'fitout', lvl: 3, tier: 2, price: 130, name: 'Lights and drawers', text: 'Strip light, tool drawers, a clean wall. Room for a third container by the door.' },
-  { id: 'annex', lvl: 5, tier: 6, price: 420, name: 'The room next door', text: 'Number 3D has been empty for years. Odessa will knock the boards out of the doorway.' },
-  { id: 'semi', lvl: 6, tier: 8, price: 950, needs: 'annex', name: 'Semi-automatic duplicator', text: 'Takes an ordinary order and a stack of your blanks, and cuts it while you do something else.' },
-  { id: 'packer', lvl: 7, tier: 8, price: 1900, needs: 'semi', name: 'Packaging station', text: 'Seals finished orders and posts them. Paid without you lifting a finger.' },
+  { id: 'annex', lvl: 5, tier: 6, price: 600, name: 'The room next door', text: 'Number 3D has been empty for years. Odessa will knock the boards out of the doorway.' },
+  { id: 'semi', lvl: 6, tier: 8, price: 1400, needs: 'annex', name: 'Semi-automatic duplicator', text: 'Takes an ordinary order and a stack of your blanks, and cuts it while you do something else.' },
+  { id: 'packer', lvl: 7, tier: 8, price: 2600, needs: 'semi', name: 'Packaging station', text: 'Seals finished orders and posts them. Paid without you lifting a finger.' },
   { id: 'display', lvl: 4, tier: 6, price: 180, name: 'Display cabinet', text: 'Glass doors over four shelves: watches, coins, antique keys and jewelry. Filling a shelf is noticed.' },
   { id: 'display2', lvl: 7, tier: 6, price: 1600, needs: 'display', name: 'Second display case', text: 'Four more shelves, lit from above, for artifacts, machines, oddities and your own best work.' },
-  { id: 'autobench', lvl: 7, tier: 7, price: 1400, needs: 'annex', name: 'Vehicle key workstation', text: 'Rubber mat, parts trays and a test set. Scooter, motorcycle and car keys start coming in.' },
-  { id: 'elecbench', lvl: 8, tier: 7, price: 2400, needs: 'annex', name: 'Electronics workstation', text: 'A clean mat, a scope and a wall of little drawers. Remotes, and later gates and passes.' },
-  { id: 'assembly', lvl: 9, tier: 7, price: 6500, needs: 'autobench', name: 'Assembly workstation', text: 'A press and a lens over the mat. Parts find their own place, and the test puzzles show more.' },
-  { id: 'auto', lvl: 8, tier: 8, price: 4200, needs: 'semi', name: 'Automatic duplicator', text: 'Nearly twice as fast and accurate enough for precision jobs. Three orders can wait.' },
-  { id: 'feeder', lvl: 8, tier: 8, price: 2600, needs: 'auto', name: 'Automatic blank feeder', text: 'Keeps the jaws full. Every key is quicker, three more orders can queue, and the line runs on for up to a minute and a half after you turn in.' },
+  { id: 'autobench', lvl: 7, tier: 7, price: 2200, needs: 'annex', name: 'Vehicle key workstation', text: 'Rubber mat, parts trays and a test set. Scooter, motorcycle and car keys start coming in.' },
+  { id: 'elecbench', lvl: 8, tier: 7, price: 4200, needs: 'annex', name: 'Electronics workstation', text: 'A clean mat, a scope and a wall of little drawers. Remotes, and later gates and passes.' },
+  { id: 'assembly', lvl: 9, tier: 7, price: 8500, needs: 'autobench', name: 'Assembly workstation', text: 'A press and a lens over the mat. Parts find their own place, and the test puzzles show more.' },
+  { id: 'auto', lvl: 8, tier: 8, price: 6500, needs: 'semi', name: 'Automatic duplicator', text: 'Nearly twice as fast and accurate enough for precision jobs. Three orders can wait.' },
+  { id: 'feeder', lvl: 8, tier: 8, price: 4200, needs: 'auto', name: 'Automatic blank feeder', text: 'Keeps the jaws full. Every key is quicker, three more orders can queue, and the line runs on for up to a minute and a half after you turn in.' },
   { id: 'finisher', lvl: 9, tier: 8, price: 5200, needs: 'auto', name: 'Finishing station', text: 'Polishes as it goes, so orders that want a smooth finish can go on the line.' },
-  { id: 'restock', lvl: 9, tier: 8, price: 3800, needs: 'auto', name: 'Blank replenisher', text: 'Buys a box of blanks whenever the line would have to stop for one.' },
+  { id: 'restock', lvl: 9, tier: 8, price: 4800, needs: 'auto', name: 'Blank replenisher', text: 'Buys a box of blanks whenever the line would have to stop for one.' },
   { id: 'fitout2', lvl: 9, tier: 2, price: 9000, needs: 'annex', name: 'Professional fit-out', text: 'Steel walls, proper light, a floor you can sweep. The line runs a tenth faster; room for a fourth container.' },
   { id: 'assistant', lvl: 10, tier: 8, price: 16000, needs: 'feeder', name: 'Workshop assistant', text: 'An arm on a ceiling rail. It fetches work for the line by itself: wholesale, and anything on the board a machine can do.' },
   { id: 'line2', lvl: 11, tier: 8, price: 30000, needs: 'feeder', name: 'Second production line', text: 'The same again, one deck up. Two orders at once.' },
@@ -137,11 +137,12 @@ export function settle(order, copies, seconds) {
 
 // ---------- the ledger ----------
 // Every dollar that moves goes through here, once, under one heading. The night's page is the sum of these.
-export const HEADINGS = { work: 'Commission payments', salvage: 'Salvage sales', auto: 'Automation income', other: 'Gifts and finds', materials: 'Materials', tools: 'Equipment purchases', crates: 'Container purchases', fees: 'Repairs and spoiled blanks', rent: 'Rent and expenses' };
+export const HEADINGS = { work: 'Commission payments', salvage: 'Salvage sales', auto: 'Automation income', other: 'Bonuses and finds', materials: 'Materials', tools: 'Equipment purchases', crates: 'Container purchases', fees: 'Repairs and spoiled blanks', rent: 'Rent and expenses' };
 export function book(s, heading, amount) {
   amount = Math.round(amount); if (!amount) return 0;
   if (amount < 0) amount = -Math.min(s.money, -amount); // nobody goes below zero
   s.money += amount; if (amount > 0) s.earned += amount;
+  if (heading === 'tools') s.invested = (s.invested || 0) - amount; // what has gone into the workshop for good
   s.books[heading] = (s.books[heading] || 0) + amount;
   return amount;
 }

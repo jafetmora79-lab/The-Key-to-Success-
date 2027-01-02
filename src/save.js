@@ -9,6 +9,7 @@ import { productById } from './tech.js';
 import { thingById, boxById } from './items.js';
 import { sellerById } from './market.js';
 import { partOk } from './keep.js';
+import { AIMS, MILESTONES, passed } from './aims.js';
 
 export const SAVE_KEY = 'key-to-success';
 export const VERSION = 5;
@@ -34,6 +35,8 @@ export function freshState() {
     shown: {}, vault: null,
     // after the end: when limitless mode began
     endless: null,
+    // tonight's small aims, the round numbers passed, the best night, and what has gone into the workshop
+    aims: [], lastAims: [], mile: 0, best: 0, invested: 0,
   };
   s.tonight = freshNight(s);
   return s;
@@ -87,6 +90,9 @@ export function readState(text) {
   for (const j of s.jobs) if (!['offered', 'done', 'declined'].includes(j.status) && !Number.isInteger(j.due)) j.due = s.night + 2;
   const numbers = (o) => map(o, Number.isFinite);
   s.books = numbers(raw.books); s.tonight = { ...freshNight(s), ...numbers(raw.tonight), hot: !!raw.tonight?.hot }; s.history = objs(raw.history, (x) => Number.isFinite(x.night) && Number.isFinite(x.net)); s.page = raw.page && Number.isFinite(raw.page.net) && raw.page.books ? raw.page : null;
+  s.aims = objs(raw.aims, (a) => AIMS.some((x) => x.id === a.id) && Number.isFinite(a.n)).slice(0, 2).map((a) => ({ id: a.id, n: a.n, done: !!a.done })); s.lastAims = list(raw.lastAims, AIMS.map((a) => a.id));
+  s.mile = Number.isInteger(raw.mile) ? num(raw.mile, 0, MILESTONES.length) : passed(s); s.best = num(raw.best, Math.max(0, ...s.history.map((x) => x.profit ?? x.net)));
+  s.invested = num(raw.invested, CATALOG.filter((c) => s.tools.includes(c.id)).reduce((n, c) => n + c.price, 0)); // older saves: what is standing there
   s.orders = objs(raw.orders, (o) => Number.isInteger(o.no) && ((o.kind === 'tool' && itemById(o.id) && !s.tools.includes(o.id)) || (['family', 'blanks'].includes(o.kind) && typeById(o.id)))).map((o) => ({ ...o, size: num(o.size, 24, 96) }));
   const thing = (x) => typeof x.uid === 'string' && thingById(x.id) && Number.isFinite(x.value) && Number.isFinite(x.seems) && (!x.inner || (boxById(x.inner.kind) && Array.isArray(x.inner.items)));
   const lotOk = (l) => Number.isInteger(l.no) && boxById(l.kind) && sellerById(l.seller) && Number.isFinite(l.price);
