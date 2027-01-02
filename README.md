@@ -45,7 +45,7 @@ Open <http://localhost:8080>. The terminal also prints an address for a phone on
 
 **The end, and after:** the story closes when the Black Vault opens. Then you can switch to limitless mode: commissions never run out, there is no rent, and every rank pays 5% more and asks for a closer match.
 
-**BlindBid** (level 4) sells locked containers unopened. Some are worth it and most are not. Open them on the side table, then sell, keep or display what was inside.
+**BlindBid** (level 4) sells locked containers unopened. Some are worth it and most are not. They are left outside your door: carry one in, unwrap it on the side table and solve its lock, which is different for each of the 18 kinds. Then sell, keep or display what was inside. The **Mystery Drop** ($100) is one sealed box with one unknown thing in it; its chances are on its page, and `node scripts/mystery.js` tests them.
 
 **The service hatch** ($130, level 5) lets clients bring locked objects. The locks are invented puzzles. Forcing them works too, and costs you.
 
@@ -95,6 +95,8 @@ npm run simulate
 | `src/menuscene.js`, `src/inkmenu.js` | The desk behind the main menu, and the menu printed on the paper |
 | `src/market.js`, `src/items.js`, `src/salvage.js`, `src/things.js`, `src/crates.js` | BlindBid, the containers, what is in them, and opening them |
 | `src/line.js`, `src/annex.js`, `src/backroom.js` | The production line and the back room |
+| `src/puzzles.js`, `src/boxlocks.js` | The rules and the looks of the 18 box locks |
+| `src/delivery.js`, `src/carry.js`, `src/packing.js`, `src/layout.js` | Boxes at the door, carrying, wrapping, and where things lie inside |
 | `src/tech.js`, `src/techbench.js`, `src/circuits.js`, `src/parts.js` | Vehicle and electronic products, their bench and test puzzles |
 | `src/collection.js`, `src/cabinet.js` | The collection and its display cabinet |
 | `src/vault.js`, `src/vaultroom.js` | The Black Vault and the ending |

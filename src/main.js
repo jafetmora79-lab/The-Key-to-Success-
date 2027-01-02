@@ -212,7 +212,7 @@ async function goTo(station, seconds = 0.8) {
   const relight = () => { lightOn(s.menu ? V(0.4, TOP, -1.15) : c, s.light, s.from); sun.intensity = s.sun ?? 1.9; lamp.intensity = s.still ? 1.1 : 4.2; menuLight(!!s.menu, V(0.4, TOP, -1.15)); };
   clearTimeout(relit); if (!seconds) relight(); else relit = setTimeout(relight, seconds * 500); // only the last move sets the light
   document.body.classList.toggle('precise', !!s.still);
-  const table = ['home', 'bench', 'title'].includes(station);
+  const table = typeof station !== 'string' || ['home', 'bench', 'title'].includes(station); // or a box on the side table, full of small things
   const fine = !!(s.still || s.menu);
   if (fine !== sharp || (table !== atTable && onPhone())) { sharp = fine; atTable = table; setTimeout(resize, seconds * 600); }
   document.body.classList.toggle('wall', station === 'wall');

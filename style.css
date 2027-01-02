@@ -309,3 +309,4 @@ body.paying #readout { font-size: clamp(40px, 7vh, 64px); color: #f2c25c; paddin
 #s-rows .sub { border-top: 1px solid rgba(20, 36, 62, .5); } #s-rows .best { color: var(--ok); text-transform: uppercase; } #s-rows .kept { opacity: .8; } .s-vault { margin-top: 8px; }
 #s-rows { grid-template-columns: minmax(0, 1fr) auto; } @media (max-width: 700px) { #s-rows { font-size: 20px; } #s-rows dt, #s-rows dd { padding: 4px 6px; } #s-rows .total { font-size: 26px; } #summary .ticket { padding-inline: 40px; } #hud:has(#goal[aria-expanded="true"]:not([hidden])) #lines { display: none; } }
 #os .lots .drop { border-color: #a5261a; } #os .lots .drop .nm { color: #ff8f78; } #os .odds { margin-top: 14px; } #os .odds summary { cursor: pointer; padding: 8px 0; min-height: 28px; text-decoration: underline; } #os .odds summary:focus-visible { outline: 2px solid #e0a51c; }
+@media (min-width: 701px) and (max-width: 1100px) { #lvl-name { display: none; } }
