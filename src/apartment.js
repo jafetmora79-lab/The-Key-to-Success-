@@ -174,8 +174,8 @@ function computer(g, fixed) {
   const sw = live(c, 0.15, 0.076, F + 0.003); box(sw, 0.026, 0.016, 0.008, mat(0x6b6350), 0, 0, 0);
   const led = add(c, new THREE.BoxGeometry(0.009, 0.009, 0.004), new THREE.MeshBasicMaterial({ color: 0x6dff5a }), 0.118, 0.076, F + 0.002, false); led.userData.keep = true;
   // Curved glass with the picture on it
-  const cv = document.createElement('canvas'); cv.width = 384; cv.height = 288;
-  const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.magFilter = THREE.NearestFilter; tex.generateMipmaps = false; tex.minFilter = THREE.LinearFilter;
+  const cv = document.createElement('canvas'); cv.width = 960; cv.height = 720;
+  const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.magFilter = THREE.NearestFilter; tex.minFilter = THREE.LinearMipmapNearestFilter; tex.anisotropy = 4;
   const sg = new THREE.PlaneGeometry(w, h, 10, 8), p = sg.attributes.position;
   for (let i = 0; i < p.count; i++) p.setZ(i, -((p.getX(i) / w) ** 2 + (p.getY(i) / h) ** 2) * 0.03);
   const screen = add(c, sg, new THREE.MeshBasicMaterial({ map: tex, toneMapped: false }), 0, sy, F - 0.006, false); screen.userData.keep = true;
@@ -206,20 +206,18 @@ function computer(g, fixed) {
   for (const [x, c1] of [[1.63, 0x46543f], [1.72, 0x5b4a2c], [1.79, 0x44484c]]) cyl(fixed, 0.036, 0.036, 0.1, 10, painted(c1), x, 1.92, WALL_Z + 0.09);
   bake(c); c.scale.setScalar(TUBE.scale);
   const lit = 1;
-  let text = [];
+  let draw = null, size = [960, 720];
   const glowing = new THREE.PointLight(0x58ff7a, 0.1, 1.5, 1.6); glowing.position.set(0, 0.16, 0.5); c.add(glowing);
   const paint = (flash) => {
-    const q = cv.getContext('2d'); q.fillStyle = '#03170a'; q.fillRect(0, 0, 384, 288);
-    for (const [t, x, yy, size = 20, col = '#5dff7c', right] of text) { q.font = `${size}px "VT323", monospace`; q.textAlign = right ? 'right' : 'left'; q.fillStyle = col; if (t === '-') q.fillRect(x, yy, size, right || 1); else q.fillText(t, x, yy); }
-    if (flash) { q.fillStyle = '#5dff7c'; q.fillRect(14, 262, 8, 12); }
-    q.fillStyle = 'rgba(0,0,0,.22)'; for (let k = 0; k < 288; k += 3) q.fillRect(0, k, 384, 1);
+    const q = cv.getContext('2d'); if (!draw) return;
+    q.setTransform(cv.width / size[0], 0, 0, cv.height / size[1], 0, 0); draw(q, flash);
     tex.needsUpdate = true;
   };
   let blink = -1;
   return {
     group: c, hit, screen, led, light: glowing, center: V(0, sy, F).multiplyScalar(TUBE.scale).applyEuler(c.rotation).add(c.position), yaw: CRT.yaw,
-    show(lines, alert) { text = lines; this.alert = alert; blink = -1; },
-    update(dt, t) { const b = Math.floor(t * (this.alert ? 3 : 1.2)) % 2; if (b !== blink) { blink = b; paint(b); led.material.color.set(this.alert && b ? 0xffb52e : 0x6dff5a); } glowing.intensity = 0.1 * lit + (this.alert && b ? 0.06 : 0); },
+    show(fn, w, h, alert) { draw = fn; size = [w, h]; this.alert = alert; blink = -1; },
+    update(dt, t) { const b = Math.floor(t * (this.alert ? 3 : 1.2)) % 2; if (b !== blink) { if (this.alert || blink < 0) paint(b); blink = b; led.material.color.set(this.alert && b ? 0xffb52e : 0x6dff5a); } glowing.intensity = 0.1 * lit + (this.alert && b ? 0.06 : 0); },
   };
 }
 

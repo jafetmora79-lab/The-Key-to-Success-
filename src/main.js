@@ -26,7 +26,7 @@ import { shot, setRenderer } from './shots.js';
 import { makeFile, makeChisel } from './tools.js';
 import { MODELS, makeRotary, makeAssistHead } from './machines.js';
 import { makeVise } from './vise.js';
-import { OS } from './os.js';
+import { OS, paintDesk, deskKey } from './os.js';
 import { levelOf, levelName, progress, goals, unlocksAt } from './levels.js';
 import { showSummary } from './summary.js';
 import { makeSalvage } from './salvage.js';
@@ -137,17 +137,13 @@ function itemPic(id) {
   if (LINE_SPOT[id] && !['autobench', 'elecbench', 'assembly'].includes(id)) return icon('factory', 44);
   return icon('door', 44);
 }
-// What the monitor shows while you are across the room
+// The monitor across the room shows the desktop itself, laid out as you will find it when you sit down
+let tubeSize = [960, 720], tubeKey = '';
+// Called with the camera at the monitor: how large the desktop is there, so the picture of it matches
+function measureTube() { const r = os.hooks.rect(); tubeSize = r.w < innerWidth ? [r.w, r.h] : [800, 595]; paintTube(); }
 function paintTube() {
-  const list = state.mail.filter((x) => !x.gone), m = list.find((x) => !x.read), unread = list.filter((x) => !x.read).length, cut = (t, n) => (t.length > n ? `${t.slice(0, n - 1)}.` : t);
-  const lines = [['-', 0, 0, 384, '#1f7a38', 44], ['MAIL', 16, 33, 40, '#d6ffdf'], [unread ? `${unread} NEW` : 'NO NEW', 368, 33, 40, '#d6ffdf', true]];
-  list.slice(0, 5).forEach((x, i) => {
-    const y = 86 + i * 44, c = x.read ? '#2b9a48' : '#8dffa4', j = x.job && jobs.jobOf(state, x.job);
-    if (!x.read) lines.push(['-', 16, y - 17, 10, c, 10]);
-    lines.push([cut(senderOf(x.from).name, 15), 38, y, 36, c]);
-    if (j?.status === 'offered') lines.push([`$${j.price * j.copies}`, 368, y, 36, c, true]);
-  });
-  room.crt.show(lines, !!m);
+  tubeKey = deskKey(state);
+  room.crt.show((q, flash) => paintDesk(q, state, ...tubeSize, flash), ...tubeSize, state.mail.some((m) => !m.read && !m.gone));
 }
 const persist = () => saves.save(state);
 function applySettings() {
@@ -584,6 +580,7 @@ async function useComputer(app) {
   sfx.click();
   await goTo('crt', 0.7);
   rig.update(0);
+  measureTube();
   document.body.classList.add('at-crt');
   game.step = 'crt'; game.ready = true;
   await new Promise((done) => { game.leave = done; os.show(state, app); });
@@ -1251,7 +1248,7 @@ function resize() {
   renderer.setSize(innerWidth, innerHeight, false);
   camera.aspect = innerWidth / innerHeight;
   rig.resize(); rig.update(0);
-  os.place();
+  os.place(); if (os.open) os.draw();
 }
 addEventListener('resize', resize);
 
@@ -1280,6 +1277,7 @@ function frame(now) {
   music(dt, { hush: mood.quiet || sirenLeft > 0, busy: !game.living });
   room.door.time = state;
   if (game.living && Math.floor(now / 1000) !== game.sec) { game.sec = Math.floor(now / 1000); applyMoney(); }
+  if (!os.open && deskKey(state) !== tubeKey) paintTube();
   room.update(dt, mood);
   table.update(dt, now / 1000); back.update(dt);
   salvage.update(dt);
@@ -1318,8 +1316,9 @@ inLens(shavings.mesh);
 resize();
 goTo('title', 0);
 // Look once at every place you are about to go, behind the title, so nothing has to load on the way there
-for (const at of ['home', 'crt', 'slot', 'bench', 'wall', 'vise', 'title']) { goTo(at, 0); rig.update(0); renderer.render(scene, camera); }
+for (const at of ['home', 'crt', 'slot', 'bench', 'wall', 'vise', 'title']) { goTo(at, 0); rig.update(0); if (at === 'crt') measureTube(); renderer.render(scene, camera); }
 await Promise.all([...document.fonts].map((f) => f.load().catch(() => {})));
+paintTube();
 warm = performance.now() + 4000;
 requestAnimationFrame(frame);
 if (DEV) {

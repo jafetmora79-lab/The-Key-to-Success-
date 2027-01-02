@@ -39,4 +39,10 @@ export function icon(name, size = 24) {
   }
   return cache.get(id);
 }
+// The same icon on a canvas, in the current fill colour
+export function inkIcon(q, name, x, y, size) {
+  const u = size / 12, a = q.globalAlpha;
+  (G[name] || G.more).forEach((row, j) => [...row].forEach((c, i) => { if (c !== '.') { q.globalAlpha = c === '#' ? a : a * 0.38; q.fillRect(x + i * u, y + j * u, u + 0.3, u + 0.3); } }));
+  q.globalAlpha = a;
+}
 export const ICONS = Object.keys(G);
