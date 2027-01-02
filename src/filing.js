@@ -18,10 +18,11 @@ const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const ray = new THREE.Raycaster();
 const hitPlane = new THREE.Plane(), planePoint = V(0, 0, 0), planeNormal = V(0, 0, 1);
 
-// Where a pointer meets the blade's plane, in work space
-export function onBlade(rig, space, e) {
+// Where a pointer meets the blade's plane, in work space. z: which plane; the face you see is FACE, the blade's middle is 0
+const FACE = BLADE.thickness / 2;
+export function onBlade(rig, space, e, z = 0) {
   ray.setFromCamera({ x: e.nx, y: e.ny }, rig.camera);
-  planePoint.set(0, 0, 0).applyMatrix4(space.matrixWorld);
+  planePoint.set(0, 0, z).applyMatrix4(space.matrixWorld);
   hitPlane.setFromNormalAndCoplanarPoint(planeNormal, planePoint);
   const p = ray.ray.intersectPlane(hitPlane, V(0, 0, 0));
   return p ? space.worldToLocal(p) : null;
@@ -195,10 +196,9 @@ export class Marking {
     this.gap = 1.2; this.swing = 1; this.busy = false;
   }
   #aim(e) {
-    const p = onBlade(this.rig, this.space, e);
+    const p = onBlade(this.rig, this.space, e, FACE);
     if (!p) return;
-    // You aim at the near face, which the slanted view draws a little to the side of the blade's middle
-    this.want = this.work.clampX(p.x - SKEW * this.rig.hand * BLADE.thickness / 2);
+    this.want = this.work.clampX(p.x);
     { // tap the notch in the original or the blank below it: near enough finds the middle
       const c = this.cuts.reduce((a, b) => (Math.abs(b - this.want) < Math.abs(a - this.want) ? b : a));
       this.on = Math.abs(c - this.want) < 0.7; if (this.on) this.want = c;
@@ -258,14 +258,15 @@ export class Filing {
     this.front = this.held.obj.userData.front * MM_IN_KEY; // edge length ahead of the contact point
     this.range = this.spec.power ? 2 : STROKE;
   }
-  #aim(e) { const p = onBlade(this.rig, this.space, e); if (p) this.want = this.work.clampX(p.x); }
+  // You aim at the face you see, not at the middle of the metal behind it
+  #aim(e) { const p = onBlade(this.rig, this.space, e, FACE); if (p) this.want = this.work.clampX(p.x); this.over = e.touch ? null : e; }
 
   // Lean in to look, by button or mouse wheel. Nothing else ever moves this camera.
   look(e, k) {
     const near = this.magnify ? 0.4 : 0.55;
     this.close = k === undefined ? (this.close < 1 ? 1 : near) : Math.max(near, Math.min(1, this.close * k));
     if (this.pressed) return;
-    const p = e && onBlade(this.rig, this.space, e);
+    const p = e && onBlade(this.rig, this.space, e, FACE);
     this.focus = p ? this.work.clampX(p.x) : this.x;
   }
   wheel(e) { this.look(e, Math.exp(Math.max(-60, Math.min(60, e.delta)) * 0.004)); }
@@ -349,6 +350,7 @@ export class Filing {
     if (this.dirty) { this.work.key.blade.refresh(); this.work.refresh(); this.dirty = false; }
     this.x = damp(this.x, this.want, this.pressed ? 14 : 22, dt);
     if (!this.pressed) this.stroke = damp(this.stroke, 0, 6, dt);
+    if (!this.pressed && this.over && Math.abs(this.rig.zoom.k - this.close) > 0.002) this.#aim(this.over); // the view moved under a still pointer
 
     const rest = p.restY(this.x, tool);
     const depth = Math.max(0, Math.min(1, (BLADE.height - rest) / 1.6));
@@ -366,7 +368,9 @@ export class Filing {
     this.lean = damp(this.lean, on && u.rock && depth > 0.03 ? Math.sin(this.rock) : 0, 16, dt);
     const buzz = on ? this.speed * (0.004 + this.bite * 0.022) : 0, z = this.back - this.stroke * GLIDE;
     this.q.setFromEuler(new THREE.Euler(0, 0, this.lean * (u.rock || 0) + (Math.random() - 0.5) * buzz * 0.6, 'YXZ'));
-    this.held.pose(V(this.x - this.lean * (u.shift || 0) * MM_IN_KEY, this.y + Math.random() * buzz, z), this.q, dt);
+    // Lifted, it hangs on your side of the blade, which the slanted view draws to one side: shift it so its tip is under the pointer
+    const aside = Math.max(0, this.back - this.front - FACE) * SKEW * this.rig.hand;
+    this.held.pose(V(this.x - aside - this.lean * (u.shift || 0) * MM_IN_KEY, this.y + Math.random() * buzz, z), this.q, dt);
     if (u.spin) u.spin.rotation.z += dt * (this.pressed ? 60 : 4);
     if (u.slide) u.slide.position.z = drive * 2.6;
     see.at(this.space.localToWorld(V(this.x, Math.min(rest + 0.7, BLADE.height), 0)), 2.3 * KEY, 2.3 * KEY, on ? 1 : 0);
