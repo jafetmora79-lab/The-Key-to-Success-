@@ -1,5 +1,5 @@
 // The Workshop program: Ferrow's equipment catalogue. Shelves of illustrated cards, a page for each thing, and a receipt when you buy.
-import { CATALOG, TIERS, owns, blocked, pending, packOf, itemById, FILES_FROM, FILE_NAMES } from './economy.js';
+import { CATALOG, TIERS, owns, outdone, blocked, pending, packOf, itemById, FILES_FROM, FILE_NAMES } from './economy.js';
 import { TOOLS } from './profile.js';
 import { LEVELS, levelOf, progress, unlocksAt } from './levels.js';
 import * as jobs from './jobs.js';
@@ -18,13 +18,13 @@ const ROUGH = (r) => (r > 0.6 ? 'Rough' : r > 0.35 ? 'A few marks' : r > 0.15 ? 
 const KEY = typeById('larch'), DIAL = BOXES.find((b) => b.id === 'trunk'), secs = (n) => `${n < 10 ? Math.round(n * 2) / 2 : Math.round(n)} s`;
 // Times by hand are estimates for an ordinary key; the rest are the game's own settings
 const MEASURES = [
-  ['One key by hand, about', (s) => secs(pace.copySeconds(s, KEY))], ['Marking a key, about', (s) => (owns(s, 'duplicator') ? 'None' : secs(pace.markSeconds(s, KEY)))], ['Clamping, about', (s) => secs(pace.clampSeconds(s))], ['Cleaning up, about', (s) => secs(pace.cleanSeconds(s))], ['Opening a dial lock, about', (s) => secs(pace.lockSeconds(s, DIAL.lock, DIAL.hard))],
+  ['One key by hand, about', (s) => secs(pace.copySeconds(s, KEY) - pace.cleanSeconds(s))], ['Marking a key, about', (s) => secs(pace.markSeconds(s, KEY))], ['Clamping, about', (s) => secs(pace.clampSeconds(s))], ['Brushing off, about', (s) => secs(pace.brushSeconds(s))], ['A mirror shine, about', (s) => (pace.shineSeconds(s) ? secs(pace.shineSeconds(s)) : 'Out of reach')], ['Opening a dial lock, about', (s) => secs(pace.lockSeconds(s, DIAL.lock, DIAL.hard))],
   ['Jobs in hand', (s) => jobs.slots(s)], ['Commissions on the board', (s) => jobs.boardSize(s)], ['A gap on the board', (s) => `${jobs.refill(s)} seconds`], ['Box of blanks', (s) => `${packOf(s).size} for ${dollars(packOf(s).price)}`], ['Unopened containers', (s) => market.room(s)],
   ['Orders on the line', (s) => line.capacity(s)], ['Orders made at once', (s) => line.workers(s)], ['A key on the line', (s) => (line.has(s) ? `${line.speed(s).toFixed(1).replace('.0', '')} s, while you work elsewhere` : 'By hand only')], ['Running on overnight', (s) => (line.overnightFor({ ...s, clock: 600 }) ? `Up to ${line.overnightFor({ ...s, clock: 600 })} s` : 'No')], ['Match off the line', (s) => (line.has(s) ? `${line.quality(s).match}%` : 'None')], ['Finish off the line', (s) => (line.has(s) ? `${Math.round(line.quality(s).finish * 100)}%` : 'None')],
 ];
 const WORDS = {
   caliper: ['Depth of a notch', 'Judged by eye', 'Measured, clicks when right'], jig: ['Each tap marks', 'One notch', 'Two, with their depth'], maglamp: ['Closest view', 'Bare eyes', 'Much closer'], vac: ['Filings', 'Brushed off by hand', 'Gone as you work'], vise2: ['While filing', 'The file wanders', 'Steadier, holds its mark'],
-  organizer: ['Finding the blank', 'You compare them all', 'Two likeliest lit up'], polisher: ['Best finish', 'As filed', 'Mirror shine, with a tip'], mpress: ['Marking', 'One notch at a time', 'All of them, one pull'], deburr: ['Cleaning a key', 'By brush', 'Seconds on the wheel'], duplicator: ['Copying', 'Marked and filed', 'Under a minute, guided'],
+  organizer: ['Finding the blank', 'You compare them all', 'Two likeliest lit up'], polisher: ['Best finish', 'No shine', 'Mirror shine, with a tip'], mpress: ['Marking', 'One notch at a time', 'All of them, one pull'], deburr: ['Edges of the cut', 'As the file left them', 'Smooth, in seconds'], duplicator: ['Copying', 'Marked and filed', 'Guided, except antiques'],
   annex: ['Floor space', 'One room', 'Two rooms'], packer: ['Finished orders', 'You post them', 'Posted by themselves'], display: ['Shelves for finds', 'None', 'Four'], display2: ['Shelves for finds', 'Four', 'Eight'], autobench: ['Vehicle keys', 'Turned away', 'Accepted'], elecbench: ['Remotes and passes', 'Turned away', 'Accepted'], assembly: ['Parts', 'You line them up', 'They find their place'],
   restock: ['Out of blanks', 'The line stops', 'A box is bought'], assistant: ['Work for the line', 'You queue it', 'Queued by itself'], express: ['Deliveries', 'Minutes', 'Moments'], network: ['Four-key contracts', 'None', 'Offered'], hatch: ['Locked objects', 'Turned away', 'Accepted at the door'], picks: ['Mechanisms', 'No hints', 'One thing revealed'], stand: ['Seals', 'As found', 'Hold one more blow'], heavy: ['Safes', 'Too heavy', 'Accepted'],
 };
@@ -70,14 +70,14 @@ function receipt(r) {
   return el('div', { className: 'receipt', role: 'status' }, el('b', { textContent: 'FERROW SUPPLY' }), el('span', { textContent: `Receipt ${String(r.no).padStart(4, '0')}   Night ${r.night}` }), el('dl', {}, [[c.name, dollars(c.price)], ['Carriage', 'Paid'], ['Cash left', dollars(r.left)]].flatMap(([a, b]) => [el('dt', { textContent: a }), el('dd', { textContent: b })])), el('span', { textContent: 'It is on its way to your door.' }), el('i', { className: 'paid', textContent: 'PAID' }));
 }
 function page(p, os, c) {
-  const s = os.state, st = standing(s, c), rows = gains(s, c.id), got = os.receipt?.id === c.id && os.receipt;
+  const s = os.state, st = standing(s, c), rows = gains(s, c.id), better = outdone(s, c.id), got = os.receipt?.id === c.id && os.receipt;
   if (st.id !== 'locked' && !s.seen[`cat-${c.id}`]) { s.seen[`cat-${c.id}`] = 1; os.hooks.read(); }
   const buy = el('button', { type: 'button', className: 'buy', disabled: st.id !== 'can', 'data-f': 'buy', textContent: st.id === 'can' ? `Buy for ${dollars(c.price)}` : st.id === 'short' ? `${dollars(c.price - s.money)} short` : st.text, 'aria-label': st.id === 'can' ? `Buy ${c.name} for ${dollars(c.price)}` : st.text,
     onclick: () => { const o = os.hooks.order('tool', c.id); if (o) { os.receipt = { id: c.id, no: o.no, night: s.night, left: s.money }; sfx.stamp(); } os.draw(); } });
   const list = (t, r) => [el('h4', { textContent: t }), r];
   p.append(el('div', { className: `sheet1 ${st.id}` },
     el('div', { className: 'plate' }, art(c, 300), st.id === 'owned' || st.id === 'locked' ? label(st) : null),
-    el('div', { className: 'spec' }, el('small', { textContent: `${TIERS[c.tier]}   No. ${String(CATALOG.indexOf(c) + 1).padStart(3, '0')}` }), el('h2', { textContent: c.name }), el('p', { textContent: c.text }),
+    el('div', { className: 'spec' }, el('small', { textContent: `${TIERS[c.tier]}   No. ${String(CATALOG.indexOf(c) + 1).padStart(3, '0')}` }), el('h2', { textContent: c.name }), el('p', { textContent: c.text }), better && el('p', { className: 'skip', textContent: `You don’t need this one: your ${better.name.toLowerCase()} already does its work.` }),
       rows.length ? list(st.id === 'owned' ? 'What it does for you' : 'Now, and with it', el('dl', { className: 'vs' }, rows.flatMap(([a, b, d]) => [el('dt', { textContent: a }), st.id === 'owned' ? el('dd', { className: 'none' }) : el('dd', { textContent: b }), el('dd', { className: 'then', textContent: d })]))) : null,
       st.id === 'locked' ? list('To order it', el('ul', { className: 'req' }, needs(s, c).map(([t, ok]) => el('li', { className: ok ? 'ok' : '', html: `${artIcon(ok ? 'check' : 'lock', 20)}<span>${t}</span>` })))) : null,
       got ? receipt(got) : st.id === 'owned' ? null : [el('dl', { className: 'bill' }, [['Price', dollars(c.price)], ['You have', dollars(s.money)], st.id === 'locked' && s.money >= c.price ? null : s.money >= c.price ? ['After buying', dollars(s.money - c.price)] : ['Still needed', dollars(c.price - s.money)]].filter(Boolean).flatMap(([a, b]) => [el('dt', { textContent: a }), el('dd', { textContent: b })])), st.id !== 'locked' && buy],

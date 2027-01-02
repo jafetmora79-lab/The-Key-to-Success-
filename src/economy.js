@@ -2,6 +2,8 @@
 import { typeById } from './keytypes.js';
 import { levelOf } from './levels.js';
 
+// The rule for prices and levels: whatever does another thing's job as well comes at a later level and costs at least twice as
+// much (OUTDOES, below). Machines of the same level do different things.
 // Every entry does something you can see or feel; `app` is where the computer lists it.
 export const CATALOG = [
   { id: 'tri', lvl: 1, tier: 1, price: 20, name: 'Triangular file', text: 'The all-rounder. Cuts half again as fast as your worn one.' },
@@ -10,18 +12,18 @@ export const CATALOG = [
   { id: 'half', lvl: 2, tier: 1, price: 55, name: 'Half-round file', text: 'Cuts on the way back as well as forward. On round-tipped keys it bites half as hard again.' },
   { id: 'caliper', lvl: 2, tier: 1, price: 90, name: 'Caliper', text: 'Shows how deep a notch is on both keys while you file, and clicks when it is right.' },
   { id: 'jig', lvl: 3, tier: 1, price: 70, name: 'Marking jig', text: 'Two pins: every tap marks two notches, and each mark gets a line showing how deep to file.' },
-  { id: 'premium', lvl: 3, tier: 1, price: 220, name: 'Premium file set', text: 'A fine-cut file that bites both ways, and a coarse one for fast removal.' },
+  { id: 'premium', lvl: 4, tier: 1, price: 240, name: 'Premium file set', text: 'A fine-cut file that bites both ways, and a coarse one for fast removal.' },
   { id: 'maglamp', lvl: 2, tier: 2, price: 70, name: 'Magnifying arm', text: 'Clamps to the bench and lets you lean in much closer.' },
   { id: 'vac', lvl: 3, tier: 2, price: 110, name: 'Shavings extractor', text: 'Pulls filings off the vise as you work. No more brushing.' },
   { id: 'vise2', lvl: 3, tier: 2, price: 95, name: 'Precision vise', text: 'Fast screw, steady jaws. Half the turns, and the file wanders less.' },
   { id: 'cabinet', lvl: 4, tier: 2, price: 160, name: 'Inventory cabinet', text: 'Room for bulk boxes: 48 blanks for the price of 36.' },
   { id: 'organizer', lvl: 4, tier: 2, price: 190, name: 'Automatic organizer', text: 'Lamps under the rack point out the two likeliest families for the key in your hand.' },
-  { id: 'polisher', lvl: 3, tier: 3, price: 120, name: 'Polishing wheel', text: 'Warm the metal, keep it moving, and it shines like a mirror. A mirror shine earns a tip.' },
+  { id: 'polisher', lvl: 5, tier: 3, price: 420, name: 'Polishing wheel', text: 'Warm the metal, keep it moving, and it shines like a mirror, for a tip. Slow going on a rough key: deburr it first.' },
   { id: 'rotary', lvl: 4, tier: 3, price: 290, name: 'Rotary tool', text: 'Hold it on the metal and it grinds by itself. You steer.' },
-  { id: 'mpress', lvl: 5, tier: 3, price: 420, name: 'Marking press', text: 'Pull the lever once: every notch marked, with a line for its depth.' },
-  { id: 'deburr', lvl: 5, tier: 3, price: 480, name: 'Deburring wheel', text: 'Strips burrs and debris in seconds. It can’t scorch a key, or make it shine.' },
-  { id: 'assist', lvl: 6, tier: 3, price: 520, name: 'Assisted filing head', text: 'A powered head that stops at the depth of the original.' },
-  { id: 'duplicator', lvl: 6, tier: 3, price: 640, name: 'Key duplicator', text: 'Clamp both keys, switch on, guide the carriage. A copy in under a minute.' },
+  { id: 'mpress', lvl: 5, tier: 3, price: 340, name: 'Marking press', text: 'Pull the lever once: every notch marked, with a line for its depth.' },
+  { id: 'deburr', lvl: 3, tier: 3, price: 110, name: 'Deburring wheel', text: 'Strips burrs and debris in seconds, smooth enough for any client. It can’t scorch a key. Makes polishing far quicker later on.' },
+  { id: 'assist', lvl: 5, tier: 3, price: 580, name: 'Assisted filing head', text: 'A powered head that stops at the depth of the original. The quickest way through an antique.' },
+  { id: 'duplicator', lvl: 6, tier: 3, price: 1200, name: 'Key duplicator', text: 'Clamp both keys, switch on, guide the carriage. A copy in under a minute, no marking or filing. Antiques are too thin for its clamps.' },
   { id: 'fitout', lvl: 3, tier: 2, price: 130, name: 'Lights and drawers', text: 'Strip light, tool drawers, a clean wall. Room for a third container by the door.' },
   { id: 'annex', lvl: 5, tier: 6, price: 600, name: 'The room next door', text: 'Number 3D has been empty for years. Odessa will knock the boards out of the doorway.' },
   { id: 'semi', lvl: 6, tier: 8, price: 1400, needs: 'annex', name: 'Semi-automatic duplicator', text: 'Takes an ordinary order and a stack of your blanks, and cuts it while you do something else.' },
@@ -49,6 +51,11 @@ export const CATALOG = [
   { id: 'heavy', lvl: 6, tier: 5, price: 380, needs: 'hatch', name: 'Heavy-duty table', text: 'Steel top, clamps, thicker legs. Now you can accept safes.' },
 ];
 export const itemById = (id) => CATALOG.find((i) => i.id === id);
+// What does the same work at least as well as each of these. The catalogue says so once you own one of them.
+export const OUTDOES = { tri: ['half', 'premium'], flat: ['premium'], needle: ['premium'], jig: ['mpress'], rotary: ['assist'] };
+export const outdone = (state, id) => (owns(state, id) ? null : itemById((OUTDOES[id] || []).find((x) => owns(state, x))) || null);
+// Old keys are cut by hand: the duplicator's clamps would bend them
+export const clampable = (job) => job.kind !== 'antique';
 // The shelves of the catalogue, in the order the supplier prints them
 export const TIERS = { 1: 'Hand tools', 2: 'Workstation', 3: 'Machinery', 4: 'Business', 5: 'Specialization', 6: 'Expansion', 7: 'Automotive', 8: 'Automation' };
 // What each purchase puts in your hand during filing

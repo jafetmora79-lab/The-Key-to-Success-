@@ -25,7 +25,7 @@ export const PLAYERS = {
   average: { slow: 1.15, idle: 0.12, match: 88, vary: 12, oops: 0.04, pick: 'pay', buys: 'route', queue: 0.8, lots: 1, risk: 0.2, nerve: 62 },
   optimized: { slow: 0.9, idle: 0.04, match: 94, vary: 8, oops: 0.01, pick: 'rate', buys: 'save', queue: 1, lots: 1, risk: 0.1, nerve: 55 },
 };
-export const ROUTE = ['tri', 'needle', 'jig', 'slots2', 'caliper', 'vise2', 'hatch', 'half', 'polisher', 'premium', 'duplicator', 'computer2', 'express', 'network', 'rotary', 'slots3', 'annex', 'semi', 'heavy', 'picks', 'vac', 'deburr', 'packer', 'autobench', 'auto', 'elecbench', 'feeder', 'restock', 'assembly', 'finisher', 'cabinet', 'fitout', 'assistant', 'line2', 'fitout2', 'maglamp', 'stand', 'display', 'organizer', 'mpress', 'assist', 'flat', 'display2'];
+export const ROUTE = ['tri', 'needle', 'jig', 'slots2', 'caliper', 'vise2', 'hatch', 'half', 'deburr', 'premium', 'polisher', 'duplicator', 'computer2', 'express', 'network', 'rotary', 'slots3', 'annex', 'semi', 'heavy', 'picks', 'vac', 'packer', 'autobench', 'auto', 'elecbench', 'feeder', 'restock', 'assembly', 'finisher', 'cabinet', 'fitout', 'assistant', 'line2', 'fitout2', 'maglamp', 'stand', 'display', 'organizer', 'mpress', 'assist', 'flat', 'display2'];
 const KEYSTONES = ['duplicator', 'annex', 'semi', 'packer', 'autobench', 'auto', 'elecbench', 'feeder', 'assembly', 'assistant', 'line2'];
 
 export function simulate(seed, who = 'average', most = 60) {
@@ -78,7 +78,7 @@ export function simulate(seed, who = 'average', most = 60) {
       if (j.box) { pass(pace.jobSeconds(s, j) * p.slow); j.status = 'table'; if (s.phase !== 'prep') jobs.finishBox(s, j.no, { looked: [], took: [] }); } else {
         const type = typeById(j.family), tech = j.tech && productById(j.tech); let secs = pace.jobSeconds(s, j) * p.slow * (0.9 + r() * 0.2) * (1 + 0.5 * Math.exp(-skill / 4));
         if (r() < p.oops) { secs += pace.copySeconds(s, type) * p.slow * 0.6; s.stock[j.family] = Math.max(0, (s.stock[j.family] || 0) - 1); }
-        const shine = owns(s, 'polisher') ? 0.95 : owns(s, 'premium') || owns(s, 'needle') ? 0.72 : 0.5;
+        const shine = owns(s, 'polisher') ? 0.95 : owns(s, 'deburr') ? 0.78 : owns(s, 'premium') || owns(s, 'needle') ? 0.72 : 0.5;
         const made = Array.from({ length: j.copies }, () => copy(tech ? 0.9 : shine)); if (!tech || tech.blade) s.stock[j.family] = Math.max(0, (s.stock[j.family] || 0) - j.copies);
         if (tech) takeParts(s, tech);
         // cut across the working steps so that the machines are looked after now and then

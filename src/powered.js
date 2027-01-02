@@ -10,11 +10,12 @@ const perPixel = (rig) => (2 * Math.tan((rig.camera.fov * Math.PI) / 360) * rig.
 
 // The polishing itself, apart from the machine: how warm each bit of the blade is, and what the wheel does to it.
 // Cold metal hardly takes a shine, warm metal takes it fast, and metal that gets too hot goes rough again.
-// So: slow, even passes, and off the wheel before a spot scorches. A deburring wheel runs cool, and only gets so far.
+// So: slow, even passes, and off the wheel before a spot scorches. A deburring wheel runs cool, and only gets so far,
+// but burrs drag on the felt: a key that is smooth when it comes to the polishing wheel shines almost without heat, and runs cooler.
 export const WARM = 0.35, HOT = 0.85, CELLS = 20;
-const REACH = 0.9, BRIGHT = 0.04;
+const REACH = 0.9, BRIGHT = 0.04, BURRED = 0.3; // rougher than this on the whole, it still has its burrs
 export class Buffing {
-  constructor(profile, soft = true) { Object.assign(this, { profile, soft }); this.heat = new Float32Array(CELLS); this.burns = 0; this.scorching = false; }
+  constructor(profile, soft = true) { Object.assign(this, { profile, soft }); this.heat = new Float32Array(CELLS); this.burns = 0; this.scorching = false; this.clean = soft && profile.finish() > 1 - BURRED; }
   at(i) { return ((i + 0.5) / CELLS) * this.profile.x1; }
   warmth(u) { return this.heat[Math.max(0, Math.min(CELLS - 1, Math.floor((u / this.profile.x1) * CELLS)))]; }
   // u: where the wheel is, or null when the key is off it
@@ -22,12 +23,12 @@ export class Buffing {
     const p = this.profile;
     for (let i = 0; i < CELLS; i++) {
       const near = u === null || !this.soft ? 0 : Math.max(0, 1 - Math.abs(this.at(i) - u) / (REACH * 1.6));
-      this.heat[i] = Math.max(0, Math.min(1.15, this.heat[i] + dt * (near ? 1.05 * near : -0.3)));
+      this.heat[i] = Math.max(0, Math.min(1.15, this.heat[i] + dt * (near ? (this.clean ? 0.6 : 1.05) * near : -0.3)));
     }
     if (u === null) { this.scorching = false; return; }
     if (!this.soft) { p.smooth(u, REACH, 1 - Math.exp(-dt * 5), 0.2); return; }
     const t = this.warmth(u), burn = t >= 1;
-    if (burn) { if (!this.scorching) this.burns++; p.scorch(u, 0.5, 1 - Math.exp(-dt * 2.2)); } else if (t < HOT) p.smooth(u, REACH, 1 - Math.exp(-dt * (t < WARM ? 0.7 : 4)));
+    if (burn) { if (!this.scorching) this.burns++; p.scorch(u, 0.5, 1 - Math.exp(-dt * 2.2)); } else if (t < HOT) p.smooth(u, REACH, 1 - Math.exp(-dt * (t < WARM ? (this.clean ? 3 : 0.7) : this.clean ? 6 : 4)));
     this.scorching = burn;
   }
   // For each stretch of the blade: null where nothing was cut, else 0 (rough) to 1 (bright)
@@ -94,7 +95,7 @@ export class WheelWork {
 
 // The duplicator: the tracer follows the original while you slide the carriage past the wheel.
 const RUSHED = 0.04; // how much a hurried pass may leave standing
-const DUP_CUTTER = { ...CUTTER, rough: 0.26 };
+const DUP_CUTTER = { ...CUTTER, rough: 0.36 }; // a machine cut is true, but it leaves burrs
 export class Duplicating {
   constructor({ rig }, machine, original, blank, shavings) {
     Object.assign(this, { rig, machine, original, blank, shavings });

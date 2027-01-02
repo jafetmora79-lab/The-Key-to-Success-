@@ -1048,7 +1048,8 @@ async function pickBlank(order, original) {
         eco.book(state, 'materials', -pack.price); state.stock[original.type.id] += pack.size; sfx.slot(); sfx.buy(); applyState(); persist();
         continue;
       }
-      teach('Find the matching blank', 'Compare the key in your hand with the wall. Tap a panel to walk up to it.', 'Tap a panel to walk up to it.');
+      const lit = hintLamps.some((l) => l.intensity);
+      teach('Find the matching blank', `Compare the key in your hand with the wall. ${lit ? 'It is one of the two lit panels.' : 'Tap a panel to walk up to it.'}`, lit ? 'It is one of the two lit panels.' : 'Tap a panel to walk up to it.');
       const hit = await ask(boards.map((b) => b.hit), [{ id: 'giveup', label: 'Set the job aside', kind: 'secondary' }], (e) => hitTest(e, boards.map((b) => b.hit)));
       if (hit === 'giveup') return null;
       const board = boards.find((b) => b.hit === hit);
@@ -1094,15 +1095,15 @@ async function workOn(order, original, blank, swap = false) {
   await goTo('bench', 0.9);
   sfx.clink();
   // The second key of an order repeats what you set up for the first: same machine, same marks, no fiddling with the jaws
-  const rep = (order.now || 0) > 0, machines = has('duplicator') || has('mpress'), copied = rep && game.marks?.length;
+  const dup = has('duplicator') && eco.clampable(order), rep = (order.now || 0) > 0, machines = dup || has('mpress'), copied = rep && game.marks?.length;
   let route = 'vise', stage = 'place';
   game.keep = () => { if (order.part === null) return; if (touched(piece) || stage === 'finish' || route === 'dup') order.part = partOf(blank, piece, stage === 'finish' ? 'finish' : 'file', route); order.secs = game.clock; };
-  if (part) { route = part.route === 'dup' && part.stage === 'file' && has('duplicator') ? 'dup' : 'vise'; piece.filed = part.filed; } else if (rep && game.route) route = game.route;
+  if (part) { route = part.route === 'dup' && part.stage === 'file' && dup ? 'dup' : 'vise'; piece.filed = part.filed; } else if (rep && game.route) route = game.route;
   else if (machines) {
-    say('Choose how to cut it', 'By hand in the vise, or use a machine you own.');
+    say('Choose how to cut it', has('duplicator') && !dup ? 'An antique: too thin for the duplicator’s clamps. Yours to cut by hand.' : 'By hand in the vise, or use a machine you own.');
     const b = [{ id: 'vise', label: 'Use the vise', kind: 'secondary' }];
     if (has('mpress')) b.push({ id: 'press', label: 'Marking press' });
-    if (has('duplicator')) b.push({ id: 'dup', label: 'Duplicator' });
+    if (dup) b.push({ id: 'dup', label: 'Duplicator' });
     route = await ask([], b);
   }
   game.route = route;
@@ -1267,21 +1268,21 @@ async function openVise(blank) {
 // 9. Powered finishing, if you own it
 async function finishing(blank) {
   for (;;) {
-    const shiny = blank.profile.finish() >= 0.95, wheel = eco.owns(state, 'polisher') && !shiny;
+    const smooth = blank.profile.finish(), shiny = smooth >= 0.95, wheel = eco.owns(state, 'polisher') && !shiny, rough = eco.owns(state, 'deburr') && (smooth < 0.74 || blank.userData.dirty);
     const b = [];
-    if (eco.owns(state, 'deburr')) b.push({ id: 'deburr', label: 'Deburr', kind: 'secondary' });
-    if (eco.owns(state, 'polisher')) b.push({ id: 'polisher', label: 'Polish', kind: wheel ? 'primary' : 'secondary' });
+    if (wheel) b.push({ id: 'polisher', label: 'Polish', kind: rough ? 'secondary' : 'primary' });
+    if (rough) b.push({ id: 'deburr', label: 'Deburr', kind: 'primary' });
     if (!b.length) return;
     game.step = 'finishing';
     goTo('bench', 0.6);
-    say('Finishing touches', `The cut is ${Math.round(blank.profile.finish() * 100)}% smooth. ${shiny ? 'You can see your face in it.' : wheel ? 'A mirror shine earns a tip.' : 'A wheel takes the file marks off.'}`);
-    const id = await ask([], wheel ? [{ id: 'skip', label: 'Leave it as it is', kind: 'secondary' }, ...b] : [...b, { id: 'skip', label: 'It’s done' }]);
+    say('Finishing touches', `The cut is ${Math.round(smooth * 100)}% smooth. ${shiny ? 'You can see your face in it.' : rough ? (wheel ? 'Deburr it first, and it polishes far quicker.' : 'The wheel takes the burrs off.') : wheel ? 'A mirror shine earns a tip.' : 'Smooth and clean.'}`);
+    const id = await ask([], [{ id: 'skip', label: 'Leave it as it is', kind: 'secondary' }, ...b]);
     if (id === 'skip') return;
     const m = gear.machines[id], c = m.contact;
     game.step = id;
     id === 'polisher' ? teach('Polish the edge', 'Hold and slide slowly along the blade. Green heat gives the shine; let go before a spot burns.', 'Slow and even. Stay in the green.') : teach('Deburr the edge', 'Hold to press the key on the wheel, and slide along the whole blade.', 'Hold, and slide along the blade.');
     goTo({ ...machineView(id, id === 'polisher' ? 0.55 : 0.4, 0.5, near(id, [c.x, c.y, c.z + 6], [86, 70, 52]), 26), light: 0.25 }, 0.7);
-    await hands(() => { const w = new WheelWork({ rig }, m, blank, dust(id, 3), { show: ui.buff, finish: () => ui.toast(m.soft ? 'A mirror shine, end to end.' : 'No burrs left. Only a polishing wheel gets it brighter.', 'good'), burnt: () => ui.toast('Scorched. Let it cool, then polish that spot again.', 'bad') }); w.start(); return w; }, (done) => [{ label: 'Done', onClick: () => done() }]);
+    await hands(() => { const w = new WheelWork({ rig }, m, blank, dust(id, 3), { show: ui.buff, finish: () => ui.toast(m.soft ? 'A mirror shine, end to end.' : eco.owns(state, 'polisher') ? 'No burrs left. Now it will take a shine.' : 'No burrs left. Only a polishing wheel gets it brighter.', 'good'), burnt: () => ui.toast('Scorched. Let it cool, then polish that spot again.', 'bad') }); w.start(); return w; }, (done) => [{ label: 'Done', onClick: () => done() }]);
     blank.userData.dirty = false;
     await toTray(blank, 0.5);
   }
@@ -1377,6 +1378,7 @@ async function jump({ type: id = 'larch', stage = 'file', tool, done = 1, marks 
   if (stage === 'mark') return mark(original, piece);
   if (stage === 'brush') { for (let i = 0; i < 260; i++) shavings.spawn(Math.random() * 12, 1, 0, Math.random() < 0.7 ? 1 : -1, blank.blade.fresh ? new THREE.Color(blank.blade.fresh) : undefined, 0.4); await wait(0.8); return brush(piece); }
   if (stage === 'file') return file(original, piece);
+  if (stage === 'finish') { blank.userData.dirty = true; blank.profile.rough.fill(0.45); await toTray(blank, 0.01); return finishing(blank); }
   if (stage === 'check') { await toTray(blank, 0.01); return lookOver(original, blank); }
   return goTo(stage, 0);
 }

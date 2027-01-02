@@ -167,10 +167,11 @@ export function sell(s, ids) {
 export const junkOf = (s) => s.salvage.filter((x) => thingById(x.id).cat === 'junk' && !keeps(x));
 export const appraiseFee = (it) => Math.max(1, Math.round(it.seems * 0.03));
 export function appraise(s, id) { const it = has(s, id); if (!it || it.known || s.money < appraiseFee(it)) return null; book(s, 'fees', -appraiseFee(it)); it.known = true; return it; }
-// Cleaning and repair: needs the polishing wheel, costs a fifth of the value and adds more than it costs
+// Cleaning and repair: needs one of the two wheels, costs a fifth of the value and adds more than it costs. Polishing adds the most
 export const mendable = (s, it) => !!thingById(it.id).mend && it.cond < 0.95 && !it.fake && it.known && it.value >= 8;
 export const mendFee = (it) => Math.max(2, Math.round(it.value * 0.2));
-export function mend(s, id) { const it = has(s, id); if (!it || !mendable(s, it) || !owns(s, 'polisher') || s.money < mendFee(it)) return null; book(s, 'fees', -mendFee(it)); it.value = Math.round(it.value * (1.25 + (1 - it.cond) * 0.45)); it.seems = it.value; it.cond = 1; it.hurt = false; gainXp(s, 6); return it; }
+export const canMend = (s) => owns(s, 'deburr') || owns(s, 'polisher');
+export function mend(s, id) { const it = has(s, id); if (!it || !mendable(s, it) || !canMend(s) || s.money < mendFee(it)) return null; book(s, 'fees', -mendFee(it)); it.value = Math.round(it.value * (1.25 + (1 - it.cond) * (owns(s, 'polisher') ? 0.45 : 0.25))); it.seems = it.value; it.cond = 1; it.hurt = false; gainXp(s, 6); return it; }
 export function useItem(s, id, r = Math.random) {
   const it = has(s, id), def = it && thingById(it.id); if (!def?.use) return null;
   s.salvage = s.salvage.filter((x) => x !== it);

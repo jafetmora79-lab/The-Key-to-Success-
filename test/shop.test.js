@@ -85,7 +85,7 @@ test('ordering: pays once, arrives in a carton, counts when unpacked', () => {
   assert.equal(eco.unpack(s, o.no), null, 'not before it arrives');
   o.here = true;
   assert.ok(eco.unpack(s, o.no)); assert.equal(s.equipped, 'tri'); assert.equal(eco.unpack(s, o.no), null); assert.equal(eco.order(s, 'tool', 'tri'), false);
-  s.money = 1000; s.xp = LEVELS[2].xp; const p = eco.order(s, 'tool', 'premium'); p.here = true; eco.unpack(s, p.no);
+  s.money = 1000; s.xp = LEVELS[3].xp; const p = eco.order(s, 'tool', 'premium'); p.here = true; eco.unpack(s, p.no);
   assert.deepEqual(eco.filesOwned(s), ['worn', 'tri', 'premium', 'coarse']);
   assert.equal(eco.order(s, 'tool', 'hatch'), false, 'the hatch waits for your standing'); assert.equal(eco.order(s, 'tool', 'picks'), false);
   s.rep = 30; assert.equal(eco.order(s, 'tool', 'hatch'), false); s.xp = LEVELS[4].xp; assert.ok(eco.order(s, 'tool', 'hatch'));

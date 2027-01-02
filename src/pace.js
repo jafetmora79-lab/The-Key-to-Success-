@@ -1,6 +1,6 @@
 // How long things take. One source for the times shown on the computer, the comparisons in the catalogue and the pacing
 // simulation. Hand work is an estimate for somebody who knows the job; what machines do comes from their own settings.
-import { owns, FILES_FROM } from './economy.js';
+import { owns, clampable, FILES_FROM } from './economy.js';
 import { TOOLS } from './profile.js';
 import { typeById } from './keytypes.js';
 import { productById } from './tech.js';
@@ -16,7 +16,9 @@ export const notchWith = (f) => { const t = TOOLS[f]; return t.power ? (t.guided
 export const notchSeconds = (s) => notchWith(bestFile(s)) + (owns(s, 'caliper') || owns(s, 'jig') || owns(s, 'mpress') ? 0.6 : 1.4);
 export const markSeconds = (s, type) => (owns(s, 'mpress') ? 4 : owns(s, 'jig') ? 3 + 1.1 * type.cuts.length : 3 + 2.1 * type.cuts.length);
 export const clampSeconds = (s) => (owns(s, 'vise2') ? 3 : 8);
-export const cleanSeconds = (s) => (owns(s, 'deburr') ? 3 : owns(s, 'vac') ? 1 : 5) + (owns(s, 'polisher') ? 6 : 0);
+export const brushSeconds = (s) => (owns(s, 'vac') ? 1 : 5);
+export const shineSeconds = (s) => (!owns(s, 'polisher') ? 0 : owns(s, 'deburr') ? 9 : 18); // to a mirror shine, deburring included
+export const cleanSeconds = (s) => brushSeconds(s) + (shineSeconds(s) || (owns(s, 'deburr') ? 3 : 0));
 // One copy, from an empty bench to a finished key. first: false when the set-up is already done
 export function copySeconds(s, type, first = true) {
   if (owns(s, 'duplicator')) return (first ? 30 : 17) + cleanSeconds(s);
@@ -27,6 +29,7 @@ const techSeconds = (s, p) => 30 + (owns(s, 'assembly') ? 5 : 8) * p.fit.length 
 // A whole commission by hand, with what you own now
 export function jobSeconds(s, j) {
   if (j.box) { const b = storyById(j.ref)?.box; return 55 + lockSeconds(s, b?.lock, b?.hard); }
+  if (!clampable(j)) s = { ...s, tools: s.tools.filter((t) => t !== 'duplicator') };
   const type = typeById(j.family), p = j.tech && productById(j.tech);
   if (p) return HANDLING + techSeconds(s, p) + (p.blade ? copySeconds(s, type) : 0);
   return HANDLING + copySeconds(s, type) + copySeconds(s, type, false) * (j.copies - 1);
