@@ -19,7 +19,7 @@ export function print(g, key, w, d, px, draw, x, y, z, turn = 0, flat = true) {
 export const fill = (c, col, x, y, w, h) => { c.fillStyle = col; c.fillRect(Math.round(x), Math.round(y), Math.max(1, Math.round(w)), Math.max(1, Math.round(h))); };
 export const text = (c, s, x, y, size, col, align = 'center') => { c.fillStyle = col; c.font = `${size}px "Silkscreen", monospace`; c.textAlign = align; c.textBaseline = 'middle'; c.fillText(s, x, y); };
 export const lines = (c, col, x, y, w, n, gap, seed = 3) => { for (let i = 0; i < n; i++) fill(c, col, x, y + i * gap, w * (i === n - 1 ? 0.55 : 0.82 + ((i * seed * 7) % 5) * 0.045), 1); };
-const disc = (c, col, x, y, r) => { c.fillStyle = col; c.beginPath(); c.arc(x, y, r, 0, 7); c.fill(); };
+export const disc = (c, col, x, y, r) => { c.fillStyle = col; c.beginPath(); c.arc(x, y, r, 0, 7); c.fill(); };
 // A sheet that has been folded and carried about: gentle waves, one corner up
 export function sheet(g, w, d, m, { y = 0.002, curl = 0.004, fold = 0, nx = 6, nz = 8, turn = 0, seed = 1, x = 0, z = 0 } = {}) {
   const geo = new THREE.PlaneGeometry(w, d, nx, nz); geo.rotateX(-PI / 2); const p = geo.attributes.position; for (let i = 0; i < p.count; i++) { const u = p.getX(i) / w, v = p.getZ(i) / d, corner = Math.max(0, u + v - 0.62) * 3; p.setY(i, curl * (Math.abs(Math.sin(u * 5 + seed)) * 0.25 + corner * corner) + fold * (0.5 - Math.abs(v)) * 0.12 + (fold ? Math.abs(((u * 2 + 2) % 1) - 0.5) * fold * 0.1 : 0)); } geo.computeVertexNormals(); const o = add(g, geo, m, x, y, z); o.rotation.y = turn; return o;

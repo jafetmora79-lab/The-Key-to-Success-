@@ -1,11 +1,11 @@
 // Containers you bought: in by the door, unwrapped on the side table, opened, and emptied by hand.
 import * as THREE from '../vendor/three.module.js';
-import { makeContainer, makeItem, Rings, Sweep, Cells, Force, bend } from './containers.js';
+import { makeContainer, makeItem, Force, bend } from './containers.js';
 import './crates.js';
 import { pack, sentIn, bounds, paddings, foamBed } from './packing.js';
 import { ROOM, DIMS, arrange, heights, fillingOf } from './layout.js';
 import './things.js';
-import { Latches, Dial, Sliders } from './mechs.js';
+import { LOCKS, TEXT } from './boxlocks.js';
 import { TABLE } from './apartment.js';
 import { boxById, thingById, CATS, RARITY } from './items.js';
 import { keyFor } from './collection.js';
@@ -15,12 +15,8 @@ import { ui, dollars } from './ui.js';
 import { sfx } from './audio.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z), E = (x, y, z) => new THREE.Euler(x, y, z), FRONT = Math.PI / 2;
-const MECH = { rings: Rings, sweep: Sweep, cells: Cells, latches: Latches, dial: Dial, sliders: Sliders };
-const TEXT = {
-  latches: ['Work the catches', 'Drag a catch upwards. The grease gives a little each time.', 'Drag each catch up.'],
-  dial: ['Find the dead spots', 'Turn the dial. The gauge climbs as you get close. Let go when it turns green.', 'Turn, and let go on green.'],
-  sliders: ['Clear the channel', 'Slide the bars until every gap is in the middle. Each bar drags the one below it. Start at the top.', 'Gaps to the middle. Top bar first.'],
-};
+// For the contact sheets
+export const mechFor = (plate, kind, seed, rig) => new LOCKS[boxById(kind).lock](plate, { seed, rig: rig || {}, hard: boxById(kind).hard });
 
 // Dust from under a lid nobody has lifted for years
 function makeDust(world) {
@@ -48,7 +44,7 @@ export function makeSalvage(c, table) {
     let b = shown.get(x.no); if (b) return b;
     b = makeContainer(x.kind); shown.set(x.no, b); world.add(b.group); b.entry = { box: {} };
     // The lock is built once, with the box, and stays on it
-    b.mech = new MECH[type(x).lock](b.plate, { rig, seed: Math.abs(x.no), hard: type(x).hard, help: owns(state, 'picks') }); if (x.lock?.k === 'seals') { x.blows = x.lock; delete x.lock; } setLock(b.mech, x.lock); b.mech.update(0.5); if (x.blows) bend(b.plate, 3 - x.blows.v[0]);
+    b.mech = new LOCKS[type(x).lock](b.plate, { rig, seed: Math.abs(x.no), hard: type(x).hard, help: owns(state, 'picks') }); if (x.lock?.k === 'seals') { x.blows = x.lock; delete x.lock; } setLock(b.mech, x.lock); b.mech.update(0.5); if (x.blows) bend(b.plate, 3 - x.blows.v[0]);
     if (x.packed) { const q = bounds(b.group); b.wrap = pack(sentIn(x.kind, x.no), q, { who: x.seller, no: Math.abs(x.no), cond: x.cond }); b.group.add(b.wrap.root); for (const o of b.group.children) if (o !== b.wrap.root) { o.userData.was = o.visible; o.visible = false; } }
     porter.measure(b, type(x).kg, !!type(x).large); b.grab = b.wrap?.hit; return b;
   }
@@ -111,11 +107,11 @@ export function makeSalvage(c, table) {
     await go(0.35, (k) => { b.group.position.y = y + (y1 - y) * k * k; }); sfx.setdown(t.kg > 12); x.packed = false; persist(); return true;
   }
   async function solve(x, b, force, old) {
-    const t = type(x), text = force ? ['Force it', 'Hold to draw the hammer back, let go to strike. Amber breaks a seal. Red breaks a seal and whatever is behind it.', 'Hold, and let go on amber.'] : TEXT[t.lock] || table.help.TEXT[t.lock];
-    step('puzzle'); await goTo(plateView(b), 0.7); // the lock you saw from a step back is the one you put your hands on if (!old) teach(...text);
+    const t = type(x), text = force ? ['Force it', 'Hold to draw the hammer back, let go to strike. Amber breaks a seal. Red breaks a seal and whatever is behind it.', 'Hold, and let go on amber.'] : TEXT[t.lock];
+    step('puzzle'); await goTo(plateView(b), 0.7); if (!old) teach(...text); // the lock you saw from a step back is the one you put your hands on
     if (old) { say(old.name, 'It goes in as if it had never been out.'); const k = makeItem(old); b.plate.add(k); k.rotation.set(Math.PI / 2, 0, 0); k.scale.setScalar(1.3 / Math.max(k.userData.size.x, k.userData.size.z)); await tween(0.7, (q) => k.position.set(0, 0, 1.4 - q)); sfx.click(); await tween(0.5, (q) => { k.rotation.z = q * 1.5; }); sfx.unlock(); await wait(0.5); k.removeFromParent(); }
     let r; const m = force ? null : b.mech, key = force ? 'blows' : 'lock'; c.game.keep = () => { const s = lockState(c.game.mech); if (s) x[key] = s; else delete x[key]; }; // what has given stays given
-    try { r = old ? 'open' : await hands((done) => { if (!force) return (c.game.mech = m.wake({ finish: done, sfx, help: owns(state, 'picks') })); const f = (c.game.mech = new Force(b.plate, { finish: done, sfx, help: owns(state, 'stand') })); setLock(f, x.blows); return f; }, (done, m) => [...(force ? [] : [{ label: 'Step back', kind: 'secondary', onClick: () => done('back') }]), ...(t.lock === 'sweep' && !force ? [{ label: 'Press', onClick: () => m.down() }] : [])]); } finally { if (!old) c.game.keep(); c.game.keep = null; }
+    try { r = old ? 'open' : await hands((done) => { if (!force) return (c.game.mech = m.wake({ finish: done, sfx, help: owns(state, 'picks') })); const f = (c.game.mech = new Force(b.plate, { finish: done, sfx, help: owns(state, 'stand') })); setLock(f, x.blows); return f; }, (done) => [...(force ? [] : [{ label: 'Step back', kind: 'secondary', onClick: () => done('back') }])]); } finally { if (!old) c.game.keep(); c.game.keep = null; }
     if (r === 'back') { goTo(around(0.1, 0.36, FRONT, b), 0.5); return; }
     x.open = true; delete x.lock; delete x.blows; if (force) { x.broke = true; scar(b); } if (r === 'ruined') market.ruin(x); // settled before you see it
     const up = market.opened(state, x); plan(x); persist(); c.apply(); fill(x, b);

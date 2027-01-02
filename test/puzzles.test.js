@@ -1,0 +1,18 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as P from '../src/puzzles.js';
+const SEEDS = Array.from({ length: 300 }, (_, i) => i * 7 + 1), each = (f) => SEEDS.forEach(f), varied = (f) => assert.ok(new Set(SEEDS.slice(0, 60).map((s) => JSON.stringify(f(s)))).size > 25, 'different layouts');
+const same = (f) => assert.equal(JSON.stringify(f(41)), JSON.stringify(f(41)));
+
+test('springs, zips, petals, wheels and clasps can always be finished, and never start finished', () => each((s) => {
+  const a = P.springs(s); assert.equal(a.side.filter(Boolean).length, 3); const z = P.zip(s); assert.ok(z.points.every(([x, y]) => Math.abs(x) <= 0.81 && Math.abs(y) < 0.8) && z.folds.every((f, i) => f.t > 0.05 && f.t < 0.98 && (!i || f.t > z.folds[i - 1].t + 0.1)));
+  const p = P.petals(s); assert.ok(!p.done(p.start) && p.start.filter(Boolean).length >= 4); const w = P.symbols(s); assert.ok(!w.done(w.start)); assert.ok(w.done(w.back ? [...w.tag].reverse() : w.tag)); assert.equal(new Set(w.goal).size, 4); for (const st of P.balance(s).stages) for (const [lo, hi] of st) assert.ok(lo > 0.2 && hi < 0.95 && hi - lo > 0.2);
+}));
+test('the sliding tiles go back the way they came', () => { each((s) => { const t = P.tiles(s), b = t.start.slice(); assert.ok(!t.done(b)); assert.ok(t.done(t.goal)); let n = 0; for (const at of t.undo) { assert.ok(t.slide(b, at)); n++; if (t.done(b)) break; } assert.ok(t.done(b)); assert.ok(n <= 30); }); varied((s) => P.tiles(s).start); });
+test('latches, ornaments and valves have a way through', () => each((s) => {
+  const l = P.links(s); let m = l.start; assert.ok(m); const way = l.way(m); assert.ok(way && way.length <= 6); for (const i of way) m ^= l.mask[i]; assert.equal(m, 0);
+  const o = P.ornaments(s), v = o.start.slice(); let n = 0; while (!o.done(v)) { const [i, d] = o.way(v); o.turn(v, i, d); assert.ok(n++ < 20); } assert.ok(n > 0); for (const e of P.energy(s).stages) { assert.ok(!e.done(Array(e.n).fill(0))); assert.ok(e.done(e.way)); assert.ok(e.target.every((x) => x > 0 && x <= 12), e.target.join()); }
+}));
+test('the sockets can be joined without crossing', () => { for (const [n, c] of [[5, 4], [6, 5]]) { SEEDS.slice(0, 120).forEach((s) => { const p = P.paths(s, n, c); assert.ok(p.done(p.way)); assert.ok(!p.done(p.ends.map(([a]) => [a]))); const all = p.way.flat(); assert.equal(new Set(all).size, all.length); for (const q of p.way) for (let i = 1; i < q.length; i++) assert.ok(P.near(q[i], q[i - 1], n)); }); varied((s) => P.paths(s, n, c).ends); } });
+test('the right wheels on the right pegs turn the ornament, and nothing overlaps', () => { each((s) => { const g = P.gears(s), v = Array(g.wheels.length).fill(-1); assert.ok(!g.done(v)); g.goal.forEach((p, i) => { if (p >= 0) { assert.ok(!g.clash(v, i, p), `${s}`); v[i] = p; } }); assert.ok(g.done(v)); }); varied((s) => P.gears(s).pegs); });
+test('memory, sequences, hands and the emblem are fair', () => { each((s) => { for (const q of P.memory(s).stages) { assert.equal(q.goal.length, q.cells.length); assert.equal(new Set(q.goal).size, q.goal.length); if (!q.turn) assert.deepEqual(q.goal, q.cells); } const q = P.sequence(s); assert.ok(q.list.every((x, i) => x !== q.list[i - 1])); const e = P.emblem(s); assert.ok(!e.done(e.start)); assert.equal(new Set(e.start.map((x) => x >> 2)).size, 9); for (const [a, b] of P.sync(s).pins) assert.ok(Math.abs(a) > 1 && Math.abs(Math.abs(a) - Math.abs(b)) > 0.3 && Math.max(Math.abs(a), Math.abs(b)) < 4); }); for (const f of [P.memory, P.sequence, P.emblem, P.links, P.energy, P.symbols, P.petals, P.ornaments, P.tiles, P.gears, P.zip, P.balance]) same(f); });

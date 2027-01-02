@@ -15,8 +15,9 @@ const KINDS = {
   list: (m) => m.list.map((l) => (l.k >= 1 ? 1 : 0)), bars: (m) => m.bars.map((b) => b.p), rings: (m) => m.rings.map((r) => r.p), seals: (m) => [m.left, m.ruin], pegs: (m) => [m.m], spots: (m) => [m.done], pins: (m) => [m.done],
 };
 const kindOf = (m) => Object.keys(KINDS).find((k) => m?.[k]);
-export function lockState(m) { const k = kindOf(m); return !k || m.over ? null : { k, v: KINDS[k](m) }; }
+export function lockState(m) { if (m?.save) return m.over ? null : m.save(); const k = kindOf(m); return !k || m.over ? null : { k, v: KINDS[k](m) }; }
 export function setLock(m, s) {
+  if (m.save) { const o = s && s.k === m.constructor.id && Array.isArray(s.v) && s.v.length && s.v.every(Number.isFinite) && (m.constructor.vary || s.v.length === m.state().length); if (o) m.load(s.v); return !!o; }
   const k = kindOf(m); if (!s || s.k !== k || !Array.isArray(s.v) || !s.v.every(Number.isFinite) || s.v.length !== KINDS[k](m).length) return false;
   const v = s.v, n = Math.max(0, Math.floor(v[0]));
   if (k === 'list') m.list.forEach((l, i) => { if (v[i] && !v.every(Boolean)) l.k = l.free = 1; });

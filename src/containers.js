@@ -74,6 +74,8 @@ export function makeContainer(kind) {
   // The lock plate sits on the front (on the door of a safe). Its own space runs from -1 to 1.
   const plate = sub(c.front ? lid : g, c.front ? c.w / 2 - 0.012 : 0, c.front ? c.ph || 0.24 : c.ph || Math.min((c.h + c.top) / 2, c.h - 0.005), (c.front ? 0.036 : c.d / 2) + 0.004 + (c.out ?? (['briefcase', 'suitcase'].includes(kind) ? 0.046 : 0)));
   plate.scale.setScalar(c.plate);
+  // Straps, ribs and boards run across the front of some: the plate is mounted on a block that stands clear of them
+  if (c.out === undefined && !['briefcase', 'suitcase'].includes(kind)) { const p = plate.getWorldPosition(V(0, 0, 0)), q = c.plate * 1.04, b = new THREE.Box3(); let z = p.z; g.updateMatrixWorld(true); g.traverse((o) => { if (!o.isMesh) return; b.setFromObject(o); if (b.min.x < p.x + q && b.max.x > p.x - q && b.min.y < p.y + q && b.max.y > p.y - q) z = Math.max(z, b.max.z + 0.002); }); const d = z - p.z; if (d > 0.001) { plate.position.z += d; box(plate.parent, c.plate * 1.9, c.plate * 1.9, d + 0.01, dark(), plate.position.x, plate.position.y, plate.position.z - d / 2 - 0.005); } }
   const hit = box(g, c.w + 0.02, c.h + c.top + 0.02, c.d + 0.1, new THREE.MeshBasicMaterial({ visible: false }), 0, (c.h + c.top) / 2, 0.03, false);
   hit.userData.boxhit = true;
   const n = (i, k) => (k > 1 ? i / (k - 1) - 0.5 : 0);
@@ -116,7 +118,7 @@ export function makeItem(item) {
 const mute = new Proxy({}, { get: () => () => {} });
 export class Mechanism {
   constructor(plate, o) { this.plate = plate; this.help = o.help; this.camera = o.rig?.camera; this.seed = Math.abs(o.seed || 1); this.sleep(); if (o.finish) this.wake(o); this.g = sub(plate); this.ray = new THREE.Raycaster(); this.base(); this.time = 0; }
-  wake({ finish, sfx, help, rig }) { this.finish = finish; this.sfx = sfx || mute; this.help = help; if (rig) this.camera = rig.camera; this.live = true; return this; }
+  wake({ finish, sfx, help, rig }) { this.finish = finish; this.sfx = sfx || mute; this.help = help; if (rig) this.camera = rig.camera; this.live = true; if (this.over) setTimeout(() => this.finish('open'), 200); return this; }
   sleep() { if (this.live) this.up?.(); this.finish = () => {}; this.sfx = mute; this.live = false; }
   base() { const m = metal(0x4b5054, 0.55, { rust: 0.3 }); box(this.g, 2.1, 2.1, 0.12, m, 0, 0, -0.02); for (const a of [-1, 1]) for (const b of [-1, 1]) { rod(this.g, 0.09, 0.09, 0.06, 7, steel(), a * 0.92, b * 0.92, 0.06); } }
   at(e) { // pointer on the plate

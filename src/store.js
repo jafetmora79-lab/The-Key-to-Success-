@@ -15,7 +15,7 @@ import { sfx } from './audio.js';
 
 // ---------- what a purchase changes, in numbers taken from the game itself
 const ROUGH = (r) => (r > 0.6 ? 'Rough' : r > 0.35 ? 'A few marks' : r > 0.15 ? 'Fairly smooth' : 'Smooth');
-const KEY = typeById('larch'), DIAL = BOXES.find((b) => b.lock === 'dial'), secs = (n) => `${n < 10 ? Math.round(n * 2) / 2 : Math.round(n)} s`;
+const KEY = typeById('larch'), DIAL = BOXES.find((b) => b.id === 'trunk'), secs = (n) => `${n < 10 ? Math.round(n * 2) / 2 : Math.round(n)} s`;
 // Times by hand are estimates for an ordinary key; the rest are the game's own settings
 const MEASURES = [
   ['One key by hand, about', (s) => secs(pace.copySeconds(s, KEY))], ['Marking a key, about', (s) => (owns(s, 'duplicator') ? 'None' : secs(pace.markSeconds(s, KEY)))], ['Clamping, about', (s) => secs(pace.clampSeconds(s))], ['Cleaning up, about', (s) => secs(pace.cleanSeconds(s))], ['Opening a dial lock, about', (s) => secs(pace.lockSeconds(s, DIAL.lock, DIAL.hard))],
