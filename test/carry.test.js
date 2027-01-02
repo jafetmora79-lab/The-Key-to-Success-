@@ -2,7 +2,7 @@ import './dom-stub.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from '../vendor/three.module.js';
-import { makeApartment, makeCarton, TABLE } from '../src/apartment.js';
+import { makeApartment, makeCarton, TABLE, EXPRESS, SOUTH } from '../src/apartment.js';
 import { KINDS, makeContainer } from '../src/containers.js';
 import '../src/crates.js';
 import { BOXTYPES } from '../src/items.js';
@@ -67,4 +67,10 @@ test('every package is closed: there is no side you can look into', () => {
   };
   for (const { id } of BOXTYPES) for (const no of [0, 1, 2]) { const c = makeContainer(id), b = bounds(c.group), how = sentIn(id, no), p = pack(how, b, { who: 'rust', no, cond: no }), m = b.getCenter(V()); check(`${id} in ${how}`, p.root, p.W, p.H, p.D, V(m.x, b.min.y + p.H / 2, m.z)); }
   for (const s of [[0.24, 0.13, 0.19], [0.46, 0.34, 0.4], [0.34, 0.22, 0.27]]) check('carton', makeCarton(...s), ...s, V(0, s[1] / 2, 0));
+});
+test('what you buy for the wall is not hidden: nothing stands between you and the dispatch board', () => {
+  const scene = new THREE.Scene(), room = makeApartment(scene); for (const o of Object.values(room.extras)) o.visible = true; room.planks.visible = false; scene.updateMatrixWorld(true);
+  const ray = new THREE.Raycaster(), eye = new THREE.Vector3(EXPRESS.x + 0.2, EXPRESS.y, 0.5); let own = 0, all2 = 0; const mine = new Set(); room.extras.express.traverse((o) => mine.add(o));
+  for (let x = -0.28; x <= 0.29; x += 0.07) for (let y = -0.36; y <= 0.2; y += 0.07) { if (y < -0.24 && (x < -0.03 || x > 0.23)) continue; const to = new THREE.Vector3(EXPRESS.x + x, EXPRESS.y + y, SOUTH - 0.01); ray.set(eye, to.sub(eye).normalize()); const seen = []; scene.traverseVisible((o) => { if (o.isMesh && o.material.visible !== false) seen.push(o); }); const h = ray.intersectObjects(seen, false)[0]; all2++; if (mine.has(h?.object)) own++; }
+  assert.equal(own, all2);
 });

@@ -1,5 +1,5 @@
 import * as THREE from '../vendor/three.module.js';
-import { makePayEnvelope, makeBill, notesFor, makeApartment, makeEnvelope, makeKeyCard, makeCarton, VISE_POS, RACK, CRT, DOOR_X, TABLE } from './apartment.js';
+import { makePayEnvelope, makeBill, notesFor, makeApartment, makeEnvelope, makeKeyCard, makeCarton, VISE_POS, RACK, CRT, DOOR_X, EXPRESS, SOUTH, TABLE } from './apartment.js';
 import { linesFor } from './pixel.js';
 import { Key } from './keys.js';
 import { typeById } from './keytypes.js';
@@ -598,7 +598,7 @@ async function tidy() {
   for (const e of envs.values()) { e.visible = true; e.userData.flap(0); }
   gear.vise.set(0); shavings.clear(); const d = gear.machines.duplicator; if (d) { d.left.set(0); d.right.set(0); d.carriage.position.set(0, 0, 0); }
   ui.slip(null); ui.belt(); ui.readout(''); ui.buff(null); pointAt(null); rig.zoom.k = 1; rig.zoom.x = rig.zoom.y = 0; hintLamps.forEach((l) => (l.intensity = 0)); document.body.classList.remove('reading-item');
-  mood.quiet = false; porter.reset(); table.reset(); salvage.reset(); if (back.inside) await back.leave(); applyState(); layOut();
+  mood.quiet = false; document.body.classList.remove('showing'); porter.reset(); table.reset(); salvage.reset(); if (back.inside) await back.leave(); applyState(); layOut();
 }
 
 function news(e) {
@@ -910,10 +910,19 @@ async function shelve(o, carton) {
   say(name, o.kind === 'family' ? 'A new pattern on the rack. People who use it will start writing.' : `${state.stock[type.id]} in stock.${state.stock[type.id] > board.hung ? ` ${state.stock[type.id] - board.hung} wait in their box.` : ''}`);
   await wait(0.9);
 }
+// Where to stand to see something big, or something on a wall, without backing into the one behind you: [middle, size, yaw, pitch, lens, light, where the light is from]
+const SEEN = {
+  express: [V(EXPRESS.x - 0.02, EXPRESS.y - 0.16, SOUTH), V(0.72, 0.9, 0), Math.PI + 0.16, 0.06, 40, 0.9, [-0.5, 0.8, -1.5]],
+  cabinet: [V(-1.9, 0.66, -0.72), V(0, 1.42, 0.8), Math.PI / 2 - 0.25, 0.3, 50, 1.3],
+  fitout: [V(0.95, 1.12, -1.4), V(1.9, 2.5, 0), 0.06, 0.02, 62, 2.2, [0.6, 1.7, 2.6]],
+  restock: [V(2.68, 0.9, -1.35), V(0.6, 2, 0), 0.12, 0.04, 54, 1.5],
+  assistant: [V(4.15, 1.75, -1.04), V(1.7, 1.1, 0), 0.25, -0.12, 56, 1.6],
+};
+const seen = (id) => { const [mid, size, yaw, pitch, fov, light, from] = SEEN[id], s = size.clone().multiplyScalar(0.5); if (held() && id !== 'express') { s.x *= 0.62; s.z *= 0.62; } return { ...view(mid.clone().sub(s), mid.clone().add(s), yaw, pitch, fov, light), from }; };
 // Out of the carton, across the room, on to the bench
 async function install(id, carton) {
   const item = eco.itemById(id);
-  game.step = 'install';
+  game.step = 'install'; document.body.classList.add('showing');
   say(item.name, 'On its way in.');
   if (id === 'hatch') { await table.fitHatch(); applyState(); } else if (['annex', ...Object.keys(LINE_SPOT)].includes(id)) await installNext(id, carton); else if (id === 'display' || id === 'display2') { // carried over in one piece
     const i = +(id === 'display2'), mid = (CABINET.min.z + CABINET.max.z) / 2; if (carton) carton.visible = false;
@@ -927,14 +936,14 @@ async function install(id, carton) {
     if (!fixed) things.forEach((t, i) => { t.position.copy(carton.position).add(V(0, 0.1 + i * 0.03, 0)); t.scale.setScalar(ends[i].s * 0.5); });
     else things[0].visible = false;
     if (!fixed) await Promise.all(things.map((t, i) => flyTo(t, world, { p: t.position.clone().add(V(0, 0.28, -0.1)), q: ends[i].q, s: ends[i].s * 0.62, seconds: 0.6 })));
-    const yaw = id === 'heavy' || id === 'stand' || id === 'picks' || id === 'cabinet' ? Math.PI / 2 : id === 'express' ? Math.PI : -0.1;
-    goTo(view(target.min, target.max, yaw, 0.3, 34, 0.7), 1.2);
+    const yaw = id === 'heavy' || id === 'stand' || id === 'picks' ? Math.PI / 2 : -0.1;
+    goTo(SEEN[id] ? seen(id) : view(target.min, target.max, yaw, 0.3, 34, 0.7), 1.2);
     if (fixed) { await wait(1.1); things[0].visible = true; await tween(0.45, (k) => things[0].position.set(0, 0.22 * (1 - k), 0), (t) => t * t); } else await Promise.all(things.map((t, i) => flyTo(t, world, { p: ends[i].p, q: ends[i].q, s: ends[i].s, arc: 0.3, seconds: 1.3 })));
     sfx.clunk(); sfx.thump(); rig.shake = 0.012;
   }
   sfx.level();
   say(item.name, item.text);
-  await ask([], [{ id: 'ok', label: 'Good' }]); if (back.inside) await back.leave();
+  await ask([], [{ id: 'ok', label: 'Good' }]); document.body.classList.remove('showing'); if (back.inside) await back.leave();
 }
 
 // Things for the room next door are too big to carry: you go and look at them
@@ -947,7 +956,7 @@ async function installNext(id, carton) {
     const b = room.planks; await tween(0.7, (k) => { b.position.y = -2.1 * k * k; }); b.position.y = 0; sfx.thump(); applyState(); await back.enter(); await back.go('hub', 0.9); return;
   }
   await back.go('hub', 0.5); applyState(); const spot = LINE_SPOT[id], part = spot && back.annex.parts[spot];
-  if (part) { const o = part.g || part, y = o.position.y, b = back.annex.box(spot), bench = ['autobench', 'elecbench'].includes(spot); if (bench) back.go(spot === 'autobench' ? 'auto' : 'elec', 1); else goTo(view(b.min.addScalar(-0.1), b.max.addScalar(0.12), -0.3, 0.25, 40, 0.9), 1); await tween(1.1, (k) => { o.position.y = y + 0.5 * (1 - k); }, (t) => t * t); o.position.y = y; }
+  if (part) { const o = part.g || part, y = o.position.y, b = back.annex.box(spot), bench = ['autobench', 'elecbench'].includes(spot); if (bench) back.go(spot === 'autobench' ? 'auto' : 'elec', 1); else goTo(SEEN[id] ? seen(id) : view(b.min.addScalar(-0.1), b.max.addScalar(0.12), -0.3, 0.25, 40, 0.9), 1); await tween(1.1, (k) => { o.position.y = y + 0.5 * (1 - k); }, (t) => t * t); o.position.y = y; }
   sfx.clunk(); sfx.thump(); rig.shake = 0.02;
 }
 const held = () => camera.aspect < 0.9;
