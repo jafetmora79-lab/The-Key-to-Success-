@@ -120,7 +120,7 @@ export function grind(level, pitch = 1) {
 }
 
 function tone(freq, dur, { type = 'sine', vol = 0.2, at = 0, to } = {}) {
-  if (!ctx) return;
+  if (!ctx || freq > 15000) return; // above hearing
   const t = ctx.currentTime + at;
   const o = ctx.createOscillator(), g = ctx.createGain();
   o.type = type;
@@ -152,7 +152,7 @@ export const sfx = {
   clunk() { noise(0.03, 1100, 0.9); strike(210, 0.2, 0.2, { body: IRON }); tone(92, 0.16, { vol: 0.5, to: 55 }); noise(0.09, 320, 0.8, 0.004); },
   screw(t) { noise(0.014, 2100 + t * 900, 0.34 + t * 0.2, 0, { q: 2 }); strike(430 + t * 170, 0.04, 0.035, { body: IRON }); },
   creak() { for (let i = 0; i < 9; i++) { const k = i / 9; noise(0.014, 700 + k * 500, 0.3 * (1 - k * 0.5), k * 0.26 + Math.random() * 0.012, { q: 7 }); tone(vary(190 + k * 80), 0.02, { type: 'triangle', vol: 0.05, at: k * 0.26 }); } },
-  brush(v, n) { noise(0.1, vary(3400, 0.15), 0.12 + 0.2 * v, 0, { attack: 0.03, to: 5200, q: 0.5 }); if (n > 3) for (let i = 0; i < 2; i++) strike(vary(5200, 0.2), 0.05, 0.012, { at: Math.random() * 0.08 }); },
+  brush(v, n) { noise(0.1, vary(3400, 0.15), 0.12 + 0.2 * v, 0, { attack: 0.03, to: 5200, q: 0.5 }); if (n > 3) for (let i = 0; i < 2; i++) strike(vary(2600, 0.2), 0.05, 0.012, { at: Math.random() * 0.08 }); },
   slot() { strike(620, 0.22, 0.09, { body: IRON }); noise(0.03, 1800, 0.8); noise(0.2, 2200, 0.34, 0.1, { attack: 0.07, to: 4200, q: 0.5 }); strike(540, 0.25, 0.1, { body: IRON, at: 0.34 }); noise(0.04, 1200, 0.8, 0.34); strike(560, 0.12, 0.04, { body: IRON, at: 0.43 }); },
   tear() { noise(0.34, 1500, 0.42, 0, { attack: 0.05, to: 5200, q: 0.6 }); for (let i = 0; i < 22; i++) noise(0.012, 1800 + i * 150 + Math.random() * 900, 0.3 + Math.random() * 0.3, i * 0.015 + Math.random() * 0.01); },
   paper() { noise(0.16, 1900, 0.26, 0, { attack: 0.05, to: 4600, q: 0.5 }); noise(0.12, 5200, 0.16, 0.1, { attack: 0.04, to: 2600, q: 0.5 }); for (let i = 0; i < 4; i++) noise(0.01, 3000 + Math.random() * 3000, 0.16, Math.random() * 0.22); },
