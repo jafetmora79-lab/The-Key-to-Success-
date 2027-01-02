@@ -25,6 +25,6 @@ export function setLock(m, s) {
   if (k === 'pegs' && n) m.m = n & 511;
   if (k === 'spots') { m.done = Math.min(m.need - 1, n); m.lit?.(); }
   if (k === 'pins') { m.done = Math.min(m.need - 1, n); m.place(); }
-  if (k === 'seals' && n > 0) { m.left = Math.min(3, n); m.ruin = Math.max(0, v[1]); m.seals.forEach((q, i) => { q.visible = i >= 3 - m.left; }); }
+  if (k === 'seals' && n > 0) { m.left = Math.min(3, n); m.settle?.(); m.ruin = Math.max(0, v[1]); m.seals.forEach((q, i) => { q.visible = i >= 3 - m.left; }); }
   return true;
 }

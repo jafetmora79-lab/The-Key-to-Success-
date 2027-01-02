@@ -48,6 +48,7 @@ import * as market from './market.js';
 import { thingById, boxById } from './items.js';
 import { makeContainer, makeItem } from './containers.js';
 import { makeTable } from './table.js';
+import { makePorter } from './delivery.js';
 import { senderOf } from './clients.js';
 import { storyById } from './story.js';
 
@@ -571,7 +572,7 @@ function layOut() { // put everything the save says is here where it belongs
 // ---------- the shift ----------
 const nn = (n) => String(n).padStart(2, '0');
 // Time stands still whenever you can't be expected to be working
-const halted = () => overlayOpen() || document.hidden || !!game.story || !!game.lesson || (state.night === 1 && !state.done && !jobs.active(state).length);
+const halted = () => overlayOpen() || document.hidden || !!game.story || !!game.lesson || !!game.porter || (state.night === 1 && !state.done && !jobs.active(state).length);
 // Anything that earns starts the night, if the button hasn't
 function beginShift() { if (!jobs.startNight(state)) return false; sfx.clunk(); ui.toast(`Night ${nn(state.night)} has begun. The clock is running.`); applyMoney(); persist(); return true; }
 // One piece of work, from picking it up to putting it down. At six it may be finished, and nothing else
@@ -586,7 +587,7 @@ async function tidy() {
   for (const e of envs.values()) { e.visible = true; e.userData.flap(0); }
   gear.vise.set(0); shavings.clear(); const d = gear.machines.duplicator; if (d) { d.left.set(0); d.right.set(0); d.carriage.position.set(0, 0, 0); }
   ui.slip(null); ui.belt(); ui.readout(''); ui.buff(null); pointAt(null); rig.zoom.k = 1; rig.zoom.x = rig.zoom.y = 0; hintLamps.forEach((l) => (l.intensity = 0)); document.body.classList.remove('reading-item');
-  mood.quiet = false; table.reset(); salvage.reset(); if (back.inside) await back.leave(); applyState(); layOut();
+  mood.quiet = false; porter.reset(); table.reset(); salvage.reset(); if (back.inside) await back.leave(); applyState(); layOut();
 }
 
 function news(e) {
@@ -664,7 +665,7 @@ function prompt() {
   if (withStatus('left').length) return ['Something heavy is inside your door', 'They let themselves out.'];
   if (slot.length) return [slot.length > 1 ? `${slot.length} envelopes in the basket` : `Job ${n(slot[0])} is in the basket`, 'Turn round to the door and collect it.'];
   if (here) return ['A box by the door', 'Ferrow Supply has been. Go and open it.'];
-  if (salvage.here().length && !salvage.busy()) return [boxById(salvage.here()[0].kind).name, 'It’s by the door. Haul it to the side table when you like.'];
+  if (salvage.here().length && !salvage.busy()) return [boxById(salvage.here()[0].kind).name, salvage.here()[0].price ? 'It’s outside your door. Fetch it when you like.' : 'It came out of the other one. Put it on the side table when you like.'];
   if (salvage.onTable()) return ['There is a box on the side table', salvage.onTable().open ? 'You haven’t emptied it.' : 'Yours. Still shut.'];
   if (withStatus('table').length) return ['It’s still on the side table', 'Closed, for now.'];
   if (state.line.out.length) return [state.line.out.length > 1 ? `${state.line.out.length} orders are finished` : `${state.line.out[0].name}: finished`, 'In the out tray in the back room. Post them to be paid.'];
@@ -722,13 +723,13 @@ async function evening() {
     if (state.night === 1 && state.done && !state.seen.shift) { state.seen.shift = 1; persist(); await ui.note('Ten to six', 'Your shift ends at 6 AM. Better tools mean more jobs before sunrise.\n\nThe clock at the top shows how much of the night is left.', undefined, false); }
     game.step = 'home'; ui.slip(null); ui.goal([...goals(state, eco), ...aims.view(state).map((a) => ['Tonight', a.text + (a.done ? '. Done' : ''), a.done ? 1 : a.late ? null : a.of / a.n])]);
     say(...prompt());
-    const bench = withStatus('bench'), visit = withStatus('visiting')[0], left = withStatus('left')[0], onTable = withStatus('table')[0] || salvage.onTable(), crate = !salvage.busy() && salvage.here()[0], door = visit || left || withStatus('slot').length || state.orders.some((o) => o.here);
+    const bench = withStatus('bench'), visit = withStatus('visiting')[0], left = table.waiting()[0], onTable = withStatus('table')[0] || salvage.onTable(), crate = !salvage.busy() && salvage.here()[0], door = visit || left || withStatus('slot').length || state.orders.some((o) => o.here);
     mood.quiet = !!visit;
     const b = [], prep = state.phase === 'prep';
     if (prep) b.push({ id: 'start', label: `Start night ${nn(state.night)}`, icon: 'moon' });
     if (door) b.push({ id: 'door', label: visit ? 'Answer the door' : 'Go to the door', icon: 'door' });
     if (onTable) b.push({ id: 'table', label: 'Side table', kind: door ? 'secondary' : 'primary' });
-    if (crate) b.push({ id: 'crate', label: 'Haul it over', icon: 'crate', kind: door ? 'secondary' : 'primary' });
+    if (crate) b.push({ id: 'crate', label: crate.price ? 'Get the package' : 'Put it on the table', icon: crate.price ? 'door' : 'crate', kind: door ? 'secondary' : 'primary' });
     bench.forEach((j, i) => b.push({ id: j.no, label: `Start job ${String(j.no).padStart(3, '0')}`, kind: door || onTable || crate || i ? 'secondary' : 'primary' }));
     const open = jobs.offers(state).length, free = jobs.inHand(state).length < jobs.slots(state); if (open && free && state.done && !prep) b.push({ id: 'board', label: `Job board (${open})`, icon: 'contract', kind: b.length ? 'secondary' : 'primary' });
     if (eco.owns(state, 'annex')) b.push({ id: 'annex', label: state.line.out.length ? `Back room (${state.line.out.length})` : 'Back room', icon: 'factory', kind: 'secondary' });
@@ -746,7 +747,7 @@ async function evening() {
     if (game.toCabinet) game.toCabinet = false;
     if (o === 'annex') { await backRoom(); goTo('home', 0.9); continue; }
     if (['inventory', 'workshop', 'board', 'line'].includes(o)) { await useComputer(o); goTo('home', 0.6); continue; }
-    if (o === 'crate') { await goTo(salvage.look(), 0.9); await onTheJob(() => salvage.haul(crate)); goTo('home', 0.9); continue; }
+    if (o === 'crate') { await onTheJob(() => salvage.haul(crate)); goTo('home', 0.9); continue; }
     if (o === 'table') { await onTheJob(() => (onTable.price !== undefined && onTable.at ? salvage : table).work(onTable)); goTo('home', 0.9); continue; }
     if (o === 'door' || o === room.door.hit) { const job = await atDoor(); if (job) await onTheJob(() => doJob(job)); layOut(); goTo('home', 0.9); continue; }
     const job = bench.find((j) => j.no === o || envs.get(j.no) === o);
@@ -762,7 +763,7 @@ async function atCabinet() {
 async function backRoom() { for (;;) {  const job = await back.visit(async (app) => { await useComputer(app); }, () => withStatus('bench').filter((j) => j.tech)); if (!job) return; if (job === 'vault') { game.story = true; try { await lastLock.work(); } finally { game.story = false; } applyState(); layOut(); continue; } await back.leave(); await onTheJob(() => doJob(job)); layOut(); } }
 // Everything that comes in comes in here. Returns a job if you carried exactly one to an empty bench.
 async function atDoor() {
-  const left = () => withStatus('left')[0], visit = () => withStatus('visiting')[0], parcels = () => state.orders.filter((o) => o.here), slot = () => withStatus('slot');
+  const left = () => !salvage.busy() && table.waiting()[0], visit = () => withStatus('visiting')[0], parcels = () => state.orders.filter((o) => o.here), slot = () => withStatus('slot');
   let first = true;
   for (;;) {
     if (visit()) { await onTheJob(() => table.answerDoor(visit())); return null; }
@@ -773,13 +774,13 @@ async function atDoor() {
     await goTo(only ? 'slot' : idle ? (held() ? 'door' : 'back') : 'floor', first ? 1 : 0.6);
     first = false;
     if (only) teach('Collect it', 'Tap the envelope in the basket.', 'Tap the envelope.');
-    else say(parcels().length ? 'Open the delivery' : left() ? 'They left it here' : 'The other side of the room', parcels().length ? 'Tap a box to cut the tape.' : left() ? 'Tap it to haul it to the side table.' : state.phase === 'prep' ? 'Nothing by the door. The shift hasn’t started.' : 'Nothing by the door. Tap the bed or the clock to end the night.');
-    const boxes = parcels().map((o) => cartonOf(o)), mine = slot().map((j) => envs.get(j.no)), big = left() && table.meshOf(left());
-    const o = await ask([...boxes, ...mine, ...(big ? [big] : []), ...(idle && state.phase === 'shift' ? [room.bed.hit, room.door.clockHit] : [])], [{ id: 'back', label: 'Turn back', kind: 'secondary' }, ...(mine.length && !only ? [{ id: 'mail', label: 'Collect the mail', kind: 'secondary' }] : []), ...(boxes.length ? [{ id: 'box', label: 'Open a box' }] : []), ...(idle && state.phase === 'shift' ? [{ id: 'sleep', label: 'End the night', icon: 'moon', kind: 'secondary' }] : [])], () => 'back', true);
+    else say(parcels().length ? 'Open the delivery' : left() ? 'Something outside' : 'The other side of the room', parcels().length ? 'Tap a box to cut the tape.' : left() ? 'They left it in the corridor.' : state.phase === 'prep' ? 'Nothing by the door. The shift hasn’t started.' : 'Nothing by the door. Tap the bed or the clock to end the night.');
+    const boxes = parcels().map((o) => cartonOf(o)), mine = slot().map((j) => envs.get(j.no)), big = left();
+    const o = await ask([...boxes, ...mine, ...(idle && state.phase === 'shift' ? [room.bed.hit, room.door.clockHit] : [])], [{ id: 'back', label: 'Turn back', kind: 'secondary' }, ...(mine.length && !only ? [{ id: 'mail', label: 'Collect the mail', kind: 'secondary' }] : []), ...(boxes.length ? [{ id: 'box', label: 'Open a box' }] : []), ...(big ? [{ id: 'big', label: 'Open the door', icon: 'door' }] : []), ...(idle && state.phase === 'shift' ? [{ id: 'sleep', label: 'End the night', icon: 'moon', kind: 'secondary' }] : [])], () => 'back', true);
     if (o === 'news') { first = true; continue; }
     if (o === 'back') return null;
     if (o === 'sleep' || o === room.bed.hit || o === room.door.clockHit) { await endNight(); return null; }
-    if (big && o === big) { await onTheJob(() => table.haul(left())); return null; }
+    if (o === 'big') { await onTheJob(() => table.haul(left())); return null; }
     if (o === 'box' || boxes.includes(o)) { await openParcel(parcels()[Math.max(0, boxes.indexOf(o))]); if (!parcels().length && !slot().length && !left()) return null; continue; }
     // Take the whole basket at once
     const list = slot(), had = withStatus('bench').length;
@@ -1400,7 +1401,7 @@ function frame(now) {
   if (!os.open && deskKey(state) !== tubeKey) paintTube();
   mood.hours = jobs.spent(state); mood.rain = 0.55 + 0.3 * Math.sin(state.night * 2.3 + mood.hours * 4) + 0.15 * Math.sin(mood.hours * 17); room.update(dt, mood);
   if (menuScene.on) sun.intensity = 7 * menuScene.outside(now / 1000, rig.calm);
-  table.update(dt, now / 1000); back.update(dt);
+  porter.update(dt); table.update(dt, now / 1000); back.update(dt);
   salvage.update(dt);
   shavings.update(dt);
   for (const s of Object.values(sparks)) s.update(dt);
@@ -1426,13 +1427,14 @@ const back = makeBackroom({ state, goTo, view, ask, say, persist, room, camera, 
 const techWork = makeTechBench({ state, rig, goTo, view, ask, hands, say, teach, world, camera, game }, back);
 const cabinet = makeCabinet(world, room.group.userData.shelf);
 const lastLock = makeVaultWork({ state, rig, goTo, view, ask, hands, say, teach, persist, game, wait, apply: applyState, rebuilt, cut: cutLastKey, finale }, back);
-const table = makeTable({ payday,
+const porter = makePorter({ world, room, rig, state, game, camera, goTo, view, ask, say, layOut, riders: () => withStatus('slot').map((j) => envs.get(j.no)).filter(Boolean), told(text) { ui.toast(text); persist(); game.news?.(); } });
+const table = makeTable({ payday, porter,
   world, room, state, rig, camera, game, mood, goTo, view, ask, hands, say, teach, tween, wait, flyTo, persist, hold, pivot, sizeHold, Inspecting, apply: applyState,
   cutKey: cutOne, recut(job, original, key) { const grab = new THREE.Group(); key.add(grab); key.userData.grab = grab; key.userData.recut = true; return workOn(job, original, key).then((o) => (o === 'restart' ? (scrap(), gear.vise.set(0), key.dispose(), cutOne(job, original)) : o)); },
 });
-const salvage = makeSalvage({ world, state, rig, camera, game, goTo, view, ask, hands, say, teach, tween, wait, flyTo, persist, pivot, sizeHold, Inspecting, apply: applyState }, table);
+const salvage = makeSalvage({ porter, world, state, rig, camera, game, goTo, view, ask, hands, say, teach, tween, wait, flyTo, persist, pivot, sizeHold, Inspecting, apply: applyState }, table);
 await step(0.72, 'Hanging up the keys');
-applyState(); layOut(); table.lay(); salvage.lay();
+applyState(); layOut(); table.lay(); salvage.lay(); porter.stand();
 applySettings(); room.window.setBlind(state.settings.blind ? 1 : 0);
 for (const l of scene.children) if (l.isLight) inLens(l);
 inLens(shavings.mesh);
@@ -1447,7 +1449,7 @@ requestAnimationFrame(frame);
 if (DEV) {
   Object.assign(window, {
     game, gameView: { renderer, camera, rig, scene, gear, goTo, STATIONS, work, machineView, room },
-    dev: { jump, pay: async (n, at = 'slot') => { await goTo(at, 0.5); state.money += n; await payday(n); }, get state() { return state; }, grant(s = {}) { Object.assign(state, s); for (const f of state.families) state.stock[f] ??= 24; applyState(); layOut(); persist(); }, jobs, eco, news, entry: storyById, cut: cutProfile, lay() { applyState(); layOut(); table.lay(); salvage.lay(); }, market, salvage, line, back, os },
+    dev: { jump, pay: async (n, at = 'slot') => { await goTo(at, 0.5); state.money += n; await payday(n); }, get state() { return state; }, grant(s = {}) { Object.assign(state, s); for (const f of state.families) state.stock[f] ??= 24; applyState(); layOut(); persist(); }, jobs, eco, news, entry: storyById, cut: cutProfile, lay() { applyState(); layOut(); table.lay(); salvage.lay(); porter.stand(); }, porter, table, market, salvage, line, back, os },
   });
 }
 // ---------- the opening, the ending, and the title between them ----------

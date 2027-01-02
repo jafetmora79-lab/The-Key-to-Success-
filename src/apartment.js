@@ -294,32 +294,34 @@ function rainWindow(g, fixed) {
 export const HATCH = { y: 1.3, w: 0.5, h: 0.3 };
 function frontDoor(g, fixed) {
   const d = new THREE.Group(); d.position.set(DOOR_X, 0, SOUTH); d.rotation.y = Math.PI; g.add(d);
-  const st = new THREE.Group(); d.add(st);
+  const st = new THREE.Group(); d.add(st); // what stays put: the frame, and the wall round it
+  // The leaf hangs on its left edge and swings into the room. Everything on it is built in the door's own space.
+  const swing = live(d, -0.43, 0, 0), L = new THREE.Group(); L.position.x = 0.43; swing.add(L); const lf = new THREE.Group(); L.add(lf);
   const body = painted(0x3b443f, 0x6a6f72, { chip: 0.5, rust: 0.5, cell: 0.005 }), frame = gun(), bolt = metal(0x858a8e, 0.45), { y: hy, w: hw, h: hh } = HATCH;
   for (const s of [-1, 1]) box(st, 0.07, 2.1, 0.13, frame, s * 0.47, 1.05, 0); box(st, 1.01, 0.07, 0.13, frame, 0, 2.095, 0); box(st, 0.94, 0.02, 0.14, metal(0x6b6f72), 0, 0.01, 0);
   // Leaf built round the opening the hatch will use, welded shut until then
-  const W = 0.86, lo = hy - hh / 2, hi = hy + hh / 2, leaf = (w, h, x, y) => box(st, w, h, 0.045, body, x, y, 0);
+  const W = 0.86, lo = hy - hh / 2, hi = hy + hh / 2, leaf = (w, h, x, y) => box(lf, w, h, 0.045, body, x, y, 0);
   leaf(W, lo - 0.02, 0, (lo + 0.02) / 2); leaf(W, 2.06 - hi, 0, (2.06 + hi) / 2); for (const s of [-1, 1]) leaf((W - hw) / 2, hh, s * (hw + (W - hw) / 2) / 2, hy);
-  const panel = (w, h, y) => { slab(st, [[-w / 2, -h / 2], [w / 2, -h / 2], [w / 2, h / 2], [-w / 2, h / 2]], 0.014, body, { bevel: 0.004, at: [0, y, 0.029] }); for (const sx of [-1, 1]) for (const sy of [-1, 1]) rod(st, 0.008, 0.008, 0.01, 6, bolt, sx * (w / 2 - 0.025), y + sy * (h / 2 - 0.025), 0.038); };
+  const panel = (w, h, y) => { slab(lf, [[-w / 2, -h / 2], [w / 2, -h / 2], [w / 2, h / 2], [-w / 2, h / 2]], 0.014, body, { bevel: 0.004, at: [0, y, 0.029] }); for (const sx of [-1, 1]) for (const sy of [-1, 1]) rod(lf, 0.008, 0.008, 0.01, 6, bolt, sx * (w / 2 - 0.025), y + sy * (h / 2 - 0.025), 0.038); };
   panel(0.72, 0.62, 0.45); panel(0.72, 0.34, 1.82);
   // Mail slot with a flap, and the wire basket under it
-  box(st, 0.34, 0.085, 0.012, metal(0x8c7a4c, 0.45), 0, 0.98, 0.03); box(st, 0.26, 0.03, 0.014, black(), 0, 0.98, 0.031, false);
-  const flap = live(d, 0, 0.997, 0.042); box(flap, 0.27, 0.036, 0.004, metal(0xa08a52, 0.4), 0, -0.018, 0);
-  const wire = metal(0x6f7478, 0.5); for (const [a, b] of [[[-0.19, 0.84, 0.03], [-0.19, 0.84, 0.2]], [[0.19, 0.84, 0.03], [0.19, 0.84, 0.2]], [[-0.19, 0.84, 0.2], [0.19, 0.84, 0.2]], [[-0.19, 0.78, 0.2], [0.19, 0.78, 0.2]], [[-0.19, 0.78, 0.03], [-0.19, 0.78, 0.2]], [[0.19, 0.78, 0.03], [0.19, 0.78, 0.2]]]) pipe(st, a, b, 0.004, wire, 5);
-  for (let i = 0; i < 9; i++) { pipe(st, [-0.19 + i * 0.0475, 0.78, 0.03], [-0.19 + i * 0.0475, 0.78, 0.2], 0.0025, wire, 4); pipe(st, [-0.19 + i * 0.0475, 0.78, 0.2], [-0.19 + i * 0.0475, 0.84, 0.2], 0.0025, wire, 4); }
+  box(lf, 0.34, 0.085, 0.012, metal(0x8c7a4c, 0.45), 0, 0.98, 0.03); box(lf, 0.26, 0.03, 0.014, black(), 0, 0.98, 0.031, false);
+  const flap = live(L, 0, 0.997, 0.042); box(flap, 0.27, 0.036, 0.004, metal(0xa08a52, 0.4), 0, -0.018, 0);
+  const wire = metal(0x6f7478, 0.5); for (const [a, b] of [[[-0.19, 0.84, 0.03], [-0.19, 0.84, 0.2]], [[0.19, 0.84, 0.03], [0.19, 0.84, 0.2]], [[-0.19, 0.84, 0.2], [0.19, 0.84, 0.2]], [[-0.19, 0.78, 0.2], [0.19, 0.78, 0.2]], [[-0.19, 0.78, 0.03], [-0.19, 0.78, 0.2]], [[0.19, 0.78, 0.03], [0.19, 0.78, 0.2]]]) pipe(lf, a, b, 0.004, wire, 5);
+  for (let i = 0; i < 9; i++) { pipe(lf, [-0.19 + i * 0.0475, 0.78, 0.03], [-0.19 + i * 0.0475, 0.78, 0.2], 0.0025, wire, 4); pipe(lf, [-0.19 + i * 0.0475, 0.78, 0.2], [-0.19 + i * 0.0475, 0.84, 0.2], 0.0025, wire, 4); }
   // Handle, locks, chain, peephole
-  rod(st, 0.028, 0.028, 0.014, 10, bolt, 0.36, 1.02, 0.03); const lever = live(d, 0.36, 1.02, 0.055); rod(lever, 0.008, 0.008, 0.045, 8, bolt, 0, 0, -0.015); box(lever, 0.12, 0.018, 0.016, bolt, -0.05, 0, 0.008);
-  rod(st, 0.022, 0.022, 0.02, 10, metal(0xa08a52), 0.36, 1.13, 0.032); rod(st, 0.018, 0.018, 0.02, 10, metal(0xa08a52), 0, 1.6, 0.03); rod(st, 0.008, 0.008, 0.022, 8, black(), 0, 1.6, 0.031, 'z');
-  box(st, 0.09, 0.02, 0.014, bolt, 0.33, 1.52, 0.032); box(st, 0.02, 0.05, 0.03, bolt, 0.45, 1.56, 0.07);
-  for (let i = 0; i < 9; i++) { const k = i / 8, c = add(st, new THREE.TorusGeometry(0.0085, 0.0025, 4, 7), bolt, 0.3 + k * 0.145, 1.52 + 0.04 * k - Math.sin(k * Math.PI) * 0.07, 0.055); c.rotation.set(i % 2 ? 1.5 : 0, 0.3, k * 2); }
-  const no = sign(d, 0.1, 0.05, [['3C', 0.95]], { bg: '#8c7a4c', fg: '#1b1712' }, 0, 1.72, 0.0385);
+  rod(lf, 0.028, 0.028, 0.014, 10, bolt, 0.36, 1.02, 0.03); const lever = live(L, 0.36, 1.02, 0.055); rod(lever, 0.008, 0.008, 0.045, 8, bolt, 0, 0, -0.015); box(lever, 0.12, 0.018, 0.016, bolt, -0.05, 0, 0.008);
+  rod(lf, 0.022, 0.022, 0.02, 10, metal(0xa08a52), 0.36, 1.13, 0.032); rod(lf, 0.018, 0.018, 0.02, 10, metal(0xa08a52), 0, 1.6, 0.03); rod(lf, 0.008, 0.008, 0.022, 8, black(), 0, 1.6, 0.031, 'z');
+  box(lf, 0.09, 0.02, 0.014, bolt, 0.33, 1.52, 0.032); box(st, 0.02, 0.05, 0.03, bolt, 0.45, 1.56, 0.07); for (const y of [0.3, 1.05, 1.8]) { rod(lf, 0.011, 0.011, 0.1, 8, bolt, -0.436, y, 0.03, 'y'); box(lf, 0.05, 0.08, 0.006, bolt, -0.4, y, 0.026); }
+  for (let i = 0; i < 9; i++) { const k = i / 8, c = add(lf, new THREE.TorusGeometry(0.0085, 0.0025, 4, 7), bolt, 0.3 + k * 0.145, 1.52 + 0.04 * k - Math.sin(k * Math.PI) * 0.07, 0.055); c.rotation.set(i % 2 ? 1.5 : 0, 0.3, k * 2); }
+  const no = sign(L, 0.1, 0.05, [['3C', 0.95]], { bg: '#8c7a4c', fg: '#1b1712' }, 0, 1.72, 0.0385);
   no.userData.keep = true;
   // Cover plate where the hatch goes
-  const cover = new THREE.Group(); d.add(cover); cover.userData.live = true;
+  const cover = new THREE.Group(); L.add(cover); cover.userData.live = true;
   slab(cover, [[-0.29, -0.18], [0.29, -0.18], [0.29, 0.18], [-0.29, 0.18]], 0.016, body, { bevel: 0.004, at: [0, hy, 0.029] }); for (const sx of [-1, -0.33, 0.33, 1]) for (const sy of [-1, 1]) rod(cover, 0.008, 0.008, 0.01, 6, bolt, sx * 0.265, hy + sy * 0.155, 0.039);
 
   // The service hatch
-  const hatch = live(d); hatch.visible = false;
+  const hatch = live(L); hatch.visible = false;
   const heavy = painted(0x2f3336, 0x9a7a1e, { chip: 0.4, rust: 0.3, cell: 0.004 }), shutter = live(hatch, 0, hy, 0.045), X = hw / 2;
   for (const s of [-1, 1]) { box(hatch, hw * 2 + 0.16, 0.05, 0.05, heavy, hw / 2 - 0.0, hy + s * (hh / 2 + 0.03), 0.045); box(hatch, 0.045, hh + 0.02, 0.05, heavy, s * (X + 0.025), hy, 0.035); }
   for (let i = 0; i < 8; i++) for (const s of [-1, 1]) rod(hatch, 0.009, 0.009, 0.012, 6, bolt, -X - 0.01 + i * 0.14, hy + s * (hh / 2 + 0.03), 0.074);
@@ -327,14 +329,12 @@ function frontDoor(g, fixed) {
   for (let i = 0; i < 3; i++) box(shutter, hw - 0.06, 0.02, 0.008, metal(0x62676a, 0.5), 0, -0.08 + i * 0.08, 0.01);
   box(shutter, 0.02, 0.14, 0.03, bolt, -X + 0.05, 0, 0.022); for (let i = 0; i < 9; i++) box(shutter, 0.022, 0.03, 0.001, mat(i % 2 ? 0x1a1a18 : 0xb58a1e), -X + 0.03 + i * 0.054, hh / 2 - 0.02, 0.0082, false);
   const latch = live(hatch, -X - 0.03, hy, 0.075); box(latch, 0.03, 0.1, 0.016, bolt, 0, 0, 0); rod(latch, 0.013, 0.013, 0.03, 8, metal(0xa83c28), 0, 0.045, 0.015); rod(latch, 0.01, 0.01, 0.02, 8, bolt, 0, 0, 0);
-  // Shelf on the outside, tray on the inside: one deck through the wall
-  const deck = metal(0x5d6265, 0.5, { rust: 0.45 }); box(hatch, hw - 0.01, 0.012, 0.5, deck, 0, hy - hh / 2 + 0.006, 0.0); box(hatch, hw - 0.01, 0.035, 0.008, deck, 0, hy - hh / 2 + 0.02, 0.25); for (const s of [-1, 1]) pipe(hatch, [s * 0.2, hy - hh / 2, 0.22], [s * 0.2, hy - hh / 2 - 0.16, 0.03], 0.007, bolt, 6);
-  // The corridor beyond: a little lit box
-  const hall = new THREE.Group(); d.add(hall); const hw2 = concrete();
-  box(hall, 2, 2.4, 0.06, hw2, 0, 1.2, -1.25); box(hall, 2, 0.05, 1.2, black(), 0, 0, -0.65); box(hall, 2, 0.05, 1.2, hw2, 0, 2.3, -0.65); for (const s of [-1, 1]) box(hall, 0.05, 2.4, 1.2, hw2, s, 1.2, -0.65);
-  box(hall, 0.5, 1.1, 0.03, painted(0x4a2f25), 0.1, 1.2, -1.2);
-  const lampOut = add(hall, new THREE.SphereGeometry(0.05, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffd98a }), -0.35, 2.05, -0.8, false); hall.visible = false;
-  const hallLight = new THREE.PointLight(0xffc873, 0, 2.6, 1.6); hallLight.position.set(-0.3, 1.75, -0.55); d.add(hallLight);
+  // Tray on the inside, and a ledge outside that folds flat against the door until the shutter opens
+  const deck = metal(0x5d6265, 0.5, { rust: 0.45 }), y0 = hy - hh / 2; box(hatch, hw - 0.01, 0.012, 0.28, deck, 0, y0 + 0.006, 0.11); box(hatch, hw - 0.01, 0.035, 0.008, deck, 0, y0 + 0.02, 0.25);
+  const ledge = live(hatch, 0, y0 + 0.006, -0.03); box(ledge, hw - 0.01, 0.012, 0.22, deck, 0, 0, -0.11); for (const s of [-1, 1]) box(ledge, 0.012, 0.03, 0.2, bolt, s * 0.2, -0.018, -0.1);
+  // The corridor beyond: third floor, one lamp, the neighbours' door
+  const hall = new THREE.Group(); d.add(hall); corridor(hall); bake(hall); hall.visible = false;
+  const hallLight = new THREE.PointLight(0xffc873, 0, 4.2, 1.3); hallLight.position.set(0.25, 1.95, -0.8); d.add(hallLight);
   const visitor = makeVisitor(); visitor.position.set(0, -0.14, -0.6); visitor.visible = false; d.add(visitor);
 
   // Mat, coat hook, wall clock above, fuse box, bulb over the door
@@ -345,11 +345,11 @@ function frontDoor(g, fixed) {
   for (const [x, l] of [[0.93, 0.5], [1.05, 0.62]]) { box(st, 0.02, 0.05, 0.05, bolt, x, 1.72, 0.03); slab(st, [[-0.05, 0], [0.05, 0], [0.11, -l], [-0.11, -l]], 0.06, mat(x < 1 ? 0x2c2f38 : 0x3d3526, { roughness: 1, wear: { cell: 0.007, grain: 0.7 } }), { bevel: 0.01, at: [x, 1.71, 0.07] }); }
   cyl(d, 0.05, 0.085, 0.07, 10, gun(), 0, 2.3, 0.5); pipe(d, [0, 2.33, 0.5], [0, 2.5, 0.5], 0.004, black()); add(d, new THREE.SphereGeometry(0.032, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffe6ae }), 0, 2.27, 0.5, false);
   const light = new THREE.PointLight(0xffc27a, 3.6, 4.5, 1.2); light.position.set(0.1, 1.95, 1.0); d.add(light);
-  bake(st); bake(hatch); bake(hall);
+  bake(st); bake(lf); bake(hatch);
   hatch.userData.live = false;
   const hit = box(d, 0.94, 2.1, 0.16, unseen, 0, 1.05, 0.0, false), slotHit = box(d, 0.44, 0.3, 0.3, unseen, 0, 0.93, 0.1, false), hatchHit = box(hatch, 0.66, 0.42, 0.14, unseen, 0, hy, 0.08, false);
   const at = (x, y, z) => d.localToWorld(V(x, y, z)); d.updateWorldMatrix(true, false);
-  let open = 0;
+  let open = 0, ajar = 0; const see = () => { hall.visible = open > 0.01 || ajar > 0.005; hallLight.intensity = ajar > 0.005 ? 3.2 : open > 0.01 ? 2 : 0; };
   const api = {
     group: d, hit, slotHit, hatchHit, clockHit: box(d, 0.34, 0.34, 0.1, unseen, -0.85, 1.95, 0.05, false), latch, visitor, light, hallLight, space: d,
     basket: (i = 0) => ({ p: at(0.02 * (i % 3) - 0.02, 0.795 + i * 0.012, 0.115), r: E(-0.12, Math.PI + 0.1 * (i % 3) - 0.08, 0) }),
@@ -357,7 +357,9 @@ function frontDoor(g, fixed) {
     shelfIn: at(0, hy - hh / 2 + 0.013, 0.12), shelfOut: at(0, hy - hh / 2 + 0.013, -0.24),
     flap(k) { flap.rotation.x = k * 1.1; },
     setHatch(owned) { hatch.visible = owned; cover.visible = !owned; },
-    slide(k) { open = k; shutter.position.x = k * (hw + 0.02); hall.visible = k > 0.01; hallLight.intensity = k > 0.01 ? 1.8 : 0; },
+    slide(k) { open = k; shutter.position.x = k * (hw + 0.02); ledge.rotation.x = -(1 - Math.min(1, k * 1.4)) * 1.52; see(); },
+    // The whole door. Envelopes waiting in the basket go round with it
+    swing(k, riders = []) { for (const o of riders) if (o.parent !== L) L.attach(o); ajar = k; swing.rotation.y = -k * 1.62; see(); }, get ajar() { return ajar; }, handle(k) { lever.rotation.z = k * 0.6; }, leaf: L, hall,
     turnLatch(k) { latch.rotation.z = -k * 1.5; },
     knock: 0,
     update(dt, t) {
@@ -368,6 +370,20 @@ function frontDoor(g, fixed) {
   };
   api.slide(0); api.turnLatch(0);
   return api;
+}
+
+// Lino, half-painted walls, a cage lamp and somebody else's door. Door space: -z is away from the room.
+function corridor(h) {
+  const wall = concrete(), dado = painted(0x35463f, 0x6a6a5c, { chip: 0.35, rust: 0.15, cell: 0.008 }), X0 = -2.1, X1 = 1.95, W = X1 - X0, mid = (X0 + X1) / 2, far = -1.55, iron = painted(0x4a4d4c, 0x4a3628, { chip: 0.5, rust: 0.6, cell: 0.004 }), trim = mat(0x24221f, { wear: { cell: 0.006, grain: 0.8 } });
+  box(h, W, 0.05, 1.5, mat(0x1c1b19), mid, -0.026, -0.82); const tiles = []; for (let i = 0; i < 17; i++) for (let k = 0; k < 6; k++) tiles.push([X0 + 0.12 + i * 0.24, -0.2 - k * 0.24, (i + k) % 2]); const a = mat(0x4c4539, { roughness: 0.75, wear: { cell: 0.008, grain: 0.9 } }), b = mat(0x2f2c29, { roughness: 0.75, wear: { cell: 0.008, grain: 0.9 } }); for (const [x, z, k] of tiles) box(h, 0.236, 0.003, 0.236, k ? a : b, x, -0.0015, z, false);
+  box(h, W, 1.1, 0.06, dado, mid, 0.55, far); box(h, W, 1.4, 0.055, wall, mid, 1.8, far); box(h, W, 0.03, 0.075, trim, mid, 1.11, far); box(h, W, 0.1, 0.08, trim, mid, 0.05, far); box(h, W, 0.06, 1.5, wall, mid, 2.5, -0.82); for (const x of [X0, X1]) { box(h, 0.06, 1.1, 1.5, dado, x, 0.55, -0.82); box(h, 0.055, 1.4, 1.5, wall, x, 1.8, -0.82); }
+  // 3B, across and a little along. Nobody has ever seen it open
+  const leaf = painted(0x4a2f25, 0x6a4a36, { chip: 0.3, rust: 0, cell: 0.005 }), dx = 0.62, z = far + 0.035; for (const s of [-1, 1]) box(h, 0.07, 2.06, 0.06, trim, dx + s * 0.45, 1.03, z); box(h, 0.97, 0.07, 0.06, trim, dx, 2.06, z); box(h, 0.84, 2.02, 0.03, leaf, dx, 1.01, z); for (const y of [0.48, 1.5]) slab(h, [[-0.28, -0.32], [0.28, -0.32], [0.28, 0.32], [-0.28, 0.32]], 0.012, leaf, { bevel: 0.004, at: [dx, y, z + 0.02] });
+  rod(h, 0.024, 0.028, 0.05, 10, metal(0xa08a52), dx - 0.33, 1.0, z + 0.04); rod(h, 0.011, 0.011, 0.02, 8, metal(0xa08a52), dx, 1.5, z + 0.03); const no = sign(h, 0.1, 0.05, [['3B', 0.95]], { bg: '#8c7a4c', fg: '#1b1712' }, dx, 1.72, z + 0.018); no.userData.keep = true; box(h, 0.6, 0.012, 0.3, mat(0x3a2a22, { roughness: 1, wear: { cell: 0.008, grain: 1 } }), dx, 0.006, z + 0.2); box(h, 0.84, 0.004, 0.002, new THREE.MeshBasicMaterial({ color: 0xd9a24a }), dx, 0.008, z + 0.018, false);
+  // Radiator, riser, fuse boxes, a notice nobody signed
+  for (let i = 0; i < 9; i++) box(h, 0.045, 0.52, 0.09, iron, -0.72 + i * 0.056, 0.42, far + 0.11); for (const y of [0.2, 0.62]) pipe(h, [-0.78, y, far + 0.11], [-0.2, y, far + 0.11], 0.014, iron, 6); for (const [x, q] of [[-0.95, 0.03], [-1.03, 0.018]]) pipe(h, [x, 0, far + 0.07], [x, 2.5, far + 0.07], q, iron); pipe(h, [X0, 2.38, far + 0.1], [X1, 2.38, far + 0.1], 0.026, iron); pipe(h, [-0.78, 0.2, far + 0.11], [-0.95, 0.2, far + 0.07], 0.012, iron, 6);
+  box(h, 0.3, 0.4, 0.08, green(), -1.4, 1.5, far + 0.06); for (let i = 0; i < 4; i++) box(h, 0.05, 0.07, 0.006, black(), -1.49 + i * 0.06, 1.55, far + 0.104, false); const note = sign(h, 0.2, 0.26, [['NOTICE', 0.2], ['STAIRS', 0.16], ['OUT OF', 0.16], ['ORDER', 0.16]], { bg: '#b3a888', fg: '#3a2418' }, -0.02, 1.5, far + 0.034); note.userData.keep = true; note.rotation.z = -0.04;
+  cyl(h, 0.06, 0.09, 0.05, 10, gun(), 0.25, 2.44, -0.8); add(h, new THREE.SphereGeometry(0.045, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffd98a }), 0.25, 2.38, -0.8, false); for (let i = 0; i < 6; i++) { const q = (i / 6) * 6.283; pipe(h, [0.25 + Math.cos(q) * 0.06, 2.43, -0.8 + Math.sin(q) * 0.06], [0.25 + Math.cos(q) * 0.045, 2.32, -0.8 + Math.sin(q) * 0.045], 0.003, gun(), 4); }
 }
 
 // Only ever seen through a slot: coat, collar, a face kept in shadow, and two gloved hands.
@@ -436,9 +452,10 @@ function upgrades(g) {
       box(o, 0.56, 0.4, 0.014, painted(0x3a444e), 1.62, 1.52, WALL_Z + 0.014); for (let i = 0; i < 7; i++) { const x = 1.4 + i * 0.073, l = 0.12 + (i * 7 % 5) * 0.03; box(o, 0.014, l, 0.01, steel, x, 1.68 - l / 2, WALL_Z + 0.03); box(o, 0.022, 0.08, 0.02, mat([0xb0452c, 0xc79a2e, 0x2f5d73][i % 3]), x, 1.66 - l - 0.03, WALL_Z + 0.03); } }),
     fitout2: make((o) => { const p = metal(0x555b60, 0.5, { rust: 0.05 }), e = metal(0x8a8f93, 0.4); for (let i = 0; i < 4; i++) { box(o, 0.012, 0.9, 0.62, p, WEST + 0.008, 0.48, -1.3 + i * 0.66); box(o, 0.016, 0.9, 0.02, e, WEST + 0.01, 0.48, -0.97 + i * 0.66); } box(o, 2.6, 0.006, 0.9, mat(0x23272b, { roughness: 0.8, wear: { cell: 0.02, grain: 0.3 } }), 0.1, 0.004, -0.65); box(o, 2.6, 0.007, 0.03, mat(0xc79a2e), 0.1, 0.005, -0.2); box(o, 2.6, 0.007, 0.03, mat(0xc79a2e), 0.1, 0.005, -1.1);
       for (const x of [-1.1, 1.3]) { box(o, 0.09, 0.05, 1.5, painted(0x2b2f33), x, CEIL - 0.03, 0.2); rod(o, 0.014, 0.014, 1.4, 8, new THREE.MeshBasicMaterial({ color: 0xf4f6ea }), x, CEIL - 0.06, 0.2); } box(o, 3.66, 0.006, 0.07, e, 0.15, TOP + 0.003, WALL_Z + 0.04); }),
-    picks: make((o) => { slab(o, [[-0.14, -0.09], [0.14, -0.09], [0.14, 0.09], [-0.14, 0.09]], 0.008, mat(0x3d2415, { roughness: 1 }), { plane: 'xz', bevel: 0.002, at: [TABLE.x + 0.14, TABLE.y + 0.005, TABLE.z + 0.34] }); for (let i = 0; i < 6; i++) { box(o, 0.008, 0.005, 0.12, steel, TABLE.x + 0.04 + i * 0.038, TABLE.y + 0.012, TABLE.z + 0.34); cyl(o, 0.008, 0.008, 0.006, 6, metal(0xa08a52), TABLE.x + 0.04 + i * 0.038, TABLE.y + 0.013, TABLE.z + 0.285); } }),
-    stand: make((o) => { const c = painted(0x2f3336, 0x9a7a1e); cyl(o, 0.17, 0.185, 0.02, 16, c, TABLE.x, TABLE.y + 0.01, TABLE.z); cyl(o, 0.16, 0.16, 0.006, 16, mat(0x1b1c1e), TABLE.x, TABLE.y + 0.023, TABLE.z); pipe(o, [TABLE.x - 0.2, TABLE.y, TABLE.z - 0.3], [TABLE.x - 0.2, TABLE.y + 0.42, TABLE.z - 0.3], 0.009, steel); pipe(o, [TABLE.x - 0.2, TABLE.y + 0.42, TABLE.z - 0.3], [TABLE.x - 0.05, TABLE.y + 0.45, TABLE.z - 0.14], 0.007, steel); const r = add(o, new THREE.TorusGeometry(0.05, 0.007, 6, 14), c, TABLE.x - 0.03, TABLE.y + 0.45, TABLE.z - 0.1); r.rotation.y = 0.8; }),
-    heavy: make((o) => { const c = painted(0x6a5a30); box(o, 0.76, 0.02, 0.96, metal(0x565b5e, 0.5, { rust: 0.3 }), TABLE.x, TABLE.y - 0.008, TABLE.z); for (const s of [-1, 1]) { box(o, 0.07, 0.07, 0.07, c, TABLE.x - 0.2, TABLE.y + 0.035, TABLE.z + s * 0.4); rod(o, 0.012, 0.012, 0.12, 8, steel, TABLE.x - 0.2, TABLE.y + 0.045, TABLE.z + s * 0.35); for (const q of [-1, 1]) box(o, 0.07, 0.72, 0.07, c, TABLE.x + q * 0.31, 0.38, TABLE.z + s * 0.41); } }),
+    // The roll hangs over the front edge, out of the way of whatever stands on top
+    picks: make((o) => { const X = TABLE.x + 0.368, Z = TABLE.z + 0.28; slab(o, [[-0.13, -0.19], [0.13, -0.19], [0.13, 0], [-0.13, 0]], 0.007, mat(0x3d2415, { roughness: 1 }), { plane: 'zy', bevel: 0.002, at: [X, TABLE.y + 0.004, Z] }); box(o, 0.05, 0.004, 0.26, mat(0x3d2415, { roughness: 1 }), X - 0.022, TABLE.y + 0.0022, Z); for (let i = 0; i < 6; i++) { const z = Z - 0.095 + i * 0.038; box(o, 0.005, 0.11, 0.008, steel, X + 0.006, TABLE.y - 0.09, z); cyl(o, 0.007, 0.007, 0.03, 6, metal(0xa08a52), X + 0.006, TABLE.y - 0.04, z); } box(o, 0.004, 0.012, 0.25, mat(0x6b4a30), X + 0.009, TABLE.y - 0.1, Z); }),
+    stand: make((o) => { const c = painted(0x2f3336, 0x9a7a1e); cyl(o, 0.17, 0.185, 0.02, 16, c, TABLE.x, TABLE.y + 0.01, TABLE.z); cyl(o, 0.16, 0.16, 0.006, 16, mat(0x1b1c1e), TABLE.x, TABLE.y + 0.023, TABLE.z); pipe(o, [TABLE.x - 0.33, TABLE.y, TABLE.z - 0.42], [TABLE.x - 0.33, TABLE.y + 0.5, TABLE.z - 0.42], 0.009, steel); pipe(o, [TABLE.x - 0.33, TABLE.y + 0.5, TABLE.z - 0.42], [TABLE.x - 0.34, TABLE.y + 0.54, TABLE.z - 0.22], 0.007, steel); const r = add(o, new THREE.TorusGeometry(0.05, 0.007, 6, 14), c, TABLE.x - 0.34, TABLE.y + 0.54, TABLE.z - 0.17); r.rotation.y = 1.5; /* the arm folds back against the wall */ }),
+    heavy: make((o) => { const c = painted(0x6a5a30); box(o, 0.76, 0.02, 0.96, metal(0x565b5e, 0.5, { rust: 0.3 }), TABLE.x, TABLE.y - 0.008, TABLE.z); for (const s of [-1, 1]) { box(o, 0.07, 0.07, 0.07, c, TABLE.x - 0.28, TABLE.y + 0.035, TABLE.z + s * 0.44); rod(o, 0.012, 0.012, 0.05, 8, steel, TABLE.x - 0.28, TABLE.y + 0.045, TABLE.z + s * 0.39); for (const q of [-1, 1]) box(o, 0.07, 0.72, 0.07, c, TABLE.x + q * 0.31, 0.38, TABLE.z + s * 0.41); } }),
   };
 }
 

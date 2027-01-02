@@ -1,7 +1,8 @@
 // Containers you bought: in by the door, unwrapped on the side table, opened, and emptied by hand.
 import * as THREE from '../vendor/three.module.js';
-import { makeContainer, makeItem, Rings, Sweep, Cells, Force } from './containers.js';
-import { wrapping, crumple } from './crates.js';
+import { makeContainer, makeItem, Rings, Sweep, Cells, Force, bend } from './containers.js';
+import { crumple } from './crates.js';
+import { wrapFor } from './packing.js';
 import './things.js';
 import { Latches, Dial, Sliders } from './mechs.js';
 import { TABLE } from './apartment.js';
@@ -19,8 +20,6 @@ const TEXT = {
   dial: ['Find the dead spots', 'Turn the dial. The gauge climbs as you get close. Let go when it turns green.', 'Turn, and let go on green.'],
   sliders: ['Clear the channel', 'Slide the bars until every gap is in the middle. Each bar drags the one below it. Start at the top.', 'Gaps to the middle. Top bar first.'],
 };
-const SPOTS = [[-1.2, 1.4, 0.25], [-1.2, 0.82, -0.1], [-1.78, 0.98, 0.3], [0.62, 1.42, 0.2]];
-const mute = new Proxy({}, { get: () => () => {} });
 
 // Dust from under a lid nobody has lifted for years
 function makeDust(world) {
@@ -38,35 +37,38 @@ class Turning { constructor(o) { this.o = o; } down(e) { this.x = e.nx; } move(e
 
 import { lockState, setLock } from './keep.js';
 export function makeSalvage(c, table) {
-  const { world, state, rig, goTo, view, ask, hands, say, teach, tween, wait, flyTo, persist, pivot, sizeHold, Inspecting } = c, { around, plateView, top } = table.help;
+  const { world, state, rig, goTo, view, ask, hands, say, teach, tween, wait, flyTo, persist, pivot, sizeHold, Inspecting, porter } = c, { around, plateView, top } = table.help;
   const shown = new Map(), dust = makeDust(world);
   const step = (s) => { c.game.step = s; }, type = (x) => boxById(x.kind);
   function boxOf(x) {
     let b = shown.get(x.no); if (b) return b;
     b = makeContainer(x.kind); shown.set(x.no, b); world.add(b.group); b.entry = { box: {} };
-    b.idle = new MECH[type(x).lock](b.plate, { rig, finish() {}, sfx: mute, seed: Math.abs(x.no), hard: type(x).hard }); setLock(b.idle, x.lock); b.idle.update(0);
-    if (x.packed) { b.wrap = wrapping(b.size, type(x).large); b.group.add(b.wrap); for (const o of b.group.children) if (o !== b.wrap) { o.userData.was = o.visible; o.visible = false; } }
-    return b;
+    // The lock is built once, with the box, and stays on it
+    b.mech = new MECH[type(x).lock](b.plate, { rig, seed: Math.abs(x.no), hard: type(x).hard, help: owns(state, 'picks') }); if (x.lock?.k === 'seals') { x.blows = x.lock; delete x.lock; } setLock(b.mech, x.lock); b.mech.update(0.5); if (x.blows) bend(b.plate, 3 - x.blows.v[0]);
+    if (x.packed) { b.wrap = wrapFor(b, type(x)); b.group.add(b.wrap); for (const o of b.group.children) if (o !== b.wrap) { o.userData.was = o.visible; o.visible = false; } }
+    porter.measure(b, type(x).kg, !!type(x).large); b.grab = b.wrap?.userData.hit; return b;
   }
   const unhide = (b) => { for (const o of b.group.children) if (o !== b.wrap && o.userData.was !== undefined) o.visible = o.userData.was; };
-  const here = () => state.crates.filter((x) => x.at === 'here'), onTable = () => state.crates.find((x) => x.at === 'table');
+  const inner = (x) => !x.price, here = () => state.crates.filter((x) => x.at === 'here' && !porter.expecting(shown.get(x.no)) && shown.get(x.no) !== lifted), onTable = () => state.crates.find((x) => x.at === 'table');
   const busy = () => !!onTable() || state.jobs.some((j) => j.status === 'table');
-  function stand() { here().forEach((x, i) => { const b = boxOf(x), [px, pz, a] = SPOTS[i % 4]; world.attach(b.group); b.group.position.set(px, 0, pz); b.group.rotation.set(0, Math.PI + a, 0); b.group.scale.setScalar(1); }); }
-  const scar = (b) => { if (!b.scarred) { b.scarred = true; b.plate.rotation.z = -0.34; b.plate.position.y -= 0.008; b.plate.rotation.x = 0.16; } };
+  let lifted = null; porter.source(() => here().filter((x) => !inner(x)).map(boxOf));
+  function stand() { porter.stand(); porter.standInside(here().filter(inner).map(boxOf)); }
+  const scar = (b) => bend(b.plate, 3);
   const front = (x) => !!boxOf(x).lid && ['hotel', 'oldsafe', 'private', 'safe'].includes(x.kind);
 
   const api = {
-    here, onTable, busy, stand, reset() { for (const b of shown.values()) b.group.removeFromParent(); shown.clear(); api.lay(); },
-    lay() { stand(); const x = onTable(); if (x) { const b = boxOf(x); b.group.position.set(TABLE.x, top(), TABLE.z); b.group.rotation.set(0, FRONT, 0); if (x.open) { if (x.broke) scar(b); b.open(1); fill(x, b, true); } } },
-    update(dt) { dust.update(dt); },
+    here, onTable, busy, stand, boxFor: (x) => boxOf(x), reset() { for (const b of shown.values()) b.group.removeFromParent(); shown.clear(); api.lay(); },
+    lay() { stand(); const x = onTable(); if (x) { const b = boxOf(x); porter.seat(b, top()); if (x.open) { if (x.broke) scar(b); b.open(1); fill(x, b, true); } } },
+    update(dt) { dust.update(dt); const x = onTable(), m = x && shown.get(x.no)?.mech; if (m && !m.live) m.update(dt); },
     meshes: () => here().map((x) => boxOf(x).group), crateOf: (g) => here().find((x) => shown.get(x.no)?.group === g || shown.get(x.no) === g),
-    arrive() { stand(); sfx.steps(3); setTimeout(() => sfx.thump(), 1200); ui.toast('A container, left inside your door.'); },
-    // Camera on the things waiting by the door
-    look: () => { const list = here(), [x, z] = SPOTS[0], s = boxOf(list[0]).size, two = list.length > 1; return view(V(x - 0.3, 0, two ? 0.55 : z - 0.3), V(x + 0.3, Math.max(0.35, s.y + 0.15), z + 0.2), Math.PI + 0.5, 0.5, 38, 1.1); },
+    arrive(x) { porter.arrive(boxOf(x), `${type(x).name}: delivered. It is outside your door.`); },
+    // A box that came out of another one stands inside already
+    look: () => { const x = here()[0]; if (!inner(x)) return 'door'; const p = boxOf(x).group.position; return view(V(p.x - 0.3, 0, p.z - 0.3), V(p.x + 0.3, 0.4, p.z + 0.2), Math.PI + 0.6, 0.5, 38, 1.1); },
     async haul(x) {
-      const b = boxOf(x); x.at = 'table'; persist(); step('haul'); sfx.thump();
-      await flyTo(b.group, c.camera, { p: V(0, -0.28, -0.95), r: E(0.35, 0, 0), seconds: 0.8 });
-      const go = goTo(around(0.1, 0.36, FRONT, b), 1); await wait(0.45); await flyTo(b.group, world, { p: V(TABLE.x, top(), TABLE.z), r: E(0, FRONT, 0), arc: 0.08, seconds: 0.7 }); sfx.thump(); if (type(x).large) rig.shake = 0.02; await go; stand();
+      const b = boxOf(x); if (lifted || porter.carrying) return; if (x.packed === false && b.wrap) { b.wrap.removeFromParent(); b.wrap = null; }
+      if (inner(x)) { stand(); await goTo(api.look(), 0.7); } else if (!await porter.fetch(b, type(x).name, `From ${market.sellerById(x.seller).name}. ${type(x).large ? 'They left it on a trolley.' : ''}`)) return;
+      // It is only on the table, as far as the save knows, once it stands there. Until then it is still by the door
+      lifted = b; try { if (!await porter.bring(b, top(), () => goTo(around(0.1, 0.36, FRONT, b), 0.8))) return; x.at = 'table'; persist(); } finally { lifted = null; }
       await api.work(x);
     },
     async work(x) {
@@ -92,13 +94,12 @@ export function makeSalvage(c, table) {
 
   async function solve(x, b, force, old) {
     const t = type(x), text = force ? ['Force it', 'Hold to draw the hammer back, let go to strike. Amber breaks a seal. Red breaks a seal and whatever is behind it.', 'Hold, and let go on amber.'] : TEXT[t.lock] || table.help.TEXT[t.lock];
-    step('puzzle'); b.idle?.g.removeFromParent(); b.idle = null;
-    await goTo(plateView(b), 0.7); if (!old) teach(...text);
+    step('puzzle'); await goTo(plateView(b), 0.7); // the lock you saw from a step back is the one you put your hands on if (!old) teach(...text);
     if (old) { say(old.name, 'It goes in as if it had never been out.'); const k = makeItem(old); b.plate.add(k); k.rotation.set(Math.PI / 2, 0, 0); k.scale.setScalar(1.3 / Math.max(k.userData.size.x, k.userData.size.z)); await tween(0.7, (q) => k.position.set(0, 0, 1.4 - q)); sfx.click(); await tween(0.5, (q) => { k.rotation.z = q * 1.5; }); sfx.unlock(); await wait(0.5); k.removeFromParent(); }
-    let r; c.game.keep = () => { x.lock = lockState(b.mech); if (!x.lock) delete x.lock; }; // what has given stays given
-    try { r = old ? 'open' : await hands((done) => (b.mech = c.game.mech = new (force ? Force : MECH[t.lock])(b.plate, { rig, finish: done, sfx, seed: Math.abs(x.no), hard: t.hard, help: owns(state, force ? 'stand' : 'picks') }), setLock(b.mech, x.lock), b.mech), (done, m) => [...(force ? [] : [{ label: 'Step back', kind: 'secondary', onClick: () => done('back') }]), ...(t.lock === 'sweep' && !force ? [{ label: 'Press', onClick: () => m.down() }] : [])]); } finally { if (!old) c.game.keep(); c.game.keep = null; }
-    if (r === 'back') { b.idle = b.mech; goTo(around(0.1, 0.36, FRONT, b), 0.5); return; }
-    x.open = true; delete x.lock; if (force) { x.broke = true; scar(b); } if (r === 'ruined') market.ruin(x); // settled before you see it
+    let r; const m = force ? null : b.mech, key = force ? 'blows' : 'lock'; c.game.keep = () => { const s = lockState(c.game.mech); if (s) x[key] = s; else delete x[key]; }; // what has given stays given
+    try { r = old ? 'open' : await hands((done) => { if (!force) return (c.game.mech = m.wake({ finish: done, sfx, help: owns(state, 'picks') })); const f = (c.game.mech = new Force(b.plate, { finish: done, sfx, help: owns(state, 'stand') })); setLock(f, x.blows); return f; }, (done, m) => [...(force ? [] : [{ label: 'Step back', kind: 'secondary', onClick: () => done('back') }]), ...(t.lock === 'sweep' && !force ? [{ label: 'Press', onClick: () => m.down() }] : [])]); } finally { if (!old) c.game.keep(); c.game.keep = null; }
+    if (r === 'back') { goTo(around(0.1, 0.36, FRONT, b), 0.5); return; }
+    x.open = true; delete x.lock; delete x.blows; if (force) { x.broke = true; scar(b); } if (r === 'ruined') market.ruin(x); // settled before you see it
     const up = market.opened(state, x); persist(); c.apply(); fill(x, b);
     step('open-box'); goTo(around(0.1, front(x) ? 0.34 : 0.72, FRONT, b, 0.06), 1); say(r === 'ruined' ? 'That went through more than the lock.' : force ? 'The plate comes away.' : 'It gives.', 'Slowly.');
     await wait(0.45); sfx.creak(); sfx.hinge(); dust.puff(V(TABLE.x, top() + b.size.y * 0.7, TABLE.z), b.size.x); await tween(1.3, (k) => b.open(k * k * (3 - 2 * k)));
@@ -132,7 +133,7 @@ export function makeSalvage(c, table) {
     await goTo(around(0.1, 0.5, FRONT, b), 0.4);
     if (r && x.price) await ui.note(t.name, [`Purchase price: ${dollars(r.price)}`, `Items recovered: ${r.count}`, `Resale value: ${dollars(r.resale)}`, `If you sell it all: ${r.profit < 0 ? 'a loss of ' : 'a profit of '}${dollars(Math.abs(r.profit))}`].join('\n'), [{ id: 'ok', label: 'Break up the box' }], false);
     sfx.smash(0.4); await tween(0.4, (k) => { b.group.scale.set(1, 1 - k * 0.97, 1); }); b.group.removeFromParent(); shown.delete(x.no);
-    stand();
+    stand(); void view;
   }
   async function take(x, m, seconds = 0.4) {
     const got = market.takeItem(state, x, m.userData.it.uid); persist(); c.apply(); sfx.clink();

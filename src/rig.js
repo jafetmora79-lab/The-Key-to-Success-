@@ -88,6 +88,11 @@ export class Rig {
     });
     if (this.station === station) this.moving = false;
   }
+  // Held by something else for a while: eye and what it looks at, given directly. go() carries on from wherever that ends
+  free(eye, look, fov = this.now.fov) {
+    const d = eye.clone().sub(look), dist = Math.max(0.05, d.length()); let yaw = Math.atan2(d.x, d.z); const was = this.now.yaw; yaw += Math.round((was - yaw) / (2 * Math.PI)) * 2 * Math.PI;
+    this.station = null; this.moving = false; this.zoom.x = this.zoom.y = 0; this.zoom.k = 1; this.#set({ target: look, yaw, pitch: Math.asin(d.y / dist), dist, fov, skew: 0, lift: 0, still: 0 });
+  }
   #offset(yaw, pitch, dist) {
     return new THREE.Vector3(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)).multiplyScalar(dist);
   }

@@ -1,6 +1,6 @@
 // The side table: what comes through the hatch, how it gets opened, and what you do about what's inside.
 import * as THREE from '../vendor/three.module.js';
-import { makeContainer, makeItem, keyPlate, Rings, Sweep, Cells, Force } from './containers.js';
+import { makeContainer, makeItem, keyPlate, Rings, Sweep, Cells, Force, bend } from './containers.js';
 import { TABLE, DOOR_X } from './apartment.js';
 import { storyById } from './story.js';
 import { clientById } from './clients.js';
@@ -25,32 +25,30 @@ const LINES = { ruined: 'That went through more than the lock.', open: 'It gives
 // c: what main.js lends out. See the call for the list.
 import { lockState, setLock } from './keep.js';
 export function makeTable(c) {
-  const { world, room, state, rig, goTo, view, ask, hands, say, teach, tween, wait, flyTo, persist, hold, pivot, sizeHold, Inspecting, mood } = c, door = room.door;
+  const { world, room, state, rig, goTo, view, ask, hands, say, teach, tween, wait, flyTo, persist, hold, pivot, sizeHold, Inspecting, mood, porter } = c, door = room.door;
   const shown = new Map(); // job number -> container
   const meshOf = (job) => shown.get(job.no)?.group;
   const top = () => TABLE.y + (owns(state, 'stand') ? 0.027 : 0.003);
   const out = (job) => (job.out ||= { opened: false, broke: false, ruined: false, looked: [], took: [], read: false });
   function boxOf(job) {
     let b = shown.get(job.no);
-    if (!b) { b = makeContainer(job.box); b.entry = storyById(job.ref); shown.set(job.no, b); world.add(b.group); if (b.entry.box.lock === 'key') b.keyed = keyPlate(b.plate); else { b.idle = new { rings: Rings, sweep: Sweep, cells: Cells }[b.entry.box.lock](b.plate, { rig, finish() {}, sfx: mute, seed: job.no, hard: b.entry.box.hard }); setLock(b.idle, job.lock); b.idle.update(0); } }
+    if (!b) { b = makeContainer(job.box); b.entry = storyById(job.ref); shown.set(job.no, b); world.add(b.group); if (b.entry.box.lock === 'key') b.keyed = keyPlate(b.plate); else { b.mech = new { rings: Rings, sweep: Sweep, cells: Cells }[b.entry.box.lock](b.plate, { rig, seed: job.no, hard: b.entry.box.hard, help: owns(state, 'picks') }); if (job.lock?.k === 'seals') { job.blows = job.lock; delete job.lock; } setLock(b.mech, job.lock); b.mech.update(0.5); } if (job.blows) bend(b.plate, 3 - job.blows.v[0]); porter.measure(b, job.large ? 60 : 4, !!job.large); }
     return b;
   }
-  const mute = new Proxy({}, { get: () => () => {} });
-  const onTable = { get p() { return V(TABLE.x, top(), TABLE.z); }, r: E(0, FRONT, 0) };
-  const inDoor = (b) => ({ p: V(DOOR_X + 0.78, 0, 1.55), r: E(0, Math.PI + 0.25, 0), b });
-  const put = (b, t) => { world.attach(b.group); b.group.position.copy(t.p); b.group.rotation.copy(t.r); b.group.scale.setScalar(1); };
+  let lifted = null; porter.source(() => state.jobs.filter((j) => j.status === 'left').map(boxOf).filter((b) => b !== lifted && !porter.expecting(b)));
   const drop = (job) => { shown.get(job.no)?.group.removeFromParent(); shown.delete(job.no); };
   const around = (pad = 0.1, pitch = 0.36, yaw = FRONT, b = null, up = 0) => { const s = b.size; return view(V(TABLE.x - s.z / 2, TABLE.y - 0.02 - s.x * 0.3, TABLE.z - s.x / 2 - pad), V(TABLE.x + s.z / 2, TABLE.y + s.y + pad + up, TABLE.z + s.x / 2 + pad), yaw, pitch, 32, 0.9); };
   function plateView(b) { b.plate.updateWorldMatrix(true, false); const m = V(0, -0.08, 0).applyMatrix4(b.plate.matrixWorld), s = b.plate.scale.x * 1.5; return { ...view(V(m.x, m.y - s, m.z - s), V(m.x, m.y + s, m.z + s), FRONT, 0.14, 22, 0.35), still: true, sun: 1.7, from: [2.6, 2.4, 1.2] }; }
 
   const api = {
-    meshOf, help: { around, plateView, seatAt: (b) => seatAt(b), TEXT, top }, update(dt) { for (const b of shown.values()) if (b.seat) b.seat(dt); },
+    meshOf, help: { around, plateView, TEXT, top }, update(dt) { for (const b of shown.values()) if (b.mech && !b.mech.live) b.mech.update(dt); },
     reset() { for (const b of shown.values()) b.group.removeFromParent(); shown.clear(); door.slide(0); door.turnLatch(0); door.visitor.visible = false; api.lay(); },
     lay() { // after loading a save
-      for (const j of state.jobs) { if (j.status === 'left') put(boxOf(j), inDoor()); if (j.status === 'table') { const b = boxOf(j); put(b, onTable); if (out(j).opened) afterOpen(b, j); } }
+      for (const j of state.jobs) { if (j.status === 'table') { const b = boxOf(j); porter.seat(b, top()); if (out(j).opened) afterOpen(b, j); } }
     },
     knock(job) { void job; mood.quiet = true; setTimeout(() => { sfx.knock(3); door.knock = 1.5; }, 900); },
-    left(job) { put(boxOf(job), inDoor()); sfx.steps(4); setTimeout(() => sfx.thump(), 1700); ui.toast('Something heavy is set down inside your door.'); },
+    left(job) { porter.arrive(boxOf(job), 'Something heavy has been left outside your door.'); },
+    waiting: () => state.jobs.filter((j) => j.status === 'left' && !porter.expecting(shown.get(j.no))),
 
     // ---------- the hatch ----------
     async fitHatch() {
@@ -84,16 +82,13 @@ export function makeTable(c) {
       await wait(0.3);
       await ask([b.hit, door.hatchHit], [{ id: 'take', label: `Take the ${BOXES[job.box]}` }]);
       if (!nobody) { sfx.steps(5); tween(0.9, (k) => { v.position.x = -k * 0.9; }).then(() => (v.visible = false)); }
-      job.status = 'table'; persist();
-      await flyTo(b.group, c.camera, { p: V(0, -0.2, -0.62), r: E(0.5, 0, 0), seconds: 0.6 });
-      sfx.shutter(); tween(0.5, (k) => door.slide(1 - k)).then(() => { sfx.latch(); tween(0.2, (k) => door.turnLatch(1 - k)); });
-      await seatAt(b);
+      setTimeout(() => { sfx.shutter(); tween(0.5, (k) => door.slide(1 - k)).then(() => { sfx.latch(); tween(0.2, (k) => door.turnLatch(1 - k)); }); }, 1500);
+      await porter.bring(b, top(), () => goTo(around(0.1, 0.36, FRONT, b), 0.8)); job.status = 'table'; persist();
       await api.work(job);
     },
     async haul(job) {
-      const b = boxOf(job); job.status = 'table'; persist(); sfx.thump();
-      await flyTo(b.group, c.camera, { p: V(0, -0.28, -0.95), r: E(0.35, 0, 0), seconds: 0.9 });
-      await seatAt(b); rig.shake = 0.02;
+      const b = boxOf(job); if (lifted || porter.carrying || !await porter.fetch(b, job.name, 'No note, no name. It is on a trolley.')) return;
+      lifted = b; try { if (!await porter.bring(b, top(), () => goTo(around(0.1, 0.36, FRONT, b), 0.8))) return; job.status = 'table'; persist(); } finally { lifted = null; }
       await api.work(job);
     },
 
@@ -116,23 +111,18 @@ export function makeTable(c) {
   };
   const game = (step) => { c.game.step = step; };
   const hatchView = (wide = 0) => view(V(DOOR_X - 0.36 - wide, 1.02 - wide * 0.4, 1.6), V(DOOR_X + 0.36 + wide, 1.66 + wide * 0.7, 1.6), Math.PI, 0.12, 40, 1);
-  async function seatAt(b) { const go = goTo(around(0.1, 0.36, FRONT, b), 1); await wait(0.45); await flyTo(b.group, world, { ...at(onTable), arc: 0.08, seconds: 0.7 }); sfx.thump(); await go; }
-  const at = (t) => ({ p: t.p, r: t.r });
-
   async function puzzle(job, b, lock) {
-    game('puzzle'); b.idle?.g.removeFromParent(); b.idle = null;
-    await goTo(plateView(b), 0.7);
+    game('puzzle'); await goTo(plateView(b), 0.7);
     teach(...TEXT[lock]);
-    let r; c.game.keep = () => { job.lock = lockState(b.mech); if (!job.lock) delete job.lock; };
-    try { r = await hands((done) => (b.mech = c.game.mech = new { rings: Rings, sweep: Sweep, cells: Cells }[lock](b.plate, { rig, finish: done, sfx, seed: job.no, hard: b.entry.box.hard, help: owns(state, 'picks') }), setLock(b.mech, job.lock), b.mech), (done, m) => [{ label: 'Step back', kind: 'secondary', onClick: () => done('back') }, ...(lock === 'sweep' ? [{ label: 'Press', onClick: () => m.down() }] : [])]); } finally { c.game.keep(); c.game.keep = null; }
+    let r; const keep = (k) => () => { const s = lockState(c.game.mech); if (s) job[k] = s; else delete job[k]; }; c.game.keep = keep('lock');
+    try { r = await hands((done) => (c.game.mech = b.mech.wake({ finish: done, sfx, help: owns(state, 'picks') })), (done, m) => [{ label: 'Step back', kind: 'secondary', onClick: () => done('back') }, ...(lock === 'sweep' ? [{ label: 'Press', onClick: () => m.down() }] : [])]); } finally { c.game.keep(); c.game.keep = null; }
     if (r === 'open') return lift(job, b);
-    b.idle = b.mech;
   }
   async function force(job, b) {
-    game('force'); for (const m of [b.idle, b.mech]) m?.g.removeFromParent(); b.keyed?.g.removeFromParent(); b.idle = null;
-    await goTo(plateView(b), 0.7);
+    game('force'); await goTo(plateView(b), 0.7);
     teach('Force it', 'Hold to draw the hammer back, let go to strike. Amber breaks a seal. Red breaks a seal and whatever is behind it.', 'Hold, and let go on amber.');
-    const o = out(job), r = await hands((done) => (b.mech = c.game.mech = new Force(b.plate, { rig, finish: done, sfx, help: owns(state, 'stand') })));
+    const o = out(job); let r; c.game.keep = () => { const s = lockState(c.game.mech); if (s) job.blows = s; else delete job.blows; };
+    try { r = await hands((done) => { const f = (c.game.mech = new Force(b.plate, { finish: done, sfx, help: owns(state, 'stand') })); setLock(f, job.blows); return f; }); } finally { c.game.keep(); c.game.keep = null; }
     o.broke = true; o.ruined = r === 'ruined';
     await lift(job, b, r);
   }
@@ -171,8 +161,8 @@ export function makeTable(c) {
   function fill(b, job) {
     const o = out(job), items = b.entry.box.items; b.items = items.map((it, i) => { const m = makeItem(it); b.group.add(m); const fit = Math.min(1, b.room / Math.max(m.userData.size.x, m.userData.size.z)); m.scale.setScalar(fit); m.position.copy(b.spot(i, items.length)); m.rotation.y = ((i * 37) % 9 - 4) * 0.05; m.visible = !o.took.includes(it.name); Object.assign(m.userData, { it, home: m.position.clone(), turn: m.rotation.clone(), fit }); return m; });
   }
-  function scar(b) { if (!b.scarred) { b.scarred = true; b.plate.rotation.z = -0.34; b.plate.position.y -= 0.008; b.plate.rotation.x = 0.16; } }
-  function afterOpen(b, job) { fill(b, job); b.open(1); b.idle?.g && !out(job).broke; if (out(job).broke) scar(b); }
+  const scar = (b) => bend(b.plate, 3);
+  function afterOpen(b, job) { fill(b, job); b.open(1); if (out(job).broke) scar(b); }
   async function lift(job, b, how = 'open') {
     const o = out(job); o.opened = true; if (o.broke) scar(b); fill(b, job); persist();
     game('open-box');
@@ -220,11 +210,9 @@ export function makeTable(c) {
   async function away(job, b) {
     game('return');
     if (job.large) {
-      await flyTo(b.group, c.camera, { p: V(0, -0.28, -0.95), r: E(0.35, 0, 0), seconds: 0.7 }); goTo('floor', 1); await wait(0.6);
-      await flyTo(b.group, world, { ...at(inDoor()), seconds: 0.7 }); sfx.thump(); say('By the door', 'They’ll let themselves in. They always do.'); await wait(1.1); sfx.steps(3);
-      await tween(0.6, (k) => { b.group.position.y = -k * 0.001; b.group.scale.setScalar(1 - k * 0.999); });
+      say('Back to the corridor', 'They’ll come for it. They always do.'); await porter.takeOut(b, top());
     } else {
-      await flyTo(b.group, c.camera, { p: V(0, -0.2, -0.62), r: E(0.5, 0, 0), seconds: 0.6 }); await goTo(hatchView(), 0.9);
+      await porter.toHatch(b, top()); await goTo(hatchView(), 0.6);
       sfx.latch(); door.turnLatch(1); sfx.shutter(); await tween(0.5, (k) => door.slide(k));
       await flyTo(b.group, world, { p: door.shelfIn, r: E(0, 0, 0), seconds: 0.5 }); sfx.thump();
       const v = door.visitor; v.visible = true; v.position.x = -0.9; await tween(0.6, (k) => (v.position.x = -0.9 + k * 0.9)); await wait(0.25);

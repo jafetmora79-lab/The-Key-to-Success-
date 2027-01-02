@@ -111,8 +111,13 @@ export function makeItem(item) {
 
 // ---------- mechanisms ----------
 // Each is a controller for hands(): down/move/up, update, hint. Everything happens in the plate's own space, -1..1.
+// A container has one, for as long as it is shut. It is built with the container and never replaced: wake() puts your
+// hands on it, sleep() takes them off again, and what you see stays where it was.
+const mute = new Proxy({}, { get: () => () => {} });
 export class Mechanism {
-  constructor(plate, { rig, finish, sfx, help }) { Object.assign(this, { plate, finish, sfx, help }); this.camera = rig.camera; this.g = sub(plate); this.ray = new THREE.Raycaster(); this.base(); this.time = 0; }
+  constructor(plate, o) { this.plate = plate; this.help = o.help; this.camera = o.rig?.camera; this.seed = Math.abs(o.seed || 1); this.sleep(); if (o.finish) this.wake(o); this.g = sub(plate); this.ray = new THREE.Raycaster(); this.base(); this.time = 0; }
+  wake({ finish, sfx, help, rig }) { this.finish = finish; this.sfx = sfx || mute; this.help = help; if (rig) this.camera = rig.camera; this.live = true; return this; }
+  sleep() { if (this.live) this.up?.(); this.finish = () => {}; this.sfx = mute; this.live = false; }
   base() { const m = metal(0x4b5054, 0.55, { rust: 0.3 }); box(this.g, 2.1, 2.1, 0.12, m, 0, 0, -0.02); for (const a of [-1, 1]) for (const b of [-1, 1]) { rod(this.g, 0.09, 0.09, 0.06, 7, steel(), a * 0.92, b * 0.92, 0.06); } }
   at(e) { // pointer on the plate
     this.ray.setFromCamera(new THREE.Vector2(e.nx, e.ny), this.camera); this.plate.updateWorldMatrix(true, false);
@@ -120,7 +125,7 @@ export class Mechanism {
   }
   solved() { if (this.over) return; this.over = true; this.sfx.unlock(); setTimeout(() => this.finish('open'), 650); }
   update(dt) { this.time += dt; }
-  dispose() {}
+  dispose() { this.sleep(); }
 }
 export const arcShape = (r, R, a0, a1) => { const s = new THREE.Shape(); s.absarc(0, 0, R, a0, a1, false); s.absarc(0, 0, r, a1, a0, true); s.closePath(); return new THREE.ExtrudeGeometry(s, { depth: 0.09, bevelEnabled: true, bevelSize: 0.012, bevelThickness: 0.012, bevelSegments: 1, curveSegments: 28 }); };
 
@@ -154,13 +159,13 @@ export class Sweep extends Mechanism {
     this.band = sub(this.g, 0, -0.52, 0.095); this.needle = sub(this.g, 0, -0.52, 0.14); box(this.needle, 0.035, 1.3, 0.025, mat(0xa3281c), 0, 0.6, 0); rod(this.g, 0.13, 0.13, 0.16, 12, brass(), 0, -0.52, 0.12);
     this.pins = Array.from({ length: this.need }, (_, i) => { const x = (i - (this.need - 1) / 2) * 0.32; rod(this.g, 0.1, 0.1, 0.05, 10, dark(), x, -0.82, 0.05); return rod(this.g, 0.07, 0.07, 0.2, 10, brass(), x, -0.82, 0.16); }); this.place();
   }
-  place() { this.width = (0.34 - this.done * 0.045) * (this.help ? 1.45 : 1); this.mid = 0.95 + this.width / 2 + Math.abs(Math.sin((this.done + 1) * 2.4 + this.time)) * (Math.PI - 1.9 - this.width); this.band.clear(); const m = add(this.band, arcShape(0.95, 1.2, this.mid - this.width / 2, this.mid + this.width / 2), mat(0xd9901a, { emissive: 0x6a3d00 }), 0, 0, 0, false); m.scale.z = 0.25; }
+  place() { this.width = (0.34 - this.done * 0.045) * (this.help ? 1.45 : 1); this.mid = 0.95 + this.width / 2 + Math.abs(Math.sin((this.done + 1) * 2.4 + this.seed + (this.slips || 0))) * (Math.PI - 1.9 - this.width); this.band.clear(); const m = add(this.band, arcShape(0.95, 1.2, this.mid - this.width / 2, this.mid + this.width / 2), mat(0xd9901a, { emissive: 0x6a3d00 }), 0, 0, 0, false); m.scale.z = 0.25; }
   get angle() { return Math.PI / 2 + Math.sin(this.phase || 0) * (Math.PI / 2 - 0.8); }
   down() {
     if (this.over || this.time < (this.rest || 0)) return;
-    if (Math.abs(this.angle - this.mid) < this.width / 2 + 0.025) { this.sfx.tumbler(this.done); this.done++; if (this.done === this.need) this.solved(); else this.place(); } else { this.sfx.slip(); this.done = Math.max(0, this.done - 1); this.rest = this.time + 0.45; }
+    if (Math.abs(this.angle - this.mid) < this.width / 2 + 0.025) { this.sfx.tumbler(this.done); this.done++; if (this.done === this.need) this.solved(); else this.place(); } else { this.sfx.slip(); this.slips = (this.slips || 0) + 1; this.done = Math.max(0, this.done - 1); this.rest = this.time + 0.45; }
   }
-  update(dt) { super.update(dt); if (!this.over && this.time > (this.rest || 0)) this.phase = (this.phase || 0) + dt * (1.25 + this.done * 0.28); this.needle.rotation.z = this.angle - Math.PI / 2; this.pins.forEach((p, i) => { p.position.z += ((i < this.done ? 0.05 : 0.16) - p.position.z) * Math.min(1, dt * 14); }); }
+  update(dt) { super.update(dt); if (this.live && !this.over && this.time > (this.rest || 0)) this.phase = (this.phase || 0) + dt * (1.25 + this.done * 0.28); this.needle.rotation.z = this.angle - Math.PI / 2; this.pins.forEach((p, i) => { p.position.z += ((i < this.done ? 0.05 : 0.16) - p.position.z) * Math.min(1, dt * 14); }); }
 }
 // Nine pegs that share springs: pressing one moves its neighbours too. All of them want to be in.
 export class Cells extends Mechanism {
@@ -175,27 +180,32 @@ export class Cells extends Mechanism {
   press(i) { if (this.over) return; const was = this.m; this.m ^= Cells.mask(i); this.pegs[i].kick = 1; const count = (v) => v.toString(2).replace(/0/g, '').length; count(this.m) < count(was) ? this.sfx.tumbler(9 - count(this.m)) : this.sfx.click(); if (!this.m) this.solved(); }
   update(dt) { super.update(dt); const hint = this.help && !this.over ? Cells.solve(this.m)?.[0] : -1; this.pegs.forEach((q, i) => { q.kick = Math.max(0, (q.kick || 0) - dt * 6); const z = (this.m & (1 << i) ? 0.2 : 0.02) - q.kick * 0.06; q.p.position.z += (z - q.p.position.z) * Math.min(1, dt * 16); q.l.visible = hint === i; q.out.visible = !!(this.m & (1 << i)); }); }
 }
-// The blunt way. Hold to draw the hammer back, let go to strike. Three seals hold the plate.
-export class Force extends Mechanism {
-  constructor(plate, o) {
-    super(plate, o); this.left = 3; this.ruin = 0; const s = metal(0x8a4f33, 0.5, { rust: 0.4 }); this.seals = [-0.62, 0, 0.62].map((x) => { const g = sub(this.g, x, 0.25, 0.09); box(g, 0.4, 0.5, 0.06, s, 0, 0, 0); rod(g, 0.11, 0.11, 0.06, 6, brass(), 0, 0, 0.05); return g; });
-    [[-0.9, 0.42, 0x6b7074], [-0.08, 0.36, 0xd9901a], [0.64, 0.36, 0xa3281c]].forEach(([x, w, c], i) => box(this.g, [0.8, 0.7, 0.3][i], 0.18, 0.03, mat(c, { emissive: c, emissiveIntensity: 0.15 }), [-0.55, 0.2, 0.7][i], -0.62, 0.06, false)); void 0;
-    this.mark = box(this.g, 0.05, 0.3, 0.05, mat(0xefe6cf), -0.92, -0.62, 0.1, false); this.hammer = sub(this.g, 0, 0.25, 0.9); rod(this.hammer, 0.16, 0.16, 0.5, 10, steel(), 0, 0, 0); const h = box(this.hammer, 0.12, 1.6, 0.14, wood(0x6a4021), 0.05, -0.86, 0.05); h.rotation.z = 0.05; this.bits = []; this.k = 0;
+// The plate after n of three blows: it bends a little more each time, and it is the same plate all along
+export function bend(plate, n) { const r = (plate.userData.rest ||= { p: plate.position.clone(), r: plate.rotation.clone() }), k = n / 3; plate.position.copy(r.p); plate.position.y -= 0.008 * k; plate.rotation.set(r.r.x + 0.16 * k, r.r.y, r.r.z - 0.34 * k); }
+// The blunt way. Hold to draw the hammer back, let go to strike. Three blows, straight at whatever lock is on there.
+export class Force {
+  constructor(plate, { finish, sfx, help }) {
+    Object.assign(this, { plate, finish, sfx, help, left: 3, ruin: 0, k: 0, time: 0, bits: [] }); bend(plate, 0); const r = plate.userData.rest; this.g = sub(plate.parent, r.p.x, r.p.y, r.p.z); this.g.rotation.copy(r.r); this.g.scale.copy(plate.scale);
+    this.gauge = sub(this.g, 0, -2.4, 0.3); box(this.gauge, 2, 0.42, 0.06, metal(0x3a3e42, 0.55, { rust: 0.3 }), 0, 0, -0.04); [[0xa, 0x6b7074, 0.8, -0.55], [0xb, 0xd9901a, 0.7, 0.2], [0xc, 0xa3281c, 0.3, 0.7]].forEach(([, c, w, x]) => box(this.gauge, w, 0.18, 0.03, mat(c, { emissive: c, emissiveIntensity: 0.15 }), x, -0.06, 0, false));
+    this.seals = [-0.2, 0, 0.2].map((x) => rod(this.gauge, 0.05, 0.05, 0.05, 6, brass(), x, 0.13, 0.01)); this.mark = box(this.gauge, 0.05, 0.3, 0.05, mat(0xefe6cf), -0.92, -0.06, 0.03, false);
+    this.hammer = sub(this.g, 0, 0.1, 1.6); rod(this.hammer, 0.16, 0.16, 0.5, 10, steel(), 0, 0, 0); const h = box(this.hammer, 0.12, 1.6, 0.14, wood(0x6a4021), 0.05, -0.86, 0.05); h.rotation.z = 0.05;
   }
+  settle() { bend(this.plate, 3 - this.left); }
   down() { if (!this.over && !this.swing) { this.pull = 0; } }
   up() { if (this.pull === undefined || this.over) return; this.pull = undefined; this.swing = 1; this.hitAt = this.k; }
   strike() {
     const k = this.hitAt; if (k < 0.43) { this.sfx.clunk(); return; }
-    const s = this.seals[3 - this.left]; this.left--; s.visible = false; this.sfx.smash(k); if (k > 0.82) this.ruin++;
-    for (let i = 0; i < 7; i++) { const b = box(this.g, 0.1, 0.07, 0.04, steel(), s.position.x, 0.25, 0.2, false); b.userData.v = V(Math.random() * 2 - 1, Math.random() * 2, 1 + Math.random() * 1.5); this.bits.push(b); }
+    const s = this.seals[3 - this.left], x = [-0.5, 0, 0.5][3 - this.left]; this.left--; s.visible = false; this.sfx.smash(k); bend(this.plate, 3 - this.left); if (k > 0.82) this.ruin++;
+    for (let i = 0; i < 9; i++) { const b = box(this.g, 0.1, 0.07, 0.04, steel(), x, 0.1, 0.4, false); b.userData.v = V(Math.random() * 2 - 1, Math.random() * 2, 1 + Math.random() * 1.5); this.bits.push(b); }
     if (!this.left) { this.over = true; setTimeout(() => this.finish(this.ruin > (this.help ? 1 : 0) ? 'ruined' : 'forced'), 700); }
   }
   update(dt) {
-    super.update(dt); if (this.pull !== undefined) { this.pull += dt * 0.9; const u = this.pull % 2; this.k = u > 1 ? 2 - u : u; } this.mark.position.x = -0.92 + this.k * 1.75; this.hammer.position.x = this.seals[Math.min(2, 3 - this.left)].position.x;
-    if (this.swing) { const was = this.swing; this.swing = Math.max(0, this.swing - dt * 6); this.hammer.position.z = 0.35 + (0.55 + this.hitAt * 1.5) * this.swing; if (was && !this.swing) { this.strike(); this.k = 0; } } else this.hammer.position.z += (0.9 + this.k * 1.5 - this.hammer.position.z) * Math.min(1, dt * 14);
+    this.time += dt; this.gauge.position.y += ((this.over ? -2.4 : -1.28) - this.gauge.position.y) * Math.min(1, dt * 9);
+    if (this.pull !== undefined) { this.pull += dt * 0.9; const u = this.pull % 2; this.k = u > 1 ? 2 - u : u; } this.mark.position.x = -0.92 + this.k * 1.75; this.hammer.position.x = [-0.5, 0, 0.5][Math.min(2, 3 - this.left)];
+    if (this.swing) { const was = this.swing; this.swing = Math.max(0, this.swing - dt * 6); this.hammer.position.z = 0.6 + (0.4 + this.hitAt * 1.5) * this.swing; if (was && !this.swing) { this.strike(); this.k = 0; } } else this.hammer.position.z += ((this.over ? 5 : 1.05 + this.k * 1.5) - this.hammer.position.z) * Math.min(1, dt * (this.over ? 3 : 14));
     for (const b of this.bits) { const v = b.userData.v; v.y -= dt * 9; b.position.addScaledVector(v, dt * 1.6); b.rotation.x += dt * 9; b.visible = b.position.y > -4; }
   }
-  dispose() { this.hammer.visible = false; this.mark.visible = false; }
+  dispose() { this.g.removeFromParent(); }
 }
 // A keyhole, for the locks that only want the right key
 export function keyPlate(plate) {
