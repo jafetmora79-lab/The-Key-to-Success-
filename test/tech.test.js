@@ -13,7 +13,7 @@ test('every product has a bench to build it on, parts that exist, and two client
   for (const p of PRODUCTS) { assert.ok(CATALOG.some((c) => c.id === BENCH[p.bench] && c.lvl <= p.lvl), p.id); assert.ok(p.fit.length >= 2 && ['top', 'cap'].includes(p.fit.at(-1)), p.id); assert.equal(p.fit.includes('blade'), !!p.blade, p.id); if (p.blade) assert.ok(AUTO_TYPES.includes(typeById(p.blade))); assert.equal(asks.filter((a) => a[0] === p.id).length, 2, p.id); for (const o of p.out || []) assert.ok(p.fit.includes(o), `${p.id} gets its ${o} back`); }
 });
 test('vehicle and electronics work arrives only with its level and its bench, and survives a reload', () => {
-  const s = freshState(), r = mulberry(5); s.xp = LEVELS[10].xp; s.rep = 80; s.done = 20; s.used = ['miles-1']; s.finished = ['miles-1', 'nina-1', 'chen-1', 'odessa-1', 'red-1'];
+  const s = freshState(), r = mulberry(5); s.phase = 'shift'; s.xp = LEVELS[10].xp; s.rep = 80; s.done = 20; s.used = ['miles-1']; s.finished = ['miles-1', 'nina-1', 'chen-1', 'odessa-1', 'red-1'];
   for (let i = 0; i < 60; i++) jobs.offerOrdinary(s, r); assert.ok(!s.jobs.some((j) => j.tech)); s.jobs = []; s.mail = []; s.tools.push('annex', 'autobench', 'elecbench');
   for (let i = 0; i < 90; i++) { jobs.offerOrdinary(s, r); s.jobs.filter((j) => i % 3 === 0 && j.status === 'offered').forEach((j) => (j.status = 'done')); } const t = s.jobs.filter((j) => j.tech); assert.ok(t.length > 20 && new Set(t.map((j) => j.tech)).size > 5);
   for (const j of t) assert.ok(j.price >= productById(j.tech).pay * 0.9 && j.depths.length === typeById(j.family).cuts.length); const q = readState(JSON.stringify(s)); assert.equal(q.jobs.filter((j) => j.tech).length, t.length);

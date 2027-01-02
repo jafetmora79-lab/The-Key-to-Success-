@@ -60,12 +60,23 @@ export const ui = {
     requestAnimationFrame(step);
     clearTimeout(this.deltaTimer); this.deltaTimer = setTimeout(() => n.classList.remove('show'), 2200);
   },
+  // Notes flying up to the cash in the corner. from: [x, y] on the page, or the middle of the bottom edge
+  payIn(n = 4, from) {
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const c = $('cash').getBoundingClientRect(), [x, y] = from || [innerWidth / 2, innerHeight * 0.8];
+    for (let i = 0; i < n; i++) { const b = document.createElement('img'); b.src = 'assets/ui/icons/cash.png'; b.alt = ''; b.className = 'fly-cash'; document.body.append(b); b.animate([{ transform: `translate(${x - 18 + (i - n / 2) * 26}px, ${y}px) scale(1.3)`, opacity: 0 }, { opacity: 1, offset: 0.15 }, { transform: `translate(${(x + c.x) / 2 + 60}px, ${Math.min(y, c.y + 160) * 0.7}px) scale(1.15)`, offset: 0.55 }, { transform: `translate(${c.x + 8}px, ${c.y}px) scale(.8)`, opacity: 1 }], { duration: 620, delay: i * 70, easing: 'cubic-bezier(.5,0,.7,1)', fill: 'both' }).finished.then(() => { b.remove(); $('cash').classList.remove('hit'); void $('cash').offsetWidth; $('cash').classList.add('hit'); }); }
+  },
   setHeat(n) { const h = $('heat'); [...h.children].forEach((e, i) => e.classList.toggle('on', i < n)); h.setAttribute('aria-label', `Heat ${n} of 5`); },
   setRep(n) { $('rep').textContent = n; },
   setLevel(n, name, k) { $('lvl').hidden = false; $('lvl-n').textContent = n; $('lvl-name').textContent = name; $('xp').style.width = `${Math.round(k * 100)}%`; },
-  setNight(n, time, parcels) {
-    if ($('night-t').textContent !== time) $('night-t').textContent = time;
-    if (this.nightNo !== n) { this.nightNo = n; $('night-n').textContent = `Night ${n}`; }
+  // k: how much of the shift is gone. left: seconds of play. phase: prep, shift, closing or grace
+  setNight({ n, time, k, left, phase, held, show, parcels }) {
+    const put = (id, v) => { if ($(id).textContent !== v) $(id).textContent = v; }, el = $('night');
+    put('night-n', `Night ${String(n).padStart(2, '0')}`); put('night-t', time);
+    const late = phase === 'prep' ? 'prep' : phase !== 'shift' || k >= 450 / 480 ? 'red' : k >= 420 / 480 ? 'orange' : k >= 360 / 480 ? 'amber' : ''; if (el.dataset.late !== late) el.dataset.late = late;
+    el.classList.toggle('held', !!held); $('night-bar').firstChild.style.width = `${Math.round((1 - Math.min(1, k)) * 100)}%`;
+    const s = Math.ceil(left), text = phase === 'prep' ? 'Not started' : phase === 'grace' ? `Finish up, ${s}s` : held ? 'Clock stopped' : `${s >= 60 ? `${Math.floor(s / 60)}m ` : ''}${String(s % 60).padStart(s >= 60 ? 2 : 1, '0')}s left`;
+    $('night-l').hidden = !show && phase === 'shift'; put('night-l', text);
     if (this.parcels !== parcels) { this.parcels = parcels; $('night-d').hidden = !parcels; $('night-d').innerHTML = `${icon('truck')}<span>${parcels > 1 ? parcels : ''}</span>`; $('night-d').title = 'Delivery on its way'; }
   },
   // Shortcuts, bottom right: [{ id, label, icon, badge }]

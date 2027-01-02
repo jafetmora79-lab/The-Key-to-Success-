@@ -11,12 +11,19 @@ import * as limitless from './limitless.js';
 import { TECH_ORDERS, TECH_ASKS, productById, techXp } from './tech.js';
 import { typeById } from './keytypes.js';
 import { randomDepths } from './profile.js';
+import { NIGHT, FIRST_NIGHT, OPENS, HOURS, LAST_HOUR, LAST_QUARTER } from './balance.js';
 
 const KINDS = [...ORDERS, ...TECH_ORDERS];
 const pick = (a, r) => a[Math.floor(r() * a.length)];
-const NIGHT = 2400; // seconds of play from ten in the evening to just before six. The clock never ends a night for you.
-export function clockOf(s) { const m = 22 * 60 + Math.min(475, Math.floor(((s.clock || 0) / NIGHT) * 480)); return { night: s.night, h: Math.floor(m / 60) % 24, m: m % 60 }; }
-export const stamp = (s) => { const c = clockOf(s); return `${String(c.h).padStart(2, '0')}:${String(c.m).padStart(2, '0')}`; };
+// The one clock. s.clock is how much of the night has been worked, and only tick() moves it. s.night is the one counter:
+// it goes up once, in endNight, and midnight has nothing to do with it. s.phase says what the clock is doing:
+// 'prep' (stopped, before the shift), 'shift' (running), 'closing' (six o'clock: finish what is in your hands, start nothing)
+export const lengthOf = (s) => (s.night <= 1 ? FIRST_NIGHT : NIGHT);
+export const left = (s) => Math.max(0, lengthOf(s) - (s.clock || 0));
+export const spent = (s) => Math.min(1, (s.clock || 0) / lengthOf(s));
+export const working = (s) => s.phase === 'shift';
+export function clockOf(s) { const m = OPENS + Math.min(HOURS * 60, Math.floor(spent(s) * HOURS * 60 + 1e-6)); return { night: s.night, h: Math.floor(m / 60) % 24, m: m % 60 }; }
+export const stamp = (s) => { const c = clockOf(s); return `${String(c.h % 12 || 12).padStart(2, '0')}:${String(c.m).padStart(2, '0')} ${c.h < 12 ? 'AM' : 'PM'}`; };
 
 export const slots = (s) => 1 + owns(s, 'slots2') + owns(s, 'slots3');
 export const active = (s) => s.jobs.filter((j) => !['offered', 'done', 'declined'].includes(j.status));
@@ -105,10 +112,11 @@ export function offerOrdinary(s, r = Math.random, again = false) {
 }
 
 // ---------- the night ----------
-// Opens the night once: whatever has not been offered by then waits for tomorrow. Safe to call again after a reload.
+// Lays out the next night, once: the listings, the post, the wholesale. The clock stands at ten and waits for startNight.
+// Safe to call again after a reload.
 export function begin(s, r = Math.random) {
   if (s.opened === s.night) return [];
-  s.opened = s.night; s.clock = 0; stockMarket(s, r); line.stockBulk(s, r); reopen(s);
+  s.opened = s.night; s.clock = 0; s.phase = 'prep'; stockMarket(s, r); line.stockBulk(s, r); reopen(s);
   const out = [], put = (m) => { if (m) out.push(m); return m; };
   for (let i = 0; i < 2; i++) if (!put(offerStory(s, r, null, 'letter'))) break;
   s.more = perNight(s);
@@ -118,6 +126,8 @@ export function begin(s, r = Math.random) {
   do put(next(s, r)); while (room(s)); // something to do, whatever was carried over
   return out;
 }
+// Ten o'clock. True if this call is what started the shift
+export function startNight(s) { if (s.phase !== 'prep' || s.opened !== s.night) return false; s.phase = 'shift'; return true; }
 // The next commission: a written one if it is ready and there is not one waiting already, otherwise an ordinary one
 export function next(s, r = Math.random) {
   if (!(s.more > 0)) return null;
@@ -130,9 +140,11 @@ export const rentOf = (s) => (s.night < 3 || limitless.on(s) ? 0 : 5 * levelOf(s
 export const unfinished = (s) => active(s).map((job) => ({ job, lost: job.due <= s.night && !['line', 'tray'].includes(job.status), nights: job.due - s.night }));
 export const freshNight = (s) => ({ done: 0, rep: 0, xp: 0, level: levelOf(s), hot: false, start: s.money });
 
-// Closes the books, moves the calendar and opens the next night. Returns the page for the night that ended.
+// Closes the books, moves the calendar and lays out the next night. Returns the page for the night that ended.
+// Only a shift can be ended, and it ends once: called again, in any way, it does nothing and returns null.
 export function endNight(s, r = Math.random) {
-  line.run(s, line.OVERNIGHT);
+  if (!['shift', 'closing'].includes(s.phase)) return null;
+  s.phase = 'closing'; const machines = line.overnight(s);
   const rent = rentOf(s), paid = -book(s, 'rent', -rent), lost = unfinished(s).filter((u) => u.lost).map((u) => u.job);
   for (const j of lost) {
     j.status = 'declined'; s.tonight.rep -= Math.min(1, s.rep); s.rep = Math.max(0, s.rep - 1); like(s, j.client, -1);
@@ -142,7 +154,7 @@ export function endNight(s, r = Math.random) {
   if (s.heat > 0 && !s.tonight.hot) s.heat--;
   const t = s.tonight, level = levelOf(s), opened = []; for (let n = t.level + 1; n <= level; n++) opened.push(...unlocksAt(n));
   const next = unlocksAt(level + 1)[0], page = {
-    night: s.night, done: t.done, books: s.books, net: net(s.books), rep: t.rep, xp: t.xp, from: t.level, to: level, name: levelName(level), cash: s.money, short: rent - paid, lost: lost.map((j) => j.name),
+    night: s.night, done: t.done, books: s.books, net: net(s.books), rep: t.rep, xp: t.xp, from: t.level, to: level, name: levelName(level), cash: s.money, worked: Math.round(s.clock), length: lengthOf(s), machines, short: rent - paid, lost: lost.map((j) => j.name),
     unlocked: opened.map((u) => u.name), next: next && level < MAX ? { name: next.name, level: level + 1, price: next.price || 0 } : null,
   };
   s.history = [...s.history, { night: page.night, net: page.net, done: page.done, cash: page.cash }].slice(-60);
@@ -152,6 +164,7 @@ export function endNight(s, r = Math.random) {
   s.tonight = freshNight(s);
   for (const j of lost) mail(s, { from: j.client, subject: `Re: ${j.name}`, body: 'I needed it by now. I have sent somebody for my things. Another time, maybe.' });
   if (paid < rent) mail(s, { from: 'odessa', subject: 'Rent, short', body: `You were $${rent - paid} short. We’ll call it square. Don’t tell 2A.\n\nOdessa` });
+  for (const x of s.later) if (['parcel', 'crate'].includes(x.do)) x.at = s.t; // whatever was on the road is here by the evening
   begin(s, r);
   return page;
 }
@@ -159,7 +172,7 @@ export function endNight(s, r = Math.random) {
 // ---------- saying yes and no ----------
 export function accept(s, no) {
   const j = jobOf(s, no);
-  if (!j || j.status !== 'offered' || inHand(s).length >= slots(s)) return false;
+  if (!j || s.phase !== 'shift' || j.status !== 'offered' || inHand(s).length >= slots(s)) return false;
   if (j.box && active(s).some((x) => x.box)) return false; // one table, one object
   j.status = 'coming'; j.due = s.night + (j.rush ? 0 : j.ref ? 2 : 1);
   if (j.heat) raise(s, j.heat);
@@ -176,12 +189,21 @@ export function decline(s, no) {
 
 // ---------- time ----------
 // Returns what the room should show: { mail }, { slot: job }, { visit: job }, { left: job }, { parcel: order }
+// Before the shift only a parcel you have just paid for can come. At six the night stops exactly on the hour: { closing }.
+// { warn: 'hour' | 'quarter' } comes once each, as the clock passes five and a quarter to six.
 export function tick(s, dt, r = Math.random) {
-  s.t += dt; s.clock += dt;
+  if (s.phase === 'prep') return arrivals(s, r, (x) => x.do === 'parcel' || x.do === 'crate');
+  if (s.phase !== 'shift') return [];
+  const was = spent(s), end = left(s); dt = Math.min(dt, end); s.t += dt; s.clock += dt;
   if (s.opened === s.night && room(s) && !s.later.some((x) => x.do === 'next')) later(s, 5, { do: 'next' });
-  const due = s.later.filter((x) => x.at <= s.t), out = line.run(s, dt).map((x) => ({ line: x }));
-  if (!due.length) return out;
-  s.later = s.later.filter((x) => x.at > s.t);
+  const out = [...line.run(s, dt).map((x) => ({ line: x })), ...arrivals(s, r)], now = spent(s);
+  for (const [k, at] of [['hour', LAST_HOUR], ['quarter', LAST_QUARTER]]) if (was < at && now >= at) out.push({ warn: k });
+  if (dt >= end) { s.clock = lengthOf(s); s.phase = 'closing'; out.push({ closing: true }); }
+  return out;
+}
+function arrivals(s, r, only = () => true) {
+  const out = [], due = s.later.filter((x) => x.at <= s.t && only(x)); if (!due.length) return out;
+  s.later = s.later.filter((x) => !due.includes(x));
   for (const x of due) {
     if (x.do === 'next' && room(s)) out.push({ mail: next(s, r) });
     if (x.do === 'mail') out.push({ mail: mail(s, x.mail) });
@@ -191,8 +213,8 @@ export function tick(s, dt, r = Math.random) {
   }
   return out;
 }
-export const ship = (s, order) => later(s, owns(s, 'express') ? 2 : 9, { do: 'parcel', no: order.no });
-export const shipCrate = (s, c) => later(s, owns(s, 'express') ? 3 : 10, { do: 'crate', no: c.no });
+export const ship = (s, order) => later(s, s.phase === 'prep' ? 0 : owns(s, 'express') ? 2 : 9, { do: 'parcel', no: order.no });
+export const shipCrate = (s, c) => later(s, s.phase === 'prep' ? 0 : owns(s, 'express') ? 3 : 10, { do: 'crate', no: c.no });
 
 // ---------- finished work ----------
 // Experience for a job: harder work and work you have not done before teach more
@@ -212,7 +234,7 @@ function close(s, j, rep, grade, share = 1) {
 // copies: grading inputs, one per key. Pays once: a job that is not open any more is left alone.
 export function finish(s, no, copies, seconds, heading = 'work') {
   const j = jobOf(s, no);
-  if (!j || j.box || !['slot', 'bench', 'tray'].includes(j.status)) return null;
+  if (!j || s.phase === 'prep' || j.box || !['slot', 'bench', 'tray'].includes(j.status)) return null;
   const pay = settle(j, copies, seconds), c = clientById(j.client);
   book(s, heading, pay.total);
   if (pay.grade === 'perfect') s.perfect++;
@@ -226,7 +248,7 @@ export function finish(s, no, copies, seconds, heading = 'work') {
 // out: { broke, looked: [names], took: [{ name, value }], read }
 export function finishBox(s, no, out) {
   const j = jobOf(s, no);
-  if (!j?.box || j.status !== 'table') return null;
+  if (!j?.box || s.phase === 'prep' || j.status !== 'table') return null;
   const e = storyById(j.ref), broke = !!out.broke, total = Math.round(j.price * (broke && e.box.preserve ? 0.5 : out.ruined ? 0.75 : 1));
   const stolen = out.took.reduce((n, x) => n + x.value, 0);
   book(s, 'work', total); book(s, 'other', stolen);

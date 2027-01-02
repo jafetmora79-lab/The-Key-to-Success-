@@ -85,7 +85,7 @@ button { cursor: pointer; touch-action: manipulation; }
 #lens-glass { width: 156px; height: 156px; margin-bottom: 42px; border: 7px solid #2c3033; border-radius: 50%; box-shadow: 0 0 0 2px #000, inset 0 0 0 2px #000, inset 0 0 0 4px #6a7074; visibility: hidden; } #lens.on #lens-glass { visibility: visible; } #lens-toggle { position: absolute; left: 0; bottom: 0; }
 
 /* Precision work: nothing over the blades. What to do goes on one line along the top. */
-.precise #fin, .precise #night, .precise #stat .pair, .precise #slip:not(.rush), .precise #goal, .precise #quick { display: none; }
+.precise #fin, .precise #stat .pair, .precise #slip:not(.rush), .precise #goal, .precise #quick { display: none; }
 .precise #slip { top: var(--t); max-width: 30vw; } .precise #slip-pic { display: none !important; }
 .precise #task { position: fixed; left: 50%; top: max(8px, env(safe-area-inset-top)); transform: translateX(-50%); width: max-content; max-width: calc(100vw - 120px); }
 .left #lens { left: auto; right: 12px; } .at-crt #hud, .at-summary #hud { display: none; }
@@ -282,3 +282,15 @@ img.pic { image-rendering: auto; object-fit: contain; }
 /* ==== The logo: on the sheet of the menu in its own ink, and in light ink over anything dark ==== */
 .logo { position: absolute; margin: 0; left: 9.5%; width: 84%; top: 16.2%; } .logo img { display: block; width: 100%; height: auto; } #film-card img { width: min(620px, 78vw, 88vh); height: auto; margin-bottom: 14px; filter: drop-shadow(4px 5px 0 rgba(2, 5, 10, .8)); }
 #film-card:has(h2) img { width: min(430px, 74vw, 50vh); } #film-card:has(h2) h2 { font-size: clamp(2rem, 7vh, 3.6rem); margin-bottom: 6px; }
+
+/* ==== The clock of the shift ==== */
+#night-bar { width: 92px; height: 7px; padding: 1px; box-sizing: border-box; background: #050b14; box-shadow: 0 0 0 1px #5a6a7e; } #night-bar i { display: block; height: 100%; background: #d8cba6; transition: width 1s linear; } #night-l { min-width: 88px; font-size: 18px; color: #c9bfa3; font-variant-numeric: tabular-nums; }
+#night[data-late="amber"] #night-bar i { background: #f2b243; } #night[data-late="orange"] { --late: #f0843a; } #night[data-late="red"] { --late: #e8604a; } #night:is([data-late="orange"], [data-late="red"]) :is(#night-t, #night-l) { color: var(--late); } #night:is([data-late="orange"], [data-late="red"]) #night-bar i { background: var(--late); } #night:is(.held, [data-late="prep"]) :is(#night-bar, #night-t) { opacity: .6; }
+.precise #night { left: 12px; transform: none; } .precise #night :is(.pic, #night-n, #night-d) { display: none; }
+@media (min-width: 701px) { #hud:has(#slip:not([hidden])) #night { left: 40%; } .precise #hud:has(#slip:not([hidden])) #night { left: 12px; } #hud:has(#slip:not([hidden])) #night-l { display: none; } }
+@media (max-width: 700px) { #night-l, #night > .pic { display: none; } #night { flex-direction: column; align-items: flex-end; gap: 4px; } #night-bar { width: 88px; } .precise #night { left: auto; right: 62px; top: var(--t); } .precise #task { top: calc(max(8px, env(safe-area-inset-top)) + 46px) !important; } }
+#task:has(#task-title:empty) { visibility: hidden; }
+
+/* ==== Being paid ==== */
+.fly-cash { position: fixed; left: 0; top: 0; width: 36px; height: 36px; z-index: 30; pointer-events: none; image-rendering: pixelated; } #cash.hit { animation: cash-hit .22s ease-out; } @keyframes cash-hit { 40% { transform: scale(1.12); } }
+body.paying #readout { font-size: clamp(40px, 7vh, 64px); color: #f2c25c; padding: 2px 22px; }

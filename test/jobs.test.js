@@ -12,8 +12,10 @@ import { mulberry } from '../scripts/simulate.js';
 
 const top = { match: 99, excess: 0, finish: 1, right: true, clean: true };
 const at = (n) => LEVELS[n - 1].xp;
+// Work a night through to the morning and start the next one
+const end = (s, r) => { jobs.startNight(s); const page = jobs.endNight(s, r); jobs.startNight(s); return page; };
 const run = (s, secs) => { const out = []; for (let i = 0; i < secs; i++) out.push(...jobs.tick(s, 1)); return out; };
-const first = (r) => { const s = freshState(); jobs.begin(s, r); return s; };
+const first = (r) => { const s = freshState(); jobs.begin(s, r); jobs.startNight(s); return s; };
 
 test('the cast and the script are complete', () => {
   assert.equal(CLIENTS.length, 20);
@@ -47,7 +49,7 @@ test('the first night: one message, accept, envelope, pay once', () => {
 });
 
 test('trays limit what you can hold, and only one locked object at a time', () => {
-  const r = mulberry(4), s = first(r); jobs.endNight(s, r);
+  const r = mulberry(4), s = first(r); end(s, r);
   const [a, b] = jobs.offers(s);
   assert.ok(jobs.accept(s, a.no)); assert.equal(jobs.accept(s, b.no), false);
   s.tools.push('slots2', 'slots3', 'hatch'); assert.ok(jobs.accept(s, b.no));
@@ -60,29 +62,29 @@ test('work comes one job at a time at first, and piles up later', () => {
   const night = () => { let n = 0, most = 0; for (let i = 0; i < 60; i++) { const open = jobs.offers(s); most = Math.max(most, open.length); if (!open.length) { if (!s.more) break; run(s, 6, r); continue; } run(s, 60, r); const j = jobs.offers(s)[0]; most = Math.max(most, jobs.offers(s).length); assert.ok(jobs.accept(s, j.no)); run(s, 4, r); if (j.box) { j.status = 'table'; jobs.finishBox(s, j.no, { looked: [], took: [] }); } else jobs.finish(s, j.no, Array(j.copies).fill(top), 60); n++; } return { n, most }; };
   assert.deepEqual(night(), { n: 5, most: 1 }, 'the first night: five, one after another');
   const made = s.no; run(s, 4000, r); assert.equal(s.no, made, 'a night does end'); assert.deepEqual(jobs.begin(s, r), [], 'opening the same night twice does nothing');
-  s.xp = 0; jobs.endNight(s, r); s.more = 3; for (const j of jobs.offers(s)) j.status = 'declined'; run(s, 300, r); assert.equal(jobs.offers(s).length, 1, 'waiting does not pile them up yet');
+  s.xp = 0; end(s, r); s.more = 3; for (const j of jobs.offers(s)) j.status = 'declined'; run(s, 300, r); assert.equal(jobs.offers(s).length, 1, 'waiting does not pile them up yet');
   s.xp = at(7); run(s, 60, r); assert.ok(jobs.offers(s).length >= 3, 'later it does');
   const old = JSON.parse(JSON.stringify(s)); delete old.more; assert.ok(readState(JSON.stringify(old)).more > 0, 'an older save gets its work too');
 });
 
 test('ending a night: offers expire, accepted work has a deadline, the books balance', () => {
-  const r = mulberry(5), s = first(r); jobs.endNight(s, r); jobs.endNight(s, r); // straight to night 3
+  const r = mulberry(5), s = first(r); end(s, r); end(s, r); // straight to night 3
   const [a, b] = jobs.offers(s).filter((j) => !j.rush); jobs.accept(s, a.no); const offers = jobs.offers(s).filter((j) => !j.ref).map((j) => j.no), due = a.due;
   assert.ok(due > 3); s.money = 200; s.tonight.start = 200; eco.book(s, 'materials', -8);
-  const page = jobs.endNight(s, r);
+  const page = end(s, r);
   assert.equal(page.net, s.money - 200); assert.equal(page.net, Object.values(page.books).reduce((x, y) => x + y, 0)); assert.equal(page.books.rent, -5);
   for (const no of offers) assert.ok(!jobs.jobOf(s, no), 'gone elsewhere'); assert.ok(jobs.jobOf(s, a.no), 'still yours');
-  while (s.night < due) jobs.endNight(s, r);
-  s.rep = 5; assert.ok(jobs.unfinished(s)[0].lost); const last = jobs.endNight(s, r);
+  while (s.night < due) end(s, r);
+  s.rep = 5; assert.ok(jobs.unfinished(s)[0].lost); const last = end(s, r);
   assert.equal(last.lost.length, 1); assert.equal(s.rep, 4); assert.ok(!jobs.jobOf(s, a.no));
-  s.money = 1; jobs.endNight(s, r); assert.equal(s.money, 0, 'rent never takes what you do not have'); assert.ok(b);
+  s.money = 1; end(s, r); assert.equal(s.money, 0, 'rent never takes what you do not have'); assert.ok(b);
   const t = readState(JSON.stringify(s)); assert.deepEqual(t.page, s.page); assert.equal(t.night, s.night); assert.deepEqual(jobs.begin(t, r), [], 'a reload does not deal a new night or charge rent again'); assert.equal(t.money, s.money);
 });
 
 test('experience and reputation are separate, and every level says what it brings', () => {
   const r = mulberry(6), s = first(r), j = jobs.offers(s)[0]; jobs.accept(s, j.no); run(s, 3);
   const pay = jobs.finish(s, j.no, [top], 60); assert.equal(s.xp, pay.xp); assert.ok(s.rep < s.xp); assert.equal(s.tonight.xp, s.xp); assert.equal(pay.up, 2);
-  const page = jobs.endNight(s, r); assert.equal(page.to, 2); assert.ok(page.unlocked.includes('Needle file')); assert.equal(page.next.level, 3);
+  const page = end(s, r); assert.equal(page.to, 2); assert.ok(page.unlocked.includes('Needle file')); assert.equal(page.next.level, 3);
   assert.equal(eco.blocked({ ...s, xp: 0 }, eco.itemById('duplicator')), 'Level 6'); assert.equal(LEVELS.length, 12); assert.equal(levelOf({ xp: 1e9 }), 12);
 });
 
@@ -101,14 +103,14 @@ test('play for sixty nights: nothing breaks, the story gets told', () => {
     for (const m of s.mail) { const a = storyById(m.ref)?.ask; if (a && !m.answered) jobs.answer(s, m.id, 0); m.read = true; }
     assert.ok(s.heat >= 0 && s.heat <= 5 && s.mail.length <= 61);
     assert.deepEqual(readState(JSON.stringify(s)), JSON.parse(JSON.stringify(s)), 'survives saving');
-    jobs.endNight(s, r);
+    end(s, r);
   }
   assert.ok(s.finished.includes('stranger-3'), 'the last box was opened');
   assert.ok(s.finished.length >= 44, `${s.finished.length} special commissions done`);
 });
 
 test('what you do with other people’s things follows you', () => {
-  const go = (out) => { const r = mulberry(3), s = first(r); s.done = 14; s.tools.push('hatch'); s.finished.push('red-1'); s.used = STORY.map((e) => e.id).filter((id) => !id.startsWith('nobody-box') && !id.startsWith('l-after')); s.xp = at(5); s.money = 500; const m = jobs.offerStory(s, r, null, 'box'); assert.equal(m.ref, 'nobody-box'); jobs.accept(s, m.job); run(s, 12, r); jobs.jobOf(s, m.job).status = 'table'; const pay = jobs.finishBox(s, m.job, out); run(s, 20); jobs.endNight(s, r); const mail = s.mail.map((e) => e.ref); return { s, pay, mail }; };
+  const go = (out) => { const r = mulberry(3), s = first(r); s.done = 14; s.tools.push('hatch'); s.finished.push('red-1'); s.used = STORY.map((e) => e.id).filter((id) => !id.startsWith('nobody-box') && !id.startsWith('l-after')); s.xp = at(5); s.money = 500; const m = jobs.offerStory(s, r, null, 'box'); assert.equal(m.ref, 'nobody-box'); jobs.accept(s, m.job); run(s, 12, r); jobs.jobOf(s, m.job).status = 'table'; const pay = jobs.finishBox(s, m.job, out); run(s, 20); end(s, r); const mail = s.mail.map((e) => e.ref); return { s, pay, mail }; };
   const good = go({ took: [], looked: [] }), thief = go({ took: [{ name: 'Banknotes', value: 120 }], looked: [] }), nosy = go({ took: [], looked: [], read: true }), rough = go({ took: [], looked: [], broke: true });
   assert.ok(good.mail.includes('l-after-1')); assert.ok(thief.mail.includes('l-after-2')); assert.ok(nosy.mail.includes('l-after-3'));
   assert.equal(thief.s.heat, good.s.heat + 1); assert.equal(nosy.s.heat, good.s.heat + 1); assert.ok(rough.pay.total < good.pay.total);
@@ -118,11 +120,11 @@ test('what you do with other people’s things follows you', () => {
 
 test('heat pauses the shady work and cools every quiet night', () => {
   const s = freshState(); s.done = 30; s.rep = 60; s.xp = at(6); s.finished = ['stitch-1', 'nobody-1', 'miles-1']; s.heat = 4;
-  const r = mulberry(2);
+  const r = mulberry(2); jobs.begin(s, r);
   for (let i = 0; i < 60; i++) { jobs.offerOrdinary(s, r); }
   assert.ok(s.jobs.every((j) => j.client !== 'stitch' && !j.heat));
   assert.equal(jobs.eligible(s, storyById('nobody-2')), false);
-  jobs.endNight(s, r); assert.equal(s.heat, 3); jobs.raise(s, 1); jobs.endNight(s, r); assert.equal(s.heat, 4); jobs.endNight(s, r); assert.equal(s.heat, 3);
+  end(s, r); assert.equal(s.heat, 3); jobs.raise(s, 1); end(s, r); assert.equal(s.heat, 4); end(s, r); assert.equal(s.heat, 3);
 });
 
 test('a save from the mall comes along whole', () => {

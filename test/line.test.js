@@ -10,8 +10,10 @@ import { LEVELS } from '../src/levels.js';
 import { freshState, readState } from '../src/save.js';
 
 const copy = (s) => readState(JSON.stringify(s));
-function shop(tools = ['annex', 'semi'], level = 9) { const s = freshState(); s.xp = LEVELS[level - 1].xp; s.money = 500; s.done = 9; s.tools.push(...tools); for (const f of s.families) s.stock[f] = 100; jobs.begin(s, mulberry(4)); return s; }
-const work = (s, secs) => { const out = []; for (let i = 0; i < secs; i++) out.push(...jobs.tick(s, 1)); return out; };
+function shop(tools = ['annex', 'semi'], level = 9) { const s = freshState(); s.xp = LEVELS[level - 1].xp; s.money = 500; s.done = 9; s.tools.push(...tools); for (const f of s.families) s.stock[f] = 100; jobs.begin(s, mulberry(4)); jobs.startNight(s); return s; }
+// Work a night through to the morning and start the next one
+const end = (s, r) => { jobs.startNight(s); const page = jobs.endNight(s, r); jobs.startNight(s); return page; };
+const work = (s, secs) => { const out = []; for (let i = 0; i < secs; i++) { s.clock = 0; out.push(...jobs.tick(s, 1)); } return out; };
 const ordinary = (s, more = {}) => { jobs.offerOrdinary(s, mulberry(9)); const j = s.jobs.at(-1); Object.assign(j, { status: 'slot', due: s.night + 1, copies: 2, needs: null, rush: 0, kind: 'home', ...more }); return j; };
 
 test('a commission goes through the machine: blanks used, paid once, off your hands meanwhile', () => {
@@ -36,14 +38,17 @@ test('wholesale is bounded: new each night, nothing extra by waiting, and the ma
   const s = shop(['annex', 'semi', 'auto', 'feeder', 'packer', 'assistant', 'restock', 'line2'], 11), n = s.bulk.length, most = s.bulk.reduce((a, b) => a + line.bulkPay(b), 0), cash = s.money; assert.ok(n >= 2 && n <= 4);
   work(s, 4000); assert.equal(s.bulk.length, 0); assert.equal(s.line.jobs.length, 0); assert.equal(s.books.auto, most); assert.ok(s.money <= cash + most);
   work(s, 1000); assert.equal(s.books.auto, most, 'idling pays nothing');
-  const q = shop(['annex', 'semi', 'packer'], 7); line.takeBulk(q, q.bulk[0].no); q.line.jobs[0].count = 500; jobs.endNight(q, mulberry(2)); assert.ok(q.line.jobs[0].made <= line.OVERNIGHT / line.speed(q) + 1 && q.line.jobs[0].made > 5);
+  const queue = (tools, clock) => { const q = shop(tools, 8); line.takeBulk(q, q.bulk[0].no); q.line.jobs[0].count = 500; q.clock = clock; const page = end(q, mulberry(2)); return page.machines; };
+  assert.equal(queue(['annex', 'semi', 'auto', 'packer'], 600).keys, 0, 'nothing runs overnight without the feeder');
+  const full = queue(['annex', 'semi', 'auto', 'feeder'], 600), half = queue(['annex', 'semi', 'auto', 'feeder'], 200), none = queue(['annex', 'semi', 'auto', 'feeder'], 0);
+  assert.equal(full.secs, 90); assert.ok(full.keys >= 7 && full.keys <= 9); assert.equal(half.secs, 30); assert.ok(half.keys < full.keys); assert.deepEqual([none.secs, none.keys, none.pay], [0, 0, 0], 'going straight to bed earns nothing');
 });
 test('an order on the line is never thrown away at the end of the night', () => {
-  const s = shop(), j = ordinary(s, { due: 1 }); s.stock[j.family] = 0; line.assign(s, j.no); const page = jobs.endNight(s, mulberry(1)); assert.deepEqual(page.lost, []); s.stock[j.family] = 50; work(s, 120); assert.equal(jobs.jobOf(s, j.no).status, 'tray'); assert.ok(line.dispatch(s, j.no).pay > 0);
+  const s = shop(), j = ordinary(s, { due: 1 }); s.stock[j.family] = 0; line.assign(s, j.no); const page = end(s, mulberry(1)); assert.deepEqual(page.lost, []); s.stock[j.family] = 50; work(s, 120); assert.equal(jobs.jobOf(s, j.no).status, 'tray'); assert.ok(line.dispatch(s, j.no).pay > 0);
 });
 test('the evening it is all for: three commissions, a suitcase, a watch, a machine, and a remote on the bench', () => {
-  const s = freshState(), r = mulberry(21); jobs.begin(s, r); let n = 0;
-  while (n < 3) { const o = jobs.offers(s)[0] || (jobs.endNight(s, r), jobs.begin(s, r), jobs.offers(s)[0]); if (!o || !jobs.accept(s, o.no)) continue; o.status = 'bench'; const pay = jobs.finish(s, o.no, Array.from({ length: o.copies }, () => ({ match: 92, right: true, finish: 0.9, clean: true })), 60); assert.ok(pay.total > 0); n++; }
+  const s = freshState(), r = mulberry(21); jobs.begin(s, r); jobs.startNight(s); let n = 0;
+  while (n < 3) { const o = jobs.offers(s)[0] || (end(s, r), jobs.begin(s, r), jobs.offers(s)[0]); if (!o || !jobs.accept(s, o.no)) continue; o.status = 'bench'; const pay = jobs.finish(s, o.no, Array.from({ length: o.copies }, () => ({ match: 92, right: true, finish: 0.9, clean: true })), 60); assert.ok(pay.total > 0); n++; }
   assert.ok(s.money > 12, 'paid for the work'); s.xp = LEVELS[7].xp; s.money += 4000; // a few weeks go by
   const lot = Array.from({ length: 400 }, (_, i) => ({ ...market.makeLot(mulberry(i), [boxById('suitcase')], 7000 + i) })).find((l) => { const t = structuredClone(s); t.market.lots = [{ ...l }]; const x = market.buyLot(t, l.no); return x?.items.some((i) => i.id === 'pocketwatch'); });
   assert.ok(lot, 'a suitcase can hold the antique watch'); s.market.lots = [lot]; const x = market.buyLot(s, lot.no); x.at = 'table'; market.opened(s, x);

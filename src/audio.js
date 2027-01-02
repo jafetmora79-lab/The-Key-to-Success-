@@ -60,12 +60,13 @@ function startRoom() {
   const w = ctx.createOscillator(), wg = ctx.createGain(); w.type = 'sine'; w.frequency.value = 600; wg.gain.value = 0; w.connect(wg).connect(buses.room); w.start(); room.siren = { o: w, g: wg };
 }
 // near: 0..1 how close you sit to the computer. quiet: somebody is at the door and the room holds its breath.
-export function ambience(dt, { near = 0, quiet = false, siren = 0 } = {}) {
+export function ambience(dt, { near = 0, quiet = false, siren = 0, rain = 0.8, dawn = 0 } = {}) {
   if (!room) return;
   room.t += dt; room.hush += ((quiet ? 0.12 : 1) - room.hush) * Math.min(1, dt * 1.6);
   const t = ctx.currentTime, set = (g, v) => g.gain.setTargetAtTime(v * room.hush, t, 0.2), slow = 0.75 + 0.25 * Math.sin(room.t * 0.11);
-  set(room.rain.g, 0.085 * slow); set(room.patter.g, 0.02 * (0.7 + 0.3 * Math.sin(room.t * 0.23)));
-  set(room.road.g, 0.1 + 0.22 * Math.max(0, Math.sin(room.t * 0.13) * Math.sin(room.t * 0.041)) ** 2); set(room.fan.g, 0.018 + near * 0.05); set(room.hum.g, 0.01 + near * 0.012);
+  const day = Math.max(0, (dawn - 0.7) / 0.3); // towards morning the rain thins out and the first traffic is heard, a long way off
+  set(room.rain.g, 0.1 * slow * rain * (1 - day * 0.4)); set(room.patter.g, 0.025 * rain * (0.7 + 0.3 * Math.sin(room.t * 0.23)));
+  set(room.road.g, 0.1 + 0.16 * day + 0.22 * Math.max(0, Math.sin(room.t * 0.13) * Math.sin(room.t * 0.041)) ** 2); set(room.fan.g, 0.018 + near * 0.05); set(room.hum.g, 0.01 + near * 0.012);
   room.siren.o.frequency.setTargetAtTime(560 + 190 * (Math.sin(room.t * 3.2) > 0 ? 1 : 0), t, 0.06); room.siren.g.gain.setTargetAtTime(siren * 0.02, t, 0.8);
   if ((room.next -= dt) < 0 && !quiet) { room.next = 14 + Math.random() * 30; bus = buses.room; const k = Math.random(); // old building noises
     if (k < 0.45) for (let i = 0, n = 2 + Math.floor(Math.random() * 3); i < n; i++) { noise(0.05, 700, 0.12, i * 0.22); tone(240 - i * 9, 0.3, { vol: 0.03, at: i * 0.22 }); }
@@ -172,6 +173,12 @@ export const sfx = {
   steps(n = 4) { for (let i = 0; i < n; i++) { const k = 1 - (i / n) * 0.7, at = i * 0.45 + Math.random() * 0.03; tone(vary(82), 0.09, { vol: 0.17 * k, at, to: 50 }); noise(0.05, vary(360, 0.2), 0.4 * k, at); noise(0.05, 1500, 0.09 * k, at + 0.09); } },
   latch() { strike(900, 0.1, 0.07, { body: IRON }); noise(0.015, 2600, 0.8); noise(0.05, 900, 0.9, 0.13); strike(260, 0.16, 0.18, { body: IRON, at: 0.13 }); tone(120, 0.12, { vol: 0.35, at: 0.13, to: 70 }); },
   shutter() { for (let i = 0; i < 12; i++) noise(0.06, 700 + i * 70, 0.3, i * 0.045); noise(0.1, 420, 1.1, 0.56); tone(90, 0.2, { vol: 0.45, at: 0.56, to: 60 }); },
+  // a banknote counted on to the pile, each a little higher than the last; and a blank finding its hook
+  note(i = 0) { noise(0.05, vary(2600 + i * 120), 0.42, 0, { attack: 0.008, to: 4800, q: 0.7 }); tone(330 * 1.0595 ** (i * 2), 0.12, { type: 'triangle', vol: 0.06, at: 0.02 }); },
+  hook(i = 0) { noise(0.008, 5200, 0.3); strike(1500 * 1.0595 ** (i % 12), 0.16, 0.055, { body: BRASS }); },
+  // the wall clock: a soft ding or two for the hour, and a slow three for six in the morning
+  chime(n = 1) { for (let i = 0; i < n; i++) strike(1175, 1.4, 0.045, { body: BRASS, at: i * 0.5 }); },
+  bell() { for (let i = 0; i < 3; i++) { strike(523, 2, 0.11, { body: BRASS, at: i * 0.75 }); strike(262, 2.2, 0.08, { body: BRASS, at: i * 0.75 }); } },
   ping() { strike(1568, 0.9, 0.08, { body: BRASS }); strike(2349, 1.1, 0.06, { body: BRASS, at: 0.09 }); },
   scorch() { noise(0.7, 6500, 0.5, 0, { attack: 0.03, to: 2800, q: 0.5 }); for (let i = 0; i < 9; i++) noise(0.012, 3000 + Math.random() * 4000, 0.4, Math.random() * 0.5); },
   thump() { tone(74, 0.26, { vol: 0.65, to: 40 }); noise(0.13, 170, 1.4); noise(0.03, 800, 0.5); noise(0.1, 2400, 0.1, 0.05, { attack: 0.03 }); },
@@ -185,5 +192,5 @@ export const sfx = {
   smash(k = 1) { noise(0.03, 1500, 1.5 * k); noise(0.3, 700, 1.1 * k, 0.004, { to: 250 }); tone(110, 0.28, { vol: 0.6 * k, to: 45 }); strike(300, 0.3, 0.14 * k, { body: IRON }); for (let i = 0; i < 7; i++) noise(0.03, 900 + Math.random() * 2600, 0.5 * k, 0.05 + Math.random() * 0.22); },
   sting() { [98, 103.8, 146.8].forEach((f) => tone(f, 2.6, { type: 'triangle', vol: 0.07 })); },
 };
-const ROOM = ['slot', 'knock', 'steps', 'latch', 'shutter', 'thump', 'tape', 'sting'], UI = ['key', 'mail', 'boot', 'buy', 'level', 'wrong', 'cash', 'click', 'ink', 'stamp'];
+const ROOM = ['slot', 'knock', 'steps', 'latch', 'shutter', 'thump', 'tape', 'sting', 'chime', 'bell'], UI = ['key', 'mail', 'boot', 'buy', 'level', 'wrong', 'cash', 'click', 'ink', 'stamp'];
 for (const [list, name] of [[ROOM, 'room'], [UI, 'ui']]) for (const k of list) { const f = sfx[k]; sfx[k] = (...a) => { if (!ctx) return; bus = buses[name]; f.apply(sfx, a); bus = buses.work; }; }

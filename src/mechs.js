@@ -28,6 +28,7 @@ export class Dial extends Mechanism {
     slab(this.g, [[-0.06, 0], [0.06, 0], [0, -0.1]], 0.04, mat(0xe0a51c), { at: [-0.18, 0.96, 0.1], bevel: 0 });
     box(this.g, 0.2, 1.6, 0.05, dark(), 0.84, 0, 0.04); this.fill = box(this.g, 0.12, 1, 0.03, LAMP(0xe08a1a), 0.84, 0, 0.08, false); this.lamps = this.spots.map((_, i) => add(this.g, new THREE.SphereGeometry(0.05, 7, 6), LAMP(0x3a2a18), 0.62, 0.3 - i * 0.2, 0.06, false));
   }
+  lit() { this.lamps.forEach((l, i) => { l.material = LAMP(i < this.done ? 0x6dff5a : 0x3a2a18); }); }
   near() { const t = this.spots[this.done]; if (t === undefined) return 0; let d = Math.abs(((this.a - t) % 6.283 + 9.425) % 6.283 - Math.PI); return Math.max(0, 1 - d / 1.1); }
   get ok() { return this.near() > (this.help ? 0.83 : 0.89); }
   down(e) { const p = this.at(e); this.hold = true; this.last = Math.atan2(p.y, p.x + 0.18); }

@@ -27,12 +27,12 @@ export function makeBackroom(c, scene) {
     },
     // What the machines did, as it happens
     event(e) {
-      if (e.sent) { annex.parts.packer?.press(); if (e.sent.pay) ui.toast(`${e.sent.name}: posted, ${dollars(e.sent.pay)}.`, 'good'); if (e.sent.up) news(e.sent); sfx[inside ? 'cash' : 'clink'](); } else if (e.done && !owns(state, 'packer')) { ui.toast(`The line has finished ${e.done.name}.`, 'good'); sfx.clunk(); } else if (e.made && inside) sfx.clink(); else if (e.took) ui.toast(`The assistant took an order from ${e.took.name}.`);
+      if (e.sent) { annex.parts.packer?.press(); if (e.sent.pay) ui.payIn(3); if (e.sent.pay) ui.toast(`${e.sent.name}: posted, ${dollars(e.sent.pay)}.`, 'good'); if (e.sent.up) news(e.sent); sfx[inside ? 'cash' : 'clink'](); } else if (e.done && !owns(state, 'packer')) { ui.toast(`The line has finished ${e.done.name}.`, 'good'); sfx.clunk(); } else if (e.made && inside) sfx.clink(); else if (e.took) ui.toast(`The assistant took an order from ${e.took.name}.`);
     },
     async enter() { if (!inside) { await goTo(walk.look, 0.8); inside = true; annex.update(0, state, true); await goTo(walk.through, 0.7); } },
     async leave() { if (!inside) return; await goTo(walk.through, 0.7); goTo(walk.look, 0.8); setTimeout(() => { inside = false; }, 560); await c.wait(0.8); },
     async go(s, secs = 0.8) { await api.enter(); await goTo(fit(s), secs); },
-    sendAll() { let sum = 0; for (const x of [...state.line.out]) { const r = line.dispatch(state, x.no); if (r) { sum += r.pay; news(r); } } persist(); c.apply(); sfx.cash(); ui.toast(`Sealed and posted. ${dollars(sum)}.`, 'good'); },
+    sendAll() { c.game.beginShift(); let sum = 0; for (const x of [...state.line.out]) { const r = line.dispatch(state, x.no); if (r) { sum += r.pay; news(r); } } persist(); c.apply(); sfx.cash(); ui.payIn(6); ui.toast(`Sealed and posted. ${dollars(sum)}.`, 'good'); },
     // The room itself. open(app): the computer. Returns when you walk back.
     async visit(open, jobsHere = () => []) {
       await api.enter(); let at = 'hub';

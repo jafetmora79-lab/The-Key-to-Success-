@@ -110,6 +110,9 @@ function keyRack(g, fixed) {
         if (!none) write(this.stock);
       },
       draw(off = 0) { meshes.forEach((m) => { m.count = Math.max(0, this.hung - off); m.visible = m.count > 0; }); },
+      // Where the nth blank hangs, and a loose one to send there
+      slot(n) { const it = list[Math.min(WALL_CAP - 1, n)]; return { p: V(...it.p), r: E(...it.r) }; },
+      loose() { const o = new THREE.Group(); meshes.forEach((m) => o.add(new THREE.Mesh(m.geometry, m.material))); o.scale.setScalar(KEY); return o; },
       // The last one on the rack, or the nth from the end
       front(n = 0) { const it = list[Math.max(0, this.hung - 1 - n)]; return { p: V(...it.p), r: E(...it.r) }; },
     });
@@ -437,7 +440,7 @@ function upgrades(g) {
 // ---------- mail and cartons ----------
 const stampTex = new Map();
 // Manila envelope, face up. flap(k): 0 closed, 1 thrown back.
-export function makeEnvelope(no) {
+export function makeEnvelope(no, bare = false) {
   const g = new THREE.Group(), paper = mat(0x9a7340, { roughness: 1, wear: { cell: 0.0028, grain: 0.7, chip: 0.15, under: 0x7a5930 } });
   const W = 0.2, D = 0.125;
   // Two sheets with a gap between them, open along the far edge, so a key really goes in and out of it
@@ -447,13 +450,32 @@ export function makeEnvelope(no) {
   slab(g, [[-W / 2, D / 2], [W / 2, D / 2], [W / 2, -D / 2], [0.055, -D / 2], [0.03, -D / 2 + 0.014], [-0.03, -D / 2 + 0.014], [-0.055, -D / 2], [-W / 2, -D / 2]], 0.0009, paper, { plane: 'xz', bevel: 0.0001, at: [0, 0.0072, 0] });
   for (const s of [-1, 1]) slab(g, [[s * W / 2, -D / 2 + 0.02], [s * W / 2, D / 2], [s * 0.01, 0.014]], 0.0007, paper, { plane: 'xz', bevel: 0.0001, at: [0, 0.008, 0] });
   const hinge = new THREE.Group(); hinge.position.set(0, 0.0088, -D / 2); g.add(hinge); slab(hinge, [[-W / 2, -0.0012], [W / 2, -0.0012], [0.02, 0.072], [-0.02, 0.072]], 0.0012, paper, { plane: 'xz', bevel: 0.0002 });
-  const key = String(no).padStart(3, '0');
+  const key = String(no).padStart(3, '0'); if (!bare) {
   if (!stampTex.has(key)) stampTex.set(key, canvasTexture(56, 24, (c) => { c.clearRect(0, 0, 56, 24); c.strokeStyle = '#1d140c'; c.strokeRect(2.5, 2.5, 51, 19); c.fillStyle = '#1d140c'; c.font = '16px "Silkscreen", monospace'; c.textAlign = 'center'; c.fillText(key, 28, 18); }));
   const s = add(hinge, new THREE.PlaneGeometry(0.068, 0.03), new THREE.MeshStandardMaterial({ map: stampTex.get(key), transparent: true, roughness: 1 }), 0, 0.0012, 0.032, false); s.rotation.x = -Math.PI / 2;
-  box(hinge, 0.04, 0.0006, 0.006, mat(0x8a2a1e), 0.045, 0.0012, 0.012, false);
+  box(hinge, 0.04, 0.0006, 0.006, mat(0x8a2a1e), 0.045, 0.0012, 0.012, false); }
   g.userData = { flap(k) { hinge.rotation.x = -k * 3.4; hinge.position.y = 0.0088 - 0.0076 * Math.min(1, k * 1.15); /* all the way over, and down to the back sheet it is part of: no gap at the fold, and what comes out is in front of it */ }, inside: new THREE.Vector3(0, 0.004, 0), depth: D };
   const hit = box(g, W * 1.15, 0.05, D * 1.3, unseen, 0, 0.02, 0, false); g.userData.hit = hit;
   return g;
+}
+// What comes back through the slot: a pale envelope with your pay in it, and the notes themselves
+const NOTE = [0.118, 0.05], BILLS = { 1000: '#4b2f72', 100: '#1f6a43', 50: '#93301f', 20: '#225a8f', 10: '#a06c10', 5: '#5f6a1e', 1: '#4a5a58' }, billTex = new Map();
+function billTexture(v) {
+  if (!billTex.has(v)) billTex.set(v, canvasTexture(94, 40, (c) => {
+    const ink = BILLS[v]; c.fillStyle = '#d9d3b4'; c.fillRect(0, 0, 94, 40); c.fillStyle = ink; c.globalAlpha = 0.3; c.fillRect(0, 0, 94, 40); c.globalAlpha = 0.22; for (let x = 0; x < 94; x += 3) c.fillRect(x, 2 + (x * 7) % 5, 1, 34); c.globalAlpha = 1;
+    c.strokeStyle = ink; c.strokeRect(2.5, 2.5, 89, 35); c.strokeRect(5.5, 5.5, 83, 29); c.beginPath(); c.ellipse(47, 20, 13, 13, 0, 0, 7); c.stroke(); c.fillStyle = ink; c.fillRect(41, 16, 7, 7); c.fillRect(48, 18, 10, 2); c.fillRect(54, 20, 2, 3); c.fillStyle = '#d9d3b4'; c.fillRect(43, 18, 3, 3);
+    c.fillStyle = ink; c.font = `${v > 999 ? 12 : 16}px "Silkscreen", monospace`; c.textAlign = 'center'; c.fillText(v, v > 99 ? 22 : 19, 26); c.fillText(v, v > 99 ? 72 : 75, 26);
+  }));
+  return billTex.get(v);
+}
+export function makeBill(v) { const g = new THREE.Group(); const m = add(g, new THREE.BoxGeometry(NOTE[0], 0.0005, NOTE[1]), new THREE.MeshStandardMaterial({ map: billTexture(v), roughness: 1, emissive: 0xffffff, emissiveMap: billTexture(v), emissiveIntensity: 0.12 }), 0, 0, 0); m.castShadow = false; return g; }
+// The notes that make up a sum, large ones first, and never more than you could fan out in one hand
+export function notesFor(sum, most = 9) { const out = []; for (const v of [1000, 100, 50, 20, 10, 5, 1]) while (sum >= v && out.length < most) { out.push(v); sum -= v; } return out; }
+let payTex = null;
+export function makePayEnvelope() {
+  const g = makeEnvelope('paid', true), cream = mat(0xcabf9c, { roughness: 1, wear: { cell: 0.0028, grain: 0.5, chip: 0.1, under: 0xa89c78 } }); g.traverse((o) => { if (o.isMesh && o.material.color?.getHex() === 0x9a7340) o.material = cream; });
+  payTex ||= canvasTexture(80, 30, (c) => { c.clearRect(0, 0, 80, 30); c.strokeStyle = c.fillStyle = '#7d1f16'; c.lineWidth = 2; c.strokeRect(3, 3, 74, 24); c.font = '24px "Silkscreen", monospace'; c.textAlign = 'center'; c.fillText('PAID', 41, 24); });
+  const s = add(g, new THREE.PlaneGeometry(0.09, 0.034), new THREE.MeshStandardMaterial({ map: payTex, transparent: true, roughness: 1 }), 0, 0.0094, 0.034, false); s.rotation.set(-Math.PI / 2, 0, 0.1); return g;
 }
 // For orders of several keys: a stiff card with a place for each, head up, the original on the left.
 // Lies flat like the envelope, and is a little smaller, so the whole set slides in as one piece.

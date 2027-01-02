@@ -11,7 +11,9 @@ import { freshState, readState } from '../src/save.js';
 import { study } from '../scripts/blindbid.js';
 
 const copy = (s) => readState(JSON.stringify(s));
-function ready(level = 7, money = 5000) { const s = freshState(), r = market.mulberry(8); s.xp = LEVELS[level - 1].xp; s.money = money; s.tools.push('picks', 'heavy', 'stand', 'polisher'); s.done = 9; jobs.begin(s, r); return { s, r }; }
+function ready(level = 7, money = 5000) { const s = freshState(), r = market.mulberry(8); s.xp = LEVELS[level - 1].xp; s.money = money; s.tools.push('picks', 'heavy', 'stand', 'polisher'); s.done = 9; jobs.begin(s, r); jobs.startNight(s); return { s, r }; }
+// Work a night through to the morning and start the next one
+const end = (s, r) => { jobs.startNight(s); const page = jobs.endNight(s, r); jobs.startNight(s); return page; };
 const arrive = (s) => { for (let i = 0; i < 15; i++) jobs.tick(s, 1); };
 
 test('the catalog is complete: every thing and every container has a model', () => {
@@ -23,7 +25,7 @@ test('the catalog is complete: every thing and every container has a model', () 
 test('listings: six to ten a night, the same after a reload, new the next night', () => {
   const { s, r } = ready(); const first = JSON.stringify(s.market);
   assert.ok(s.market.lots.length >= 6 && s.market.lots.length <= 10); assert.equal(market.stockMarket(s, r), false); assert.equal(JSON.stringify(copy(s).market), first);
-  jobs.endNight(s, r); assert.notEqual(JSON.stringify(s.market), first); assert.equal(s.market.night, s.night);
+  end(s, r); assert.notEqual(JSON.stringify(s.market), first); assert.equal(s.market.night, s.night);
   const low = freshState(); low.done = 1; jobs.begin(low, r); assert.equal(low.market.lots.length, 0, 'closed until level 4');
   for (let level = 4; level <= 12; level++) for (let i = 0; i < 20; i++) { const q = ready(level).s; for (const l of q.market.lots) assert.ok(boxById(l.kind) && l.price > 0 && market.riskOf(l).text); }
 });

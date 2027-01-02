@@ -4,6 +4,7 @@ import { owns, book, packOf } from './economy.js';
 import { levelOf, gainXp } from './levels.js';
 import { typeById } from './keytypes.js';
 import * as jobs from './jobs.js';
+import { OVERNIGHT } from './balance.js';
 
 export const LINE_LEVEL = 6;
 export const has = (s) => owns(s, 'semi') || owns(s, 'auto');
@@ -23,7 +24,7 @@ export function unfit(s, j) {
   return waitingRoom(s) < 1 ? 'The queue is full' : null;
 }
 export function assign(s, no) {
-  const j = jobs.jobOf(s, no); if (!j || unfit(s, j)) return false;
+  const j = jobs.jobOf(s, no); if (!j || !jobs.working(s) || unfit(s, j)) return false;
   j.status = 'line'; s.line.jobs.push({ no, family: j.family, name: j.name, count: j.copies, made: 0, k: 0, cut: false, price: j.price }); return true;
 }
 // A commission that hasn't been touched yet can come back to the bench
@@ -40,13 +41,13 @@ export function stockBulk(s, r = Math.random) {
 const bulkPrice = (level, t, r) => Math.round((1 + level * level * 0.1 + Math.max(0, level - 8) * 4) * (1 + 0.06 * t.level) * (0.9 + r() * 0.25) * 2) / 2;
 export const bulkPay = (b) => Math.round(b.price * b.count);
 export function takeBulk(s, no) {
-  const i = s.bulk.findIndex((b) => b.no === no); if (i < 0 || waitingRoom(s) < 1) return false;
+  const i = s.bulk.findIndex((b) => b.no === no); if (i < 0 || !jobs.working(s) || waitingRoom(s) < 1) return false;
   const [b] = s.bulk.splice(i, 1); s.line.jobs.push({ no: b.no, bulk: true, family: b.family, name: b.name, count: b.count, made: 0, k: 0, cut: false, price: b.price }); return true;
 }
 // ---------- the out tray
 // Seals it, posts it, gets paid. An entry is taken off the tray first, so nothing can be paid for twice.
 export function dispatch(s, no) {
-  const i = s.line.out.findIndex((x) => x.no === no); if (i < 0) return null;
+  const i = s.line.out.findIndex((x) => x.no === no); if (i < 0 || s.phase === 'prep') return null;
   const [x] = s.line.out.splice(i, 1);
   if (x.bulk) { const pay = book(s, 'auto', bulkPay(x)); return { name: x.name, pay, up: gainXp(s, Math.round(6 + x.count * 0.6)) }; }
   const pay = jobs.finish(s, no, Array.from({ length: x.count }, () => quality(s)), 60, 'auto'); return pay && { name: x.name, pay: pay.total, up: pay.up };
@@ -56,14 +57,14 @@ export const waitsFor = (s, x) => (x.cut || (s.stock[x.family] || 0) > 0 ? '' : 
 function restock(s, family) { const p = packOf(s); if (!owns(s, 'restock') || s.money < p.price || !s.families.includes(family)) return false; book(s, 'materials', -p.price); s.stock[family] = (s.stock[family] || 0) + p.size; return true; }
 
 // Runs the machines. Returns what happened: { made }, { done }, { sent, pay }
-export function run(s, dt) {
+export function run(s, dt, alone = false) {
   if (!has(s) || (!s.line.jobs.length && !owns(s, 'assistant'))) return [];
   const out = [];
-  if (owns(s, 'assistant') && waitingRoom(s) > 0) { const b = [...s.bulk].sort((a, c) => bulkPay(c) - bulkPay(a))[0]; if (b && takeBulk(s, b.no)) out.push({ took: b }); }
+  if (!alone && owns(s, 'assistant') && waitingRoom(s) > 0) { const b = [...s.bulk].sort((a, c) => bulkPay(c) - bulkPay(a))[0]; if (b && takeBulk(s, b.no)) out.push({ took: b }); }
   for (const x of s.line.jobs.slice(0, workers(s))) {
     let left = dt;
     while (left > 0 && x.made < x.count) {
-      if (!x.cut) { if (!(s.stock[x.family] > 0) && !restock(s, x.family)) break; s.stock[x.family]--; x.cut = true; x.k = 0; out.push({ blank: x }); }
+      if (!x.cut) { if (!(s.stock[x.family] > 0) && (alone || !restock(s, x.family))) break; s.stock[x.family]--; x.cut = true; x.k = 0; out.push({ blank: x }); }
       const need = speed(s) - x.k, go = Math.min(need, left); x.k += go; left -= go;
       if (x.k >= speed(s) - 1e-6) { x.made++; x.cut = false; x.k = 0; out.push({ made: x }); }
     }
@@ -72,6 +73,9 @@ export function run(s, dt) {
   if (owns(s, 'packer')) for (const x of [...s.line.out]) out.push({ sent: dispatch(s, x.no) });
   return out;
 }
-export const OVERNIGHT = 300; // the machines run on for a while after you go to bed, and then somebody trips the breaker
+// With a feeder the machines go on for a little after you have gone to bed: a share of the hours you put in yourself, never more.
+// Only what is already queued, and only with the blanks that are on the rack. Returns what came of it, for the morning's page.
+export const overnightFor = (s) => (has(s) && owns(s, OVERNIGHT.needs) ? Math.min(OVERNIGHT.most, OVERNIGHT.share * s.clock) : 0);
+export function overnight(s) { const secs = overnightFor(s), e = secs > 0 ? run(s, secs, true) : []; return { secs: Math.round(secs), keys: e.filter((x) => x.made).length, pay: e.reduce((n, x) => n + (x.sent?.pay || 0), 0) }; }
 export const expected = (x) => (x.bulk ? bulkPay(x) : x.price * x.count);
 export const etaOf = (s, x) => Math.max(0, (x.count - x.made) * speed(s) - x.k);

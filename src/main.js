@@ -1,5 +1,5 @@
 import * as THREE from '../vendor/three.module.js';
-import { makeApartment, makeEnvelope, makeKeyCard, makeCarton, VISE_POS, RACK, CRT, DOOR_X, TABLE } from './apartment.js';
+import { makePayEnvelope, makeBill, notesFor, makeApartment, makeEnvelope, makeKeyCard, makeCarton, VISE_POS, RACK, CRT, DOOR_X, TABLE } from './apartment.js';
 import { linesFor } from './pixel.js';
 import { Key } from './keys.js';
 import { typeById } from './keytypes.js';
@@ -18,6 +18,8 @@ import { Equipment } from './equipment.js';
 import * as eco from './economy.js';
 import * as jobs from './jobs.js';
 import * as saves from './save.js';
+import { partOf, putPart, touched } from './keep.js';
+import { GRACE, WARNINGS } from './balance.js';
 import { music } from './music.js';
 import { film, epilogue } from './film.js';
 import { toolPic, storePic, artIcon } from './art.js';
@@ -25,7 +27,7 @@ import { inkMenu } from './inkmenu.js';
 import { makeMenuScene, emblem } from './menuscene.js';
 import * as limitless from './limitless.js';
 import { initAudio, setMuted, setVolumes, ambience, sfx } from './audio.js';
-import { ui } from './ui.js';
+import { ui, dollars } from './ui.js';
 import { icon } from './icons.js';
 import { shot, setRenderer } from './shots.js';
 import { makeChisel } from './tools.js';
@@ -142,7 +144,8 @@ function paintTube() {
   if (menuScene?.on) { tubeKey = deskKey(state); room.crt.show((q) => emblem(q, 960, 720), 960, 720, false); return; }
   room.crt.show((q, flash) => paintDesk(q, state, ...tubeSize, flash), ...tubeSize, state.mail.some((m) => !m.read && !m.gone));
 }
-const persist = () => saves.save(state);
+const persist = () => { game?.keep?.(); saves.save(state); }; // game.keep: writes down what is half done in your hands
+for (const e of ['pagehide', 'visibilitychange']) addEventListener(e, () => { if (game?.living && (e === 'pagehide' || document.hidden)) persist(); });
 function applySettings() {
   const s = state.settings;
   see.enabled = !s.solid; rig.hand = s.left ? -1 : 1;
@@ -260,7 +263,7 @@ function hitTest(e, objects) {
 canvas.addEventListener('pointerdown', (e) => {
   lastType = e.pointerType;
   if (activePointer !== null || e.button > 0) return;
-  activePointer = e.pointerId;
+  activePointer = e.pointerId; game.lesson = false;
   try { canvas.setPointerCapture(e.pointerId); } catch { /* pointer already gone */ }
   initAudio();
   const ev = event(e);
@@ -301,13 +304,16 @@ canvas.addEventListener('contextmenu', (e) => {
   secondary?.({ nx: (e.clientX / innerWidth) * 2 - 1, ny: 1 - (e.clientY / innerHeight) * 2 });
 });
 
+// Six in the morning, with something still in your hands: every wait ends at once, and home() clears up behind it
+class SunUp extends Error {}
 // Wait for a tap on one of the objects, or on a button: [{ id, label, kind }]
 // live: news (mail, a knock) ends the wait with 'news', so the caller can offer something else
 function ask(objects, buttons = [], second = null, live = false) {
-  return new Promise((resolve) => {
-    const done = (o) => { picking = secondary = game.news = game.answer = null; game.ready = false; canvas.style.cursor = ''; ui.actions(); resolve(o); };
+  if (game.sunrise) return Promise.reject(new SunUp());
+  return new Promise((resolve, reject) => {
+    const clear = () => { picking = secondary = game.news = game.answer = game.stop = null; game.ready = game.lesson = false; canvas.style.cursor = ''; ui.actions(); }, done = (o) => { clear(); resolve(o); };
     picking = { objects, done };
-    game.answer = done;
+    game.answer = done; game.stop = () => { clear(); reject(new SunUp()); };
     if (live) game.news = () => done('news');
     secondary = second && ((e) => { const r = second(e); if (r) done(r); });
     ui.actions(buttons.map((b) => ({ ...b, onClick: () => done(b.id) })));
@@ -317,32 +323,34 @@ function ask(objects, buttons = [], second = null, live = false) {
 // Hand control to a controller until it finishes or a button ends the step.
 // make(finish) builds it; buttons(finish, ctrl, redraw) lists what is offered.
 async function hands(make, buttons) {
+  if (game.sunrise) throw new SunUp();
   let finish;
-  const done = new Promise((r) => (finish = r));
+  const done = new Promise((r, no) => { finish = r; game.stop = () => no(new SunUp()); });
   const ctrl = make(finish);
   handler = game.active = ctrl;
   const redraw = () => ui.actions(buttons ? buttons(finish, ctrl, redraw) : []);
   redraw();
   game.ready = true;
-  const out = await done;
-  game.ready = false;
-  handler = game.active = secondary = null;
-  canvas.style.cursor = '';
-  ui.actions();
-  await ctrl.dispose();
-  return out;
+  try { return await done; } finally {
+    game.ready = game.lesson = false; activePointer = null;
+    handler = game.active = secondary = game.stop = null;
+    canvas.style.cursor = '';
+    ui.actions();
+    await ctrl.dispose();
+  }
 }
 const say = (title, text) => ui.task(title, text);
 // Full instructions the first two times, a short reminder after that
 function teach(title, long, short) {
   const n = (state.seen[title] = (state.seen[title] || 0) + 1);
+  game.lesson = n === 1 && state.night === 1; // the first night holds its breath while you read something for the first time
   say(title, n <= 2 || !short ? long : short);
 }
 
 // ---------- shop menus ----------
 function openMenu() {
   $('m-sound').checked = !state.settings.muted; $('m-quick').checked = state.settings.quick;
-  $('m-see').checked = !state.settings.solid; $('m-lens').checked = !state.settings.noLens; $('m-left').checked = state.settings.left;
+  $('m-see').checked = !state.settings.solid; $('m-lens').checked = !state.settings.noLens; $('m-left').checked = state.settings.left; $('m-remain').checked = state.settings.remain;
   for (const k of Object.keys(saves.VOL)) $(`v-${k}`).value = state.settings.vol[k];
   $('m-stats').textContent = `Jobs done: ${state.done}. Perfect matches: ${state.perfect}. Earned so far: $${state.earned}.`;
   $('m-quality').value = state.settings.quality;
@@ -358,7 +366,7 @@ $('m-quick').onchange = (e) => { state.settings.quick = e.target.checked; persis
 const setting = (id, key, invert) => { $(id).onchange = (e) => { state.settings[key] = e.target.checked !== invert; applySettings(); persist(); if (key === 'left' && rig.station) goTo(rig.station, 0.4); }; };
 for (const k of Object.keys(saves.VOL)) $(`v-${k}`).oninput = (e) => { state.settings.vol[k] = +e.target.value; setVolumes(state.settings.vol); persist(); };
 $('m-quality').onchange = (e) => { state.settings.quality = e.target.value; resize(); persist(); };
-setting('m-see', 'solid', true); setting('m-lens', 'noLens', true); setting('m-left', 'left', false);
+setting('m-see', 'solid', true); setting('m-lens', 'noLens', true); setting('m-left', 'left', false); setting('m-remain', 'remain', false); $('m-remain').addEventListener('change', () => applyMoney());
 $('lens-toggle').onclick = () => { state.settings.noLens = !state.settings.noLens; sfx.click(); applySettings(); persist(); };
 $('m-reset').onclick = () => { $('m-confirm').hidden = false; $('m-reset').hidden = true; $('m-keep').focus(); };
 $('m-keep').onclick = () => { $('m-confirm').hidden = true; $('m-reset').hidden = false; };
@@ -373,7 +381,7 @@ $('m-file').onchange = async (e) => {
 $('m-erase').onclick = () => { saves.reset(); location.reload(); };
 addEventListener('keydown', (e) => {
   if (e.key !== 'Escape') return;
-  if (!$('menu').hidden) $('menu').hidden = true; else if (os.open) game.leave?.();
+  if (!$('menu').hidden) $('menu').hidden = true; else if (os.open) game.leave?.(); else if (game.living && !overlayOpen()) openMenu();
 });
 
 // Something held up in front of you, free to turn over. Keys hang off `pivot`, centred on it.
@@ -399,11 +407,11 @@ const atSpot = (env, spot, seconds = 0.7) => flyTo(env, world, { p: spot.p, r: s
 
 function originalOf(job) {
   const type = typeById(job.family), target = cutProfile(type, job.depths);
-  return { type, target, original: new Key(type, target, { original: true, finish: job.worn ? (/brass/i.test(type.finish) ? 'agedBrass' : 'steel') : type.finish }) };
+  return { type, target, original: prop(new Key(type, target, { original: true, finish: job.worn ? (/brass/i.test(type.finish) ? 'agedBrass' : 'steel') : type.finish })) };
 }
 // A copy finished before the game was closed
 function rebuilt(made) {
-  const key = new Key(typeById(made.family)); key.profile.h.set(made.h); key.blade.refresh(); key.scale.setScalar(KEY); key.visible = false; scene.add(key);
+  const key = prop(new Key(typeById(made.family))); key.profile.h.set(made.h); key.blade.refresh(); key.scale.setScalar(KEY); key.visible = false; scene.add(key);
   return { key, right: made.input.right, score: made.score, input: made.input };
 }
 
@@ -457,7 +465,8 @@ async function openEnvelope(order, env) {
 
 // Orders of several keys: blanks for all of them are fetched at once and wait on the tray, and every finished
 // copy goes on to a card with a place for each.
-Object.assign(game, { spares: [], route: null, marks: null });
+Object.assign(game, { spares: [], route: null, marks: null, keep: null, props: new Set() }); // props: every loose key and card on the bench, in case the night ends under your hands
+const prop = (o) => (game.props.add(o), o);
 const spareSpot = (i) => ({ p: room.blankSpot.p.clone().add(V(0.004 * (i % 2), 0.0035 * Math.floor(i / 2), i % 2 ? 0.026 : -0.026)), r: room.blankSpot.r });
 const CARD = { p: V(0.3, TOP + 0.001, -1.27), r: E(0, -0.12, 0) };
 const clearSpares = () => { if (!game.spares.length) return; game.spares.forEach((k) => k.dispose()); game.spares = []; applyState(); };
@@ -472,12 +481,12 @@ async function stow(key, card, i, last) {
 
 async function workOrder(order, env) {
   order.now = 0; game.order = order;
-  Object.assign(game, { clock: 0, ticking: true });
+  Object.assign(game, { clock: order.secs || 0, ticking: true });
   shavings.clear();
   gear.vise.set(0);
   ui.slip(order);
   clearSpares(); game.route = game.marks = null;
-  const card = order.copies > 1 ? makeKeyCard(order.no, order.copies) : null;
+  const card = order.copies > 1 ? prop(makeKeyCard(order.no, order.copies)) : null;
   if (card) { world.add(card); card.position.copy(CARD.p); card.rotation.copy(CARD.r); }
   const original = await openEnvelope(order, env), copies = order.made.map(rebuilt);
   if (card) copies.forEach((c, i) => { card.add(c.key); c.key.visible = true; c.key.position.copy(card.userData.spot(i + 1)); c.key.quaternion.copy(inPocket); });
@@ -492,7 +501,7 @@ async function workOrder(order, env) {
     if (copy.aside) break;
   }
   clearSpares();
-  game.ticking = false;
+  game.ticking = false; order.secs = game.clock;
   if (copies.length < order.copies) { // set aside: everything goes back in its envelope
     for (const k of [original, ...copies.map((c) => c.key)]) k.dispose();
     card?.removeFromParent(); env.userData.flap(0); ui.slip(null);
@@ -558,7 +567,29 @@ function layOut() { // put everything the save says is here where it belongs
   state.orders.filter((o) => o.here).forEach((o, i) => { const c = cartonOf(o); c.position.copy(room.door.crate(i)); c.rotation.y = Math.PI + 0.2 * (i % 3) - 0.15; });
 }
 
+// ---------- the shift ----------
+const nn = (n) => String(n).padStart(2, '0');
+// Time stands still whenever you can't be expected to be working
+const halted = () => overlayOpen() || document.hidden || !!game.story || !!game.lesson || (state.night === 1 && !state.done && !jobs.active(state).length);
+// Anything that earns starts the night, if the button hasn't
+function beginShift() { if (!jobs.startNight(state)) return false; sfx.clunk(); ui.toast(`Night ${nn(state.night)} has begun. The clock is running.`); applyMoney(); persist(); return true; }
+// One piece of work, from picking it up to putting it down. At six it may be finished, and nothing else
+async function onTheJob(fn) { beginShift(); game.op = true; try { return await fn(); } finally { game.op = false; if (state.phase === 'closing') game.sunrise = true; } }
+function sixOClock() { persist(); sfx.bell(); if (!game.op) return sunUp(); game.grace = GRACE; ui.toast('Six o’clock. Finish what is in your hands.'); applyMoney(); }
+function sunUp() { game.keep?.(); game.grace = 0; game.sunrise = true; if (os.open) game.leave?.(); game.stop?.(); }
+// Whatever was lying about when the night ended under your hands goes back where it lives
+async function tidy() {
+  game.keep?.(); game.keep = null; persist(); handler = game.active = null; game.ticking = game.story = false; game.route = game.marks = null; game.spares = [];
+  for (const o of game.props) { o.dispose ? o.dispose() : o.removeFromParent(); } game.props.clear();
+  for (const e of envs.values()) { e.visible = true; e.userData.flap(0); }
+  gear.vise.set(0); shavings.clear(); const d = gear.machines.duplicator; if (d) { d.left.set(0); d.right.set(0); d.carriage.position.set(0, 0, 0); }
+  ui.slip(null); ui.belt(); ui.readout(''); ui.buff(null); pointAt(null); rig.zoom.k = 1; rig.zoom.x = rig.zoom.y = 0; hintLamps.forEach((l) => (l.intensity = 0)); document.body.classList.remove('reading-item');
+  mood.quiet = false; table.reset(); salvage.reset(); if (back.inside) await back.leave(); applyState(); layOut();
+}
+
 function news(e) {
+  if (e.closing) return sixOClock();
+  if (e.warn) { if (e.warn === 'hour') ui.toast(WARNINGS.hour); sfx.chime(e.warn === 'hour' ? 1 : 2); return; }
   if (e.line) { if (e.line.made || e.line.blank) { if (!e.line.made && game.step !== 'pick') for (const b of room.boards) if (b.type.id === e.line.blank.family) b.setStock(onWall(b.type.id)); return back.event(e.line); } back.event(e.line); applyMoney(); persist(); if (['home', 'annex', 'line'].includes(game.step)) game.news?.(); return; }
   if (e.mail) { sfx.mail(); paintTube(); if (os.open) os.draw(); else if (game.step === 'home') ui.toast(`Mail from ${senderOf(e.mail.from).name}`); }
   if (e.slot) dropIn(envOf(e.slot), withStatus('slot').length - 1);
@@ -568,16 +599,16 @@ function news(e) {
   applyMoney(); persist();
   game.news?.();
 }
-function applyMoney() { ui.setMoney(state.money, !game.living); ui.setHeat(state.heat); ui.setRep(state.rep); const rk = limitless.rank(state); if (rk) { ui.setLevel(rk, 'Limitless', limitless.toNext(state)); if (game.rank && rk > game.rank) { sfx.level(); ui.toast(`Limitless, rank ${rk}. Every job pays 5% more, and asks for more.`, 'good'); } game.rank = rk; } else ui.setLevel(levelOf(state), levelName(levelOf(state)), progress(state).k); ui.setNight(state.night, jobs.stamp(state), state.orders.filter((o) => !o.here).length); }
+function applyMoney() { ui.setMoney(state.money - (game.owed || 0), !game.living); ui.setHeat(state.heat); ui.setRep(state.rep); const rk = limitless.rank(state); if (rk) { ui.setLevel(rk, 'Limitless', limitless.toNext(state)); if (game.rank && rk > game.rank) { sfx.level(); ui.toast(`Limitless, rank ${rk}. Every job pays 5% more, and asks for more.`, 'good'); } game.rank = rk; } else ui.setLevel(levelOf(state), levelName(levelOf(state)), progress(state).k); ui.setNight({ n: state.night, time: jobs.stamp(state), k: jobs.spent(state), left: game.grace || jobs.left(state), phase: game.grace ? 'grace' : state.phase, held: state.phase === 'shift' && halted(), show: state.settings.remain, parcels: state.orders.filter((o) => !o.here).length }); }
 
 const os = new OS({
-  accept(no) { const ok = jobs.accept(state, no); if (ok) { sfx.click(); applyMoney(); persist(); if (jobs.inHand(state).length >= jobs.slots(state) || !jobs.offers(state).length) setTimeout(() => game.leave?.(), 650); } else sfx.wrong(); return ok; },
+  accept(no) { beginShift(); const ok = jobs.accept(state, no); if (ok) { sfx.click(); applyMoney(); persist(); if (jobs.inHand(state).length >= jobs.slots(state) || !jobs.offers(state).length) setTimeout(() => game.leave?.(), 650); } else sfx.wrong(); return ok; },
   decline(no) { jobs.decline(state, no); sfx.key(); persist(); },
   answer(id, i) { const ok = jobs.answer(state, id, i); if (ok) { sfx.key(); applyMoney(); persist(); } else sfx.wrong(); return ok; },
   order(kind, id) { const o = eco.order(state, kind, id); if (o) { jobs.ship(state, o); sfx.buy(); applyMoney(); persist(); } else sfx.wrong(); return o; },
   full() { state.settings.full = !state.settings.full; persist(); os.place(); },
   // The production line: send, take back, take on wholesale, post what is finished
-  line(what, no) { const r = what === 'send' ? back.sendAll() ?? true : line[what](state, no); if (r) { if (what !== 'send') sfx.clunk(); for (const [n, e] of envs) if (!withStatus('slot', 'bench').some((j) => j.no === n)) { e.removeFromParent(); envs.delete(n); } layOut(); applyState(); persist(); } else sfx.wrong(); return !!r; },
+  line(what, no) { beginShift(); const r = what === 'send' ? back.sendAll() ?? true : line[what](state, no); if (r) { if (what !== 'send') sfx.clunk(); for (const [n, e] of envs) if (!withStatus('slot', 'bench').some((j) => j.no === n)) { e.removeFromParent(); envs.delete(n); } layOut(); applyState(); persist(); } else sfx.wrong(); return !!r; },
   buyVault() { const ok = lot000.buy(state); if (ok) { sfx.cash(); sfx.thump(); applyState(); persist(); ui.toast('The Black Vault. It is waiting in your back room.', 'good'); } else sfx.wrong(); return ok; }, vault: () => shot('black-vault', () => makeVault().g, { w: 112, h: 74, yaw: 0.5, pitch: 0.25 }), made: (id) => shot(`m-${id}`, () => madeModel(id), { w: 92, h: 54, yaw: 0.5, pitch: 0.9 }),
   cabinet() { game.toCabinet = true; game.leave?.(); },
   bid(no) { const c = market.buyLot(state, no); if (c) { jobs.shipCrate(state, c); sfx.buy(); applyMoney(); persist(); } else sfx.wrong(); return !!c; },
@@ -610,7 +641,7 @@ async function useComputer(app) {
 // Heat you can hear. Nothing here costs you anything; it's the city noticing.
 let uneasy = 70, sirenLeft = 0;
 function unease(dt) {
-  if (!game.living || overlayOpen()) return;
+  if (!game.living || overlayOpen() || state.phase !== 'shift') return;
   sirenLeft = Math.max(0, sirenLeft - dt); mood.siren += ((sirenLeft ? 1 : 0) - mood.siren) * Math.min(1, dt * 0.9);
   if (state.heat < 2 || withStatus('visiting').length || (uneasy -= dt * (state.heat - 1)) > 0) return;
   uneasy = 110 + Math.random() * 130;
@@ -621,6 +652,7 @@ function unease(dt) {
 
 // What would be worth doing now, for the line at the bottom
 function prompt() {
+  if (state.phase === 'prep') return ['Before the shift', 'The clock is stopped at ten. Buy, read and look round. Starting any work starts the night.'];
   const bench = withStatus('bench'), slot = withStatus('slot'), here = state.orders.some((o) => o.here), unread = state.mail.filter((m) => !m.read && !m.gone).length, n = (j) => String(j.no).padStart(3, '0');
   if (withStatus('visiting').length) return ['Somebody is at the door', 'Three knocks. Then nothing.'];
   if (withStatus('left').length) return ['Something heavy is inside your door', 'They let themselves out.'];
@@ -649,14 +681,19 @@ const QUICK = [{ id: 'crt', label: 'Computer', icon: 'computer' }, { id: 'invent
 // Nothing in hand and nothing on its way
 const calm = () => !state.more && !jobs.active(state).length && !jobs.offers(state).length && !state.orders.length && !state.crates.length;
 async function endNight() {
+  if (state.phase !== 'shift') return;
   const open = jobs.unfinished(state), offers = jobs.offers(state).filter((j) => !j.ref).length, n = (j) => `${String(j.no).padStart(3, '0')} ${j.name}`;
   const text = [...open.map((u) => `${n(u.job)}: ${['line', 'tray'].includes(u.job.status) ? 'on the line, which runs on for a while' : u.lost ? 'will be lost, and noticed' : u.nights > 1 ? `keeps until night ${u.job.due}` : 'keeps until tomorrow night'}`), offers ? `${offers} offer${offers > 1 ? 's' : ''} you haven’t taken will go elsewhere.` : '', jobs.rentOf(state) ? `Rent tonight: $${jobs.rentOf(state)}.` : ''].filter(Boolean).join('\n') || 'Everything is done. The rest can wait.';
   if (!await ui.confirm('End the night?', text, 'End night', { no: 'Stay up', danger: open.some((u) => u.lost) })) return;
-  game.step = 'sleep'; game.living = false; ui.goal();
-  sfx.switchOff?.(); sfx.click();
-  goTo('bed', 1.2); await wait(0.9);
+  await closeShift();
+}
+// The one way a night ends, whether you went to bed or the sun came up
+async function closeShift(sunrise = false) {
+  game.step = 'sleep'; game.living = false; game.op = false; game.grace = 0; ui.goal(); ui.quick(); document.body.classList.remove('quick-on');
+  if (sunrise) { say('Six o’clock', 'That’s the shift.'); await goTo('home', 0.5); await wait(0.9); }
+  sfx.click(); goTo('bed', 1.2); await wait(0.9);
   const black = $('black'); black.classList.add('on'); await wait(0.7);
-  jobs.endNight(state); persist();
+  jobs.endNight(state); game.sunrise = false; persist();
   await morning();
   black.classList.remove('on');
 }
@@ -664,40 +701,51 @@ async function endNight() {
 async function morning() {
   for (const [no, e] of envs) if (!withStatus('slot', 'bench').some((j) => j.no === no)) { e.removeFromParent(); envs.delete(no); }
   layOut(); table.lay();
-  await showSummary(state.page, state.xp);
+  if (state.page) await showSummary(state.page, state.xp);
   state.page = null; persist(); applyState(); game.living = true;
   if (state.mail.some((m) => !m.read)) sfx.mail();
 }
 async function home() {
-  goTo('home', 0.9);
   for (;;) {
+    if (state.phase === 'closing') await closeShift(true);
+    goTo('home', 0.9);
+    try { await evening(); } catch (e) { if (!(e instanceof SunUp)) throw e; await tidy(); }
+  }
+}
+async function evening() {
+  for (;;) {
+    if (state.phase === 'closing') return;
+    if (state.night === 1 && state.done && !state.seen.shift) { state.seen.shift = 1; persist(); await ui.note('Ten to six', 'Your shift ends at 6 AM. Better tools mean more jobs before sunrise.\n\nThe clock at the top shows how much of the night is left.', undefined, false); }
     game.step = 'home'; ui.slip(null); ui.goal(goals(state, eco));
     say(...prompt());
     const bench = withStatus('bench'), visit = withStatus('visiting')[0], left = withStatus('left')[0], onTable = withStatus('table')[0] || salvage.onTable(), crate = !salvage.busy() && salvage.here()[0], door = visit || left || withStatus('slot').length || state.orders.some((o) => o.here);
     mood.quiet = !!visit;
-    const b = [];
+    const b = [], prep = state.phase === 'prep';
+    if (prep) b.push({ id: 'start', label: `Start night ${nn(state.night)}`, icon: 'moon' });
     if (door) b.push({ id: 'door', label: visit ? 'Answer the door' : 'Go to the door', icon: 'door' });
     if (onTable) b.push({ id: 'table', label: 'Side table', kind: door ? 'secondary' : 'primary' });
     if (crate) b.push({ id: 'crate', label: 'Haul it over', icon: 'crate', kind: door ? 'secondary' : 'primary' });
     bench.forEach((j, i) => b.push({ id: j.no, label: `Start job ${String(j.no).padStart(3, '0')}`, kind: door || onTable || crate || i ? 'secondary' : 'primary' }));
     if (eco.owns(state, 'annex')) b.push({ id: 'annex', label: state.line.out.length ? `Back room (${state.line.out.length})` : 'Back room', icon: 'factory', kind: 'secondary' });
     if (!b.length) b.push({ id: 'door', label: 'Turn round', kind: 'secondary', icon: 'door' });
-    if (calm()) b.push({ id: 'night', label: 'End the night', icon: 'moon' });
-    ui.quick(QUICK.map((q) => ({ ...q, badge: q.id === 'crt' ? state.mail.filter((m) => !m.read && !m.gone).length : 0 })), (id) => game.answer?.(id)); document.body.classList.add('quick-on');
+    if (prep) for (const x of b) if (x.id !== 'start') x.kind = 'secondary';
+    if (!prep && calm()) b.push({ id: 'night', label: 'End the night', icon: 'moon' });
+    ui.quick(QUICK.filter((q) => q.id !== 'night' || !prep).map((q) => ({ ...q, badge: q.id === 'crt' ? state.mail.filter((m) => !m.read && !m.gone).length : 0 })), (id) => game.answer?.(id)); document.body.classList.add('quick-on');
     const o = await ask([room.crt.hit, room.door.hit, room.window.hit, ...bench.map((j) => envs.get(j.no))], b, null, true);
     ui.quick(); document.body.classList.remove('quick-on');
     if (o === 'news') continue;
     if (o === room.window.hit) { toggleBlind(); continue; }
     if (o === 'crt' || o === room.crt.hit) { await useComputer(); await atCabinet(); goTo('home', 0.6); continue; }
+    if (o === 'start') { beginShift(); continue; }
     if (o === 'night') { await endNight(); goTo('home', 0.9); continue; }
     if (game.toCabinet) game.toCabinet = false;
     if (o === 'annex') { await backRoom(); goTo('home', 0.9); continue; }
     if (o === 'inventory' || o === 'workshop') { await useComputer(o); goTo('home', 0.6); continue; }
-    if (o === 'crate') { await goTo(salvage.look(), 0.9); await salvage.haul(crate); goTo('home', 0.9); continue; }
-    if (o === 'table') { await (onTable.price !== undefined && onTable.at ? salvage : table).work(onTable); goTo('home', 0.9); continue; }
-    if (o === 'door' || o === room.door.hit) { const job = await atDoor(); if (job) await doJob(job); layOut(); goTo('home', 0.9); continue; }
+    if (o === 'crate') { await goTo(salvage.look(), 0.9); await onTheJob(() => salvage.haul(crate)); goTo('home', 0.9); continue; }
+    if (o === 'table') { await onTheJob(() => (onTable.price !== undefined && onTable.at ? salvage : table).work(onTable)); goTo('home', 0.9); continue; }
+    if (o === 'door' || o === room.door.hit) { const job = await atDoor(); if (job) await onTheJob(() => doJob(job)); layOut(); goTo('home', 0.9); continue; }
     const job = bench.find((j) => j.no === o || envs.get(j.no) === o);
-    if (job) { await doJob(job); layOut(); goTo('home', 0.9); }
+    if (job) { await onTheJob(() => doJob(job)); layOut(); goTo('home', 0.9); }
   }
 }
 
@@ -706,13 +754,13 @@ async function atCabinet() {
   const stop = (z0, z1) => goTo(view(V(CABINET.min.x, CABINET.min.y - 0.02, z0), V(CABINET.max.x, CABINET.max.y, z1), -Math.PI / 2, 0.02, 36, 1.5, 1.02), 1); let right = false;
   for (;;) { tall || !two ? await stop(right ? mid : CABINET.min.z, right ? CABINET.max.z : mid) : await stop(CABINET.min.z, CABINET.max.z); say('The cabinet', `${Object.keys(state.shown).length} things behind glass.`); const a = await ask([], [{ id: 'back', label: 'Step back', kind: 'secondary' }, ...(two && tall ? [{ id: 'other', label: 'Other case' }] : [])]); if (a !== 'other') return; right = !right; }
 }
-async function backRoom() { for (;;) {  const job = await back.visit(async (app) => { await useComputer(app); }, () => withStatus('bench').filter((j) => j.tech)); if (!job) return; if (job === 'vault') { await lastLock.work(); applyState(); layOut(); continue; } await back.leave(); await doJob(job); layOut(); } }
+async function backRoom() { for (;;) {  const job = await back.visit(async (app) => { await useComputer(app); }, () => withStatus('bench').filter((j) => j.tech)); if (!job) return; if (job === 'vault') { game.story = true; try { await lastLock.work(); } finally { game.story = false; } applyState(); layOut(); continue; } await back.leave(); await onTheJob(() => doJob(job)); layOut(); } }
 // Everything that comes in comes in here. Returns a job if you carried exactly one to an empty bench.
 async function atDoor() {
   const left = () => withStatus('left')[0], visit = () => withStatus('visiting')[0], parcels = () => state.orders.filter((o) => o.here), slot = () => withStatus('slot');
   let first = true;
   for (;;) {
-    if (visit()) { await table.answerDoor(visit()); return null; }
+    if (visit()) { await onTheJob(() => table.answerDoor(visit())); return null; }
     const only = slot().length && !parcels().length && !left();
     const idle = !slot().length && !parcels().length && !left();
     if (idle && !first) return null;
@@ -720,13 +768,13 @@ async function atDoor() {
     await goTo(only ? 'slot' : idle ? (held() ? 'door' : 'back') : 'floor', first ? 1 : 0.6);
     first = false;
     if (only) teach('Collect it', 'Tap the envelope in the basket.', 'Tap the envelope.');
-    else say(parcels().length ? 'Open the delivery' : left() ? 'They left it here' : 'The other side of the room', parcels().length ? 'Tap a box to cut the tape.' : left() ? 'Tap it to haul it to the side table.' : 'Nothing by the door. Tap the bed or the clock to end the night.');
+    else say(parcels().length ? 'Open the delivery' : left() ? 'They left it here' : 'The other side of the room', parcels().length ? 'Tap a box to cut the tape.' : left() ? 'Tap it to haul it to the side table.' : state.phase === 'prep' ? 'Nothing by the door. The shift hasn’t started.' : 'Nothing by the door. Tap the bed or the clock to end the night.');
     const boxes = parcels().map((o) => cartonOf(o)), mine = slot().map((j) => envs.get(j.no)), big = left() && table.meshOf(left());
-    const o = await ask([...boxes, ...mine, ...(big ? [big] : []), ...(idle ? [room.bed.hit, room.door.clockHit] : [])], [{ id: 'back', label: 'Turn back', kind: 'secondary' }, ...(mine.length && !only ? [{ id: 'mail', label: 'Collect the mail', kind: 'secondary' }] : []), ...(boxes.length ? [{ id: 'box', label: 'Open a box' }] : []), ...(idle ? [{ id: 'sleep', label: 'End the night', icon: 'moon', kind: 'secondary' }] : [])], () => 'back', true);
+    const o = await ask([...boxes, ...mine, ...(big ? [big] : []), ...(idle && state.phase === 'shift' ? [room.bed.hit, room.door.clockHit] : [])], [{ id: 'back', label: 'Turn back', kind: 'secondary' }, ...(mine.length && !only ? [{ id: 'mail', label: 'Collect the mail', kind: 'secondary' }] : []), ...(boxes.length ? [{ id: 'box', label: 'Open a box' }] : []), ...(idle && state.phase === 'shift' ? [{ id: 'sleep', label: 'End the night', icon: 'moon', kind: 'secondary' }] : [])], () => 'back', true);
     if (o === 'news') { first = true; continue; }
     if (o === 'back') return null;
     if (o === 'sleep' || o === room.bed.hit || o === room.door.clockHit) { await endNight(); return null; }
-    if (big && o === big) { await table.haul(left()); return null; }
+    if (big && o === big) { await onTheJob(() => table.haul(left())); return null; }
     if (o === 'box' || boxes.includes(o)) { await openParcel(parcels()[Math.max(0, boxes.indexOf(o))]); if (!parcels().length && !slot().length && !left()) return null; continue; }
     // Take the whole basket at once
     const list = slot(), had = withStatus('bench').length;
@@ -746,13 +794,13 @@ const levelNews = (n) => (n ? `Workshop level ${n}: ${levelName(n)}${unlocksAt(n
 // A key cut from a pattern you are given, straight into the jaws. Returns what is kept of it.
 async function cutTo(job) {
   const { type, target, original } = originalOf(job); let key, out = 'restart'; Object.assign(game, { type, target, original, order: job }); world.add(original); original.scale.setScalar(KEY); original.position.copy(room.envelopeSpot.p).add(V(0, 0.05, 0)); sfx.tear();
-  while (out === 'restart') { key = withGrab(new Key(type)); key.scale.setScalar(KEY); world.add(key); key.position.copy(room.blankSpot.p).add(V(0, 0.08, 0)); out = await workOn(job, original, key, true); if (out === 'restart') { scrap(); gear.vise.set(0); key.dispose(); } }
+  while (out === 'restart') { key = job.part ? resumed(job) : withGrab(new Key(type)); key.scale.setScalar(KEY); world.add(key); key.position.copy(room.blankSpot.p).add(V(0, 0.08, 0)); out = await workOn(job, original, key, true); if (out === 'restart') { scrap(); gear.vise.set(0); key.dispose(); } }
   original.dispose(); key.removeFromParent(); return { key, made: { family: type.id, h: Array.from(key.profile.h, (v) => Math.round(v * 1e4) / 1e4), score: out.score, input: out.input } };
 }
 async function cutLastKey() { shavings.clear(); gear.vise.set(0); const { key, made } = await cutTo({ no: 0, name: 'The last key', family: 'veykey', depths: [3, 1, 4, 2, 4, 1].slice(0, typeById('veykey').cuts.length), price: 100, copies: 1, now: 0, made: [] }); key.dispose(); return made; }
 // A vehicle key or a gadget: cut the blade here if it has one, then put it together next door
 async function techJob(job) {
-  const p = productById(job.tech), env = envs.get(job.no); Object.assign(game, { clock: 0, ticking: true, order: job }); job.now = 0; ui.slip(job); shavings.clear(); gear.vise.set(0);
+  const p = productById(job.tech), env = envs.get(job.no); Object.assign(game, { clock: job.secs || 0, ticking: true, order: job }); job.now = 0; ui.slip(job); shavings.clear(); gear.vise.set(0);
   if (!job.parts) { job.parts = true; takeParts(state, p); applyMoney(); persist(); }
   let key = null;
   if (p.blade && !job.made.length) { const got = await cutTo(job); key = got.key; job.made.push(got.made); persist();
@@ -760,8 +808,34 @@ async function techJob(job) {
   env.visible = false; await back.enter(); const done = await techWork(job, key); key?.dispose(); game.ticking = false; await back.leave();
   if (!done) { env.visible = true; ui.slip(null); return; }
   const blade = job.made[0]?.input, match = techScore(done.slips, blade ? blade.match : null), pay = (game.pay = jobs.finish(state, job.no, [{ match, right: true, excess: 0, finish: blade ? blade.finish : 1, clean: blade ? blade.clean : true }], game.clock)); persist(); envs.delete(job.no); env.removeFromParent();
-  if (pay) { applyState(); pay.graded[0].parts[0].label = 'Assembly and test'; pay.graded[0].parts[0].note = done.slips ? `${done.slips} slip${done.slips > 1 ? 's' : ''}${blade ? `, blade ${blade.match}%` : ''}` : blade ? `no slips, blade ${blade.match}%` : 'no slips'; if (!blade) pay.graded[0].parts.length = 1; const best = pay.grade === 'perfect' && keepBest(state, job.tech); if (best) { ui.toast('A second one goes in your collection.', 'good'); persist(); } pay.tip_text = ''; sfx.cash(); await ui.result({ pay, order: job, news: levelNews(pay.up) }); }
+  if (pay) { game.owed = pay.total; applyState(); pay.graded[0].parts[0].label = 'Assembly and test'; pay.graded[0].parts[0].note = done.slips ? `${done.slips} slip${done.slips > 1 ? 's' : ''}${blade ? `, blade ${blade.match}%` : ''}` : blade ? `no slips, blade ${blade.match}%` : 'no slips'; if (!blade) pay.graded[0].parts.length = 1; const best = pay.grade === 'perfect' && keepBest(state, job.tech); if (best) { ui.toast('A second one goes in your collection.', 'good'); persist(); } pay.tip_text = ''; await goTo('slot', 0.9); await payday(pay.total); await ui.result({ pay, order: job, news: levelNews(pay.up) }); }
   ui.slip(null);
+}
+// Somebody pays you: an envelope back through the slot, the notes out of it, and into your pocket. The money is already
+// in the books and in the save; only the figure in the corner waits for it. The clock stands still meanwhile.
+async function payday(sum, from = 'slot') {
+  if (!(sum > 0)) return;
+  const door = room.door, env = prop(makePayEnvelope()), list = notesFor(sum), bills = list.map((v) => prop(makeBill(v))); game.owed = sum; game.story = true; game.step = 'paid'; applyMoney(); ui.belt();
+  try {
+    say('Somebody’s at the slot', ''); sfx.steps(2); world.add(env); env.position.copy(door.outside).add(V(0, -0.02, 0.1)); env.rotation.set(0.2, 0, 0); env.visible = false; bills.forEach((b) => (b.visible = false));
+    await wait(from === 'slot' ? 0.55 : 0.05); env.visible = true; sfx.slot(); tween(0.2, (k) => door.flap(k)).then(() => wait(0.35)).then(() => tween(0.4, (k) => door.flap(1 - k)));
+    await flyTo(env, world, { p: door.slotIn.clone(), r: E(0.2, 0, 0), seconds: 0.25 });
+    const up = envelopeUp(env, 0.55), at = up.p.clone().add(V(0, -0.025, 0)); await up; await flyTo(env, camera, { p: at, r: FRONT.r, seconds: 0.15 });
+    say('Your money', 'Tap to open it.'); game.story = true; if (!state.settings.quick) await ask([env], [{ id: 'open', label: 'Open it' }]);
+    sfx.paper(); await tween(0.28, (k) => env.userData.flap(k));
+    const n = bills.length, wide = Math.min(0.034, 0.15 / n), d = env.userData.depth, last = sum - list.reduce((a, b) => a + b, 0); let shown = 0; document.body.classList.add('paying');
+    await Promise.all(bills.map(async (b, i) => {
+      env.add(b); b.position.set(0, 0.004 + i * 0.0002, 0.01); b.scale.setScalar(1);
+      await wait(0.02 + i * 0.13); b.visible = true;
+      await flyTo(b, env, { p: V((i - (n - 1) / 2) * wide * 0.5, 0.0045 + i * 0.0006, -d / 2 - 0.05), r: E(0, 0, 0), seconds: 0.16 });
+      flyTo(b, env, { p: V((i - (n - 1) / 2) * wide, 0.016 + i * 0.0012, -d / 2 - 0.045 + Math.abs(i - (n - 1) / 2) * 0.0035), r: E(0, -(i - (n - 1) / 2) * 0.1, 0), seconds: 0.2 });
+      shown += list[i] + (i === n - 1 ? last : 0); ui.readout(dollars(shown)); sfx.note(i);
+    }));
+    say('Your money', `${dollars(sum)}, in your hand.`); sfx.cash(); await wait(state.settings.quick ? 0.35 : 0.75);
+    flyTo(env, camera, { p: at.clone().add(V(0, -0.3, 0.05)), r: FRONT.r, seconds: 0.4 }); ui.payIn(Math.min(7, n + 1)); const h = Math.tan(rig.station.fov * Math.PI / 360) * 0.3; // up into the corner, where the total is
+    bills.forEach((b, i) => wait(0.01 + i * 0.035).then(() => flyTo(b, camera, { p: V(-h * camera.aspect, h * 1.05, -0.3), r: FRONT.r, s: 0.3, seconds: 0.4 })).then(() => (b.visible = false)));
+    await wait(0.34); game.owed = 0; applyMoney(); await wait(0.45);
+  } finally { game.owed = 0; game.story = false; document.body.classList.remove('paying'); ui.readout(''); ui.task(''); applyMoney(); for (const o of [env, ...bills]) { o.removeFromParent(); game.props.delete(o); } }
 }
 async function doJob(job) {
   if (job.tech) return techJob(job);
@@ -769,16 +843,15 @@ async function doJob(job) {
   // The one being worked on gets the good spot under the lamp
   const here = withStatus('bench').find((j) => j !== job && envs.get(j.no).position.distanceTo(benchSpots[0].p) < 0.05);
   if (here) atSpot(envs.get(here.no), benchSpots[1 + withStatus('bench').indexOf(here) % 3]);
-  const out = await workOrder(job, env);
-  if (!out) return;
+  const out = await workOrder(job, env); game.keep = null;
+  if (!out) { persist(); return; }
   const { copies, original, all, seconds } = out;
   const pay = (game.pay = jobs.finish(state, job.no, copies.map((c) => c.input), seconds));
   persist();
   envs.delete(job.no);
   if (pay) {
     game.score = copies[pay.worst].score;
-    applyState();
-    pay.total > 0 ? sfx.cash() : sfx.wrong();
+    game.owed = pay.total; applyState(); if (pay.total > 0) await payday(pay.total); else sfx.wrong();
     await ui.result({ target: original.profile, copy: copies[pay.worst].key.profile, score: game.score, pay, order: job, news: levelNews(pay.up) });
   }
   ui.slip(null);
@@ -803,14 +876,20 @@ async function openParcel(o) {
   c.removeFromParent(); layOut();
 }
 async function shelve(o, carton) {
-  const type = typeById(o.id), board = room.boards.find((b) => b.type === type), old = o.kind === 'family' ? null : state.stock[type.id] - o.size;
-  const keys = Array.from({ length: 6 }, (_, i) => { const k = new Key(type); k.scale.setScalar(KEY); world.add(k); k.position.copy(carton.position).add(V((i - 2.5) * 0.02, 0.06, 0)); return k; });
-  sfx.clink();
-  board.setStock(old);
-  goTo(stationOf(board), 1.1);
-  await Promise.all(keys.map((k, i) => wait(0.07 * i + 0.01).then(() => flyTo(k, world, { p: V(board.x + (i - 2.5) * 0.045, board.y + 0.05, -1.76), r: E(0, 0, -Math.PI / 2), s: KEY, arc: 0.35, seconds: 1 })).then(() => sfx.clink())));
-  applyState(); keys.forEach((k) => k.dispose());
-  say(`${type.name} ${type.code}`, o.kind === 'family' ? 'A new pattern on the rack. People who use it will start writing.' : `${state.stock[type.id]} on the hooks.`);
+  const type = typeById(o.id), board = room.boards.find((b) => b.type === type), was = board.hung; game.step = 'shelve';
+  applyState(); // the rack knows where they will hang; they are kept out of sight until each has arrived
+  const fresh = Math.max(0, board.hung - was), name = `${type.name} ${type.code}`; board.draw(fresh); sfx.clink();
+  const keys = Array.from({ length: fresh }, () => prop(board.loose()));
+  keys.forEach((k, i) => { world.add(k); k.position.copy(carton.position).add(V(((i % 6) - 2.5) * 0.02, 0.04, (Math.floor(i / 6) % 3 - 1) * 0.02)); k.rotation.set(0, i * 0.7, 0); });
+  say(name, o.kind === 'family' ? 'A new pattern on the rack. People who use it will start writing.' : `${o.size} blanks, each to its own hook.`);
+  const there = goTo(stationOf(board), 1.15), gap = Math.min(0.085, 1.9 / Math.max(1, fresh)), cols = Math.min(8, fresh);
+  await Promise.all(keys.map(async (k, i) => {
+    await wait(0.01 + i * 0.012); await flyTo(k, world, { p: V(board.x + ((i % cols) - (cols - 1) / 2) * 0.036, board.y - 0.13 - Math.floor(i / cols) * 0.03, -1.5), r: E(0, 0, -Math.PI / 2), s: KEY, arc: 0.3, seconds: 0.95 }); // a tidy row in front of the rack
+    await wait(0.12 + i * gap); const to = board.slot(was + i); await flyTo(k, world, { ...to, s: KEY, arc: 0.03, seconds: 0.26 });
+    k.removeFromParent(); game.props.delete(k); board.draw(fresh - 1 - i); sfx.hook(i);
+  }));
+  await there; board.draw(); if (fresh) { sfx.ping(); }
+  say(name, o.kind === 'family' ? 'A new pattern on the rack. People who use it will start writing.' : `${state.stock[type.id]} in stock.${state.stock[type.id] > board.hung ? ` ${state.stock[type.id] - board.hung} wait in their box.` : ''}`);
   await wait(0.9);
 }
 // Out of the carton, across the room, on to the bench
@@ -870,10 +949,15 @@ async function nextBlank(order, original) {
   return withGrab(k);
 }
 
+// A key the morning took out of your hands, exactly as it was
+function resumed(order) {
+  const p = order.part, key = withGrab(new Key(typeById(p.family))); putPart(key.profile, p); key.blade.refresh(); key.scale.setScalar(KEY); world.add(key); key.position.copy(room.blankSpot.p).add(V(0, 0.05, 0)); key.rotation.copy(room.blankSpot.r);
+  key.userData.part = p; return key;
+}
 // Returns { key, right } for a finished copy, or null if the player gives the order up.
 async function cutOne(order, original) {
   game.order = order;
-  let blank = await nextBlank(order, original), swap = false;
+  let blank = order.part ? resumed(order) : await nextBlank(order, original), swap = false;
   for (;;) {
     if (!blank) return null;
     const out = await workOn(order, original, blank, swap);
@@ -890,6 +974,7 @@ async function cutOne(order, original) {
 }
 // Easier to grab than a real 8 mm blade
 function withGrab(blank) {
+  prop(blank);
   const grab = new THREE.Mesh(new THREE.BoxGeometry(24, 12, 9), new THREE.MeshBasicMaterial({ visible: false }));
   grab.position.set(1, 1.5, 0); blank.add(grab); blank.userData.grab = grab;
   return blank;
@@ -897,7 +982,7 @@ function withGrab(blank) {
 
 // One off the hook, turned over next to the original
 async function compareInHand(original, board) {
-  const from = board.front(), sample = new Key(board.type);
+  const from = board.front(), sample = prop(new Key(board.type));
   sample.position.copy(from.p); sample.rotation.copy(from.r); sample.scale.setScalar(KEY); world.add(sample);
   board.draw(1); sfx.clink();
   sizeHold(0.085, 0.098);
@@ -975,7 +1060,7 @@ async function workOn(order, original, blank, swap = false) {
   if (blank.userData.recut) piece.filed = 1; // already cut once: no marking again
   inLens(blank);
   const has = (id) => eco.owns(state, id);
-  const right = blank.type === original.type;
+  const right = blank.type === original.type, part = blank.userData.part; delete blank.userData.part;
   game.step = 'place';
   toHolder(original);
   toTray(blank);
@@ -984,7 +1069,8 @@ async function workOn(order, original, blank, swap = false) {
   // The second key of an order repeats what you set up for the first: same machine, same marks, no fiddling with the jaws
   const rep = (order.now || 0) > 0, machines = has('duplicator') || has('mpress'), copied = rep && game.marks?.length;
   let route = 'vise', stage = 'place';
-  if (rep && game.route) route = game.route;
+  game.keep = () => { if (order.part === null) return; if (touched(piece) || stage === 'finish' || route === 'dup') order.part = partOf(blank, piece, stage === 'finish' ? 'finish' : 'file', route); order.secs = game.clock; };
+  if (part) { route = part.route === 'dup' && part.stage === 'file' && has('duplicator') ? 'dup' : 'vise'; piece.filed = part.filed; } else if (rep && game.route) route = game.route;
   else if (machines) {
     say('Choose how to cut it', 'By hand in the vise, or use a machine you own.');
     const b = [{ id: 'vise', label: 'Use the vise', kind: 'secondary' }];
@@ -993,7 +1079,14 @@ async function workOn(order, original, blank, swap = false) {
     route = await ask([], b);
   }
   game.route = route;
-  if (route === 'dup') { await duplicate(original, blank, rep); stage = 'finish'; }
+  if (part && part.stage === 'finish') { say('Where you left off', 'It only wants finishing.'); stage = 'finish'; await wait(0.6); }
+  else if (route === 'dup') { await duplicate(original, blank, rep || !!part); stage = 'finish'; }
+  else if (part) {
+    say('Where you left off', 'Back in the jaws, exactly as it was.'); game.step = 'seat';
+    await flyTo(blank, work, { p: V(0, 0, 0), arc: 0.03, seconds: 0.5 }); await tween(0.35, (k) => gear.vise.set(k, 0.45)); sfx.clunk();
+    for (const m of part.marks) if (piece.addMark(m.x, has('jig') ? original.profile.heightAt(m.x) : undefined)) { piece.marks.at(-1).nicked = true; if (!m.nicked) piece.profile.nick(m.x); }
+    blank.blade.refresh(); piece.refresh(); stage = 'file';
+  }
   else if (route === 'press' && !copied) await pressMarks(original, blank, piece);
   else if (rep || (swap && !machines)) { // straight into the jaws
     game.step = 'seat';
@@ -1031,6 +1124,7 @@ async function workOn(order, original, blank, swap = false) {
       continue;
     }
     if (verdict === 'restart') return 'restart';
+    game.keep = null; delete order.part;
     blank.userData.grab.removeFromParent();
     const score = scoreKey(original.type, original.profile, blank.profile);
     return { aside: verdict === 'aside', key: blank, right, score, input: { match: score.match, excess: score.excess, finish: blank.profile.finish(), right, clean: !blank.userData.dirty } };
@@ -1061,7 +1155,7 @@ const startAgain = (done) => ({ label: `Start again (-$${eco.scrapFee(game.order
   const yes = await ui.note('Start this key again?', `The blank goes in the scrap tin and $${eco.scrapFee(game.order)} goes with it. You get a fresh one, ready to mark.`, [{ id: 'no', label: 'Keep going', kind: 'secondary' }, { id: 'yes', label: 'Start again', kind: 'danger' }], false) === 'yes';
   if (yes) done('restart');
 } });
-function scrap() { eco.book(state, 'fees', -eco.scrapFee(game.order)); sfx.clunk(); shavings.clear(); applyMoney(); persist(); }
+function scrap() { game.keep = null; delete game.order.part;  eco.book(state, 'fees', -eco.scrapFee(game.order)); sfx.clunk(); shavings.clear(); applyMoney(); persist(); }
 
 // 5. Chisel marks by eye
 async function mark(original, piece) {
@@ -1285,15 +1379,20 @@ function frame(now) {
   stepTweens(dt);
   game.active?.update(dt);
   game.active?.tick?.();
-  if (game.ticking && !overlayOpen() && !document.hidden) { game.clock += Math.min(raw, 1); if (game.order.rush) ui.clock(game.order, game.clock); }
-  if (game.living && !overlayOpen() && !document.hidden) { const all = jobs.tick(state, Math.min(raw, 1)); all.forEach(news); if ((game.saved = (game.saved || 0) + raw) > 20) { game.saved = 0; persist(); } }
+  // The one place where time passes. It uses the same step as your hands and the machines, so a slow computer loses nothing.
+  if (game.living && !halted()) {
+    if (game.ticking) { game.clock += dt; if (game.order.rush) ui.clock(game.order, game.clock); }
+    jobs.tick(state, dt * (game.fast || 1)).forEach(news);
+    if (game.grace > 0 && (game.grace -= dt) <= 0) sunUp();
+    if ((game.saved = (game.saved || 0) + dt) > 20) { game.saved = 0; persist(); }
+  }
   unease(dt);
-  ambience(dt, { near: rig.station === STATIONS.crt ? 1 : 0.2, quiet: mood.quiet, siren: mood.siren });
+  ambience(dt, { near: rig.station === STATIONS.crt ? 1 : 0.2, quiet: mood.quiet, siren: mood.siren, rain: mood.rain, dawn: mood.hours });
   music(dt, { hush: mood.quiet || sirenLeft > 0, busy: !game.living });
   room.door.time = state;
   if (game.living && Math.floor(now / 1000) !== game.sec) { game.sec = Math.floor(now / 1000); applyMoney(); }
   if (!os.open && deskKey(state) !== tubeKey) paintTube();
-  mood.hours = (state.clock || 0) / 2400; room.update(dt, mood);
+  mood.hours = jobs.spent(state); mood.rain = 0.55 + 0.3 * Math.sin(state.night * 2.3 + mood.hours * 4) + 0.15 * Math.sin(mood.hours * 17); room.update(dt, mood);
   if (menuScene.on) sun.intensity = 7 * menuScene.outside(now / 1000, rig.calm);
   table.update(dt, now / 1000); back.update(dt);
   salvage.update(dt);
@@ -1316,11 +1415,12 @@ function frame(now) {
 const lensAt = V(0, 0, 0);
 
 setMuted(state.settings.muted); setVolumes(state.settings.vol);
+game.beginShift = beginShift;
 const back = makeBackroom({ state, goTo, view, ask, say, persist, room, camera, game, wait, apply: applyState }, scene);
 const techWork = makeTechBench({ state, rig, goTo, view, ask, hands, say, teach, world, camera, game }, back);
 const cabinet = makeCabinet(world, room.group.userData.shelf);
 const lastLock = makeVaultWork({ state, rig, goTo, view, ask, hands, say, teach, persist, game, wait, apply: applyState, rebuilt, cut: cutLastKey, finale }, back);
-const table = makeTable({
+const table = makeTable({ payday,
   world, room, state, rig, camera, game, mood, goTo, view, ask, hands, say, teach, tween, wait, flyTo, persist, hold, pivot, sizeHold, Inspecting, apply: applyState,
   cutKey: cutOne, recut(job, original, key) { const grab = new THREE.Group(); key.add(grab); key.userData.grab = grab; key.userData.recut = true; return workOn(job, original, key).then((o) => (o === 'restart' ? (scrap(), gear.vise.set(0), key.dispose(), cutOne(job, original)) : o)); },
 });
@@ -1341,7 +1441,7 @@ requestAnimationFrame(frame);
 if (DEV) {
   Object.assign(window, {
     game, gameView: { renderer, camera, rig, scene, gear, goTo, STATIONS, work, machineView, room },
-    dev: { jump, get state() { return state; }, grant(s = {}) { Object.assign(state, s); for (const f of state.families) state.stock[f] ??= 24; applyState(); layOut(); persist(); }, jobs, eco, news, entry: storyById, cut: cutProfile, lay() { applyState(); layOut(); table.lay(); salvage.lay(); }, market, salvage, line, back, os },
+    dev: { jump, pay: async (n, at = 'slot') => { await goTo(at, 0.5); state.money += n; await payday(n); }, get state() { return state; }, grant(s = {}) { Object.assign(state, s); for (const f of state.families) state.stock[f] ??= 24; applyState(); layOut(); persist(); }, jobs, eco, news, entry: storyById, cut: cutProfile, lay() { applyState(); layOut(); table.lay(); salvage.lay(); }, market, salvage, line, back, os },
   });
 }
 // ---------- the opening, the ending, and the title between them ----------
@@ -1385,8 +1485,10 @@ const titleView = () => {
 async function enter(first) {
   initAudio(); sfx.click(); $('title').hidden = true;
   if (state.page) { applyMoney(); $('hud').hidden = false; game.living = false; await morning(); return home(); }
+  if (state.phase === 'closing') { applyMoney(); $('hud').hidden = false; jobs.endNight(state); persist(); game.living = false; await morning(); return home(); } // the page closed on the stroke of six
   const mail = jobs.begin(state).length; if (mail) { paintTube(); persist(); }
   if (first) { const curtain = await opening(); state.seen.intro = 1; persist(); applyMoney(); $('hud').hidden = false; goTo('home', 0); curtain(); } else if (mail) sfx.mail();
+  if (state.night === 1) jobs.startNight(state);
   applyMoney(); $('hud').hidden = false; game.living = true;
   return home();
 }

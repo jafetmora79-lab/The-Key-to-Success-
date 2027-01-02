@@ -23,6 +23,7 @@ const TEXT = {
 const LINES = { ruined: 'That went through more than the lock.', open: 'It gives.', forced: 'The plate comes away.' };
 
 // c: what main.js lends out. See the call for the list.
+import { lockState, setLock } from './keep.js';
 export function makeTable(c) {
   const { world, room, state, rig, goTo, view, ask, hands, say, teach, tween, wait, flyTo, persist, hold, pivot, sizeHold, Inspecting, mood } = c, door = room.door;
   const shown = new Map(); // job number -> container
@@ -31,7 +32,7 @@ export function makeTable(c) {
   const out = (job) => (job.out ||= { opened: false, broke: false, ruined: false, looked: [], took: [], read: false });
   function boxOf(job) {
     let b = shown.get(job.no);
-    if (!b) { b = makeContainer(job.box); b.entry = storyById(job.ref); shown.set(job.no, b); world.add(b.group); if (b.entry.box.lock === 'key') b.keyed = keyPlate(b.plate); else { b.idle = new { rings: Rings, sweep: Sweep, cells: Cells }[b.entry.box.lock](b.plate, { rig, finish() {}, sfx: mute, seed: job.no, hard: b.entry.box.hard }); b.idle.update(0); } }
+    if (!b) { b = makeContainer(job.box); b.entry = storyById(job.ref); shown.set(job.no, b); world.add(b.group); if (b.entry.box.lock === 'key') b.keyed = keyPlate(b.plate); else { b.idle = new { rings: Rings, sweep: Sweep, cells: Cells }[b.entry.box.lock](b.plate, { rig, finish() {}, sfx: mute, seed: job.no, hard: b.entry.box.hard }); setLock(b.idle, job.lock); b.idle.update(0); } }
     return b;
   }
   const mute = new Proxy({}, { get: () => () => {} });
@@ -44,6 +45,7 @@ export function makeTable(c) {
 
   const api = {
     meshOf, help: { around, plateView, seatAt: (b) => seatAt(b), TEXT, top }, update(dt) { for (const b of shown.values()) if (b.seat) b.seat(dt); },
+    reset() { for (const b of shown.values()) b.group.removeFromParent(); shown.clear(); door.slide(0); door.turnLatch(0); door.visitor.visible = false; api.lay(); },
     lay() { // after loading a save
       for (const j of state.jobs) { if (j.status === 'left') put(boxOf(j), inDoor()); if (j.status === 'table') { const b = boxOf(j); put(b, onTable); if (out(j).opened) afterOpen(b, j); } }
     },
@@ -121,7 +123,8 @@ export function makeTable(c) {
     game('puzzle'); b.idle?.g.removeFromParent(); b.idle = null;
     await goTo(plateView(b), 0.7);
     teach(...TEXT[lock]);
-    const r = await hands((done) => (b.mech = c.game.mech = new { rings: Rings, sweep: Sweep, cells: Cells }[lock](b.plate, { rig, finish: done, sfx, seed: job.no, hard: b.entry.box.hard, help: owns(state, 'picks') })), (done, m) => [{ label: 'Step back', kind: 'secondary', onClick: () => done('back') }, ...(lock === 'sweep' ? [{ label: 'Press', onClick: () => m.down() }] : [])]);
+    let r; c.game.keep = () => { job.lock = lockState(b.mech); if (!job.lock) delete job.lock; };
+    try { r = await hands((done) => (b.mech = c.game.mech = new { rings: Rings, sweep: Sweep, cells: Cells }[lock](b.plate, { rig, finish: done, sfx, seed: job.no, hard: b.entry.box.hard, help: owns(state, 'picks') }), setLock(b.mech, job.lock), b.mech), (done, m) => [{ label: 'Step back', kind: 'secondary', onClick: () => done('back') }, ...(lock === 'sweep' ? [{ label: 'Press', onClick: () => m.down() }] : [])]); } finally { c.game.keep(); c.game.keep = null; }
     if (r === 'open') return lift(job, b);
     b.idle = b.mech;
   }
@@ -234,9 +237,9 @@ export function makeTable(c) {
     const o = out(job);
     sfx.hinge(); await tween(0.7, (k) => b.open(1 - k)); sfx.clunk();
     const items = b.entry.box.items, pay = jobs.finishBox(state, job.no, { broke: o.broke, ruined: o.ruined, looked: o.looked, read: o.read, took: items.filter((i) => o.took.includes(i.name)).map((i) => ({ name: i.name, value: i.value || 0 })) });
-    persist(); await away(job, b); c.apply(); ui.slip(null);
-    if (!pay) return;
-    sfx.cash(); rig.shake = 0;
+    persist(); c.game.owed = pay?.total || 0; await away(job, b); ui.slip(null);
+    if (!pay) { c.apply(); return; }
+    rig.shake = 0; if (pay.total > 0) { await goTo('slot', 0.8); await c.payday(pay.total); } c.apply();
     await ui.note(job.name, [`Paid: $${pay.total}${pay.halved ? ' (half, for the damage)' : pay.ruined ? ' (less, for what broke)' : ''}`, pay.stolen ? `Kept: $${pay.stolen}` : '', pay.rep ? `Reputation: +${pay.rep}` : '', o.took.length || o.read ? `Heat: ${state.heat} of 5` : ''].filter(Boolean).join('\n'), [{ id: 'ok', label: 'Back to work' }]);
   }
   return api;

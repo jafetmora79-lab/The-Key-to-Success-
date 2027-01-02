@@ -2,15 +2,16 @@
 import { KEY_TYPES, ALL_TYPES, typeById } from './keytypes.js';
 import { CATALOG, filesOwned, itemById } from './economy.js';
 import { storyById } from './story.js';
-import { perNight, stamp, freshNight } from './jobs.js';
+import { perNight, stamp, freshNight, lengthOf } from './jobs.js';
 import { LEVELS } from './levels.js';
 import { readShown } from './collection.js';
 import { productById } from './tech.js';
 import { thingById, boxById } from './items.js';
 import { sellerById } from './market.js';
+import { partOk } from './keep.js';
 
 export const SAVE_KEY = 'key-to-success';
-export const VERSION = 4;
+export const VERSION = 5;
 
 export const VOL = { all: 0.8, work: 1, room: 0.7, ui: 0.8, music: 0.5 };
 
@@ -22,9 +23,9 @@ export function freshState() {
     lastFamily: null, seen: {},
     // v2: the life of the apartment
     t: 0, heat: 0, no: 0, mailNo: 0, parcel: 0, boxes: 0, mail: [], jobs: [], later: [], orders: [], rel: {}, flags: {}, used: [], finished: [], recent: [], booted: false,
-    settings: { muted: false, quick: false, solid: false, noLens: false, left: false, full: false, blind: false, quality: 'retro', vol: { ...VOL } },
+    settings: { muted: false, quick: false, solid: false, noLens: false, left: false, full: false, blind: false, remain: true, quality: 'retro', vol: { ...VOL } },
     // v3: nights, experience and the ledger
-    night: 1, clock: 0, opened: 0, more: 0, xp: 0, books: {}, history: [], page: null,
+    night: 1, clock: 0, phase: 'prep', opened: 0, more: 0, xp: 0, books: {}, history: [], page: null,
     // salvage: tonight's listings, containers you own, what came out of them, and every kind of thing you have ever found
     market: { night: 0, lots: [] }, crates: [], salvage: [], found: {}, parts: 0, opens: 0, boxNo: 0,
     // the production line: orders queued and finished, and tonight's wholesale
@@ -49,6 +50,12 @@ const MIGRATE = {
   },
   // v3 had no back room, collection or vault. Nothing in it changes meaning.
   3: (raw) => ({ ...raw, v: 4 }),
+  // v4's nights were four times as long and never ended by themselves. A night that had begun goes on from the same hour,
+  // but never from so late that it would be over at once.
+  4: (raw) => {
+    const night = Math.max(1, Number(raw.night) || 1), length = lengthOf({ night }), was = Math.max(0, Number(raw.clock) || 0), on = raw.opened === night && was >= 5;
+    return { ...raw, v: 5, phase: on ? 'shift' : 'prep', clock: on ? Math.min(length * 0.8, (was / 2400) * length) : 0 };
+  },
 };
 
 const num = (v, d, max = 1e9) => (Number.isFinite(v) && v >= 0 ? Math.min(v, max) : d);
@@ -73,9 +80,10 @@ export function readState(text) {
   s.used = strings(raw.used); s.finished = strings(raw.finished); s.recent = strings(raw.recent); s.booted = !!raw.booted;
   s.rel = map(raw.rel, Number.isFinite); s.flags = map(raw.flags, Boolean);
   s.jobs = objs(raw.jobs, (j) => Number.isInteger(j.no) && (s.families.includes(j.family) || (productById(j.tech) && typeById(j.family))) && typeof j.status === 'string' && Array.isArray(j.depths) && Number.isFinite(j.price) && (!j.ref || storyById(j.ref)))
-    .map((j) => ({ ...j, copies: Math.max(1, j.copies | 0), made: Array.isArray(j.made) ? j.made.slice(0, j.copies) : [] }));
-  s.mail = objs(raw.mail, (m) => typeof m.subject === 'string' && typeof m.body === 'string' && typeof m.from === 'string').map((m) => (typeof m.at === 'number' ? { ...m, night: Math.floor(m.at / 2400) + 1, at: stamp({ clock: m.at % 2400 }) } : m));
+    .map((j) => ({ ...j, copies: Math.max(1, j.copies | 0), made: Array.isArray(j.made) ? j.made.slice(0, j.copies) : [] })).map((j) => { if (j.part !== undefined && !(partOk(j.part) && typeById(j.part.family))) delete j.part; return j; });
+  s.mail = objs(raw.mail, (m) => typeof m.subject === 'string' && typeof m.body === 'string' && typeof m.from === 'string').map((m) => (typeof m.at === 'number' ? { ...m, night: Math.floor(m.at / 2400) + 1, at: stamp({ night: 2, clock: (m.at % 2400) / 4 }) } : m));
   s.night = Math.max(1, s.night);
+  s.phase = s.opened === s.night && ['shift', 'closing'].includes(raw.phase) ? raw.phase : 'prep'; if (s.phase === 'prep') s.clock = 0; s.clock = Math.min(s.clock, lengthOf(s));
   for (const j of s.jobs) if (!['offered', 'done', 'declined'].includes(j.status) && !Number.isInteger(j.due)) j.due = s.night + 2;
   const numbers = (o) => map(o, Number.isFinite);
   s.books = numbers(raw.books); s.tonight = { ...freshNight(s), ...numbers(raw.tonight), hot: !!raw.tonight?.hot }; s.history = objs(raw.history, (x) => Number.isFinite(x.night) && Number.isFinite(x.net)); s.page = raw.page && Number.isFinite(raw.page.net) && raw.page.books ? raw.page : null;
@@ -96,7 +104,7 @@ export function readState(text) {
   for (const j of s.jobs) if (j.status === 'coming' && !s.later.some((x) => x.do === 'arrive' && x.no === j.no)) s.later.push({ at: s.t + 3, do: 'arrive', no: j.no });
   for (const x of s.crates) if (x.at === 'coming' && !s.later.some((l) => l.do === 'crate' && l.no === x.no)) s.later.push({ at: s.t + 3, do: 'crate', no: x.no });
   const vol = Object.fromEntries(Object.entries(VOL).map(([k, d]) => [k, num(raw.settings?.vol?.[k], d, 1)]));
-  s.settings = { vol, muted: !!raw.settings?.muted, quick: !!raw.settings?.quick, solid: !!raw.settings?.solid, noLens: !!raw.settings?.noLens, left: !!raw.settings?.left, full: !!raw.settings?.full, blind: !!raw.settings?.blind, quality: ['retro', 'balanced', 'sharp'].includes(raw.settings?.quality) ? raw.settings.quality : 'retro' };
+  s.settings = { vol, muted: !!raw.settings?.muted, quick: !!raw.settings?.quick, solid: !!raw.settings?.solid, noLens: !!raw.settings?.noLens, left: !!raw.settings?.left, full: !!raw.settings?.full, blind: !!raw.settings?.blind, remain: raw.settings?.remain !== false, quality: ['retro', 'balanced', 'sharp'].includes(raw.settings?.quality) ? raw.settings.quality : 'retro' };
   return s;
 }
 

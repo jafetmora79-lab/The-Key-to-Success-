@@ -39,8 +39,9 @@ export function simulate(seed, skill = 0, until = 100, list = ROUTE) {
   const tend = () => { if (!line.has(s)) return; for (const x of [...s.line.out]) { line.dispatch(s, x.no); pass(3); } while (s.bulk.length && line.waitingRoom(s) > 0) { const b = s.bulk.slice().sort((a, c) => line.bulkPay(c) - line.bulkPay(a))[0]; if (!line.takeBulk(s, b.no)) break; pass(3); } };
   jobs.begin(s, r);
   while (s.t < until * 60) {
+    jobs.startNight(s);
     for (const m of s.mail) { m.read = true; if (storyById(m.ref)?.ask && !m.answered) jobs.answer(s, m.id, 0); }
-    for (;;) {
+    while (jobs.working(s)) {
       const best = jobs.offers(s).sort((a, b) => b.price * b.copies - a.price * a.copies).find((j) => jobs.accept(s, j.no));
       if (!best) { if (s.more && jobs.inHand(s).length < jobs.slots(s)) { pass(6); continue; } break; }
       if (!line.unfit(s, Object.assign(best, { status: 'bench' })) && best.price * best.copies < 400) { line.assign(s, best.no); pass(8); tend(); continue; }

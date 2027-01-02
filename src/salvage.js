@@ -36,6 +36,7 @@ function makeDust(world) {
 // Drag to turn a thing where it stands
 class Turning { constructor(o) { this.o = o; } down(e) { this.x = e.nx; } move(e) { if (this.x === undefined) return; this.o.rotation.y += (e.nx - this.x) * 3.4; this.x = e.nx; } up() { this.x = undefined; } wheel(e) { this.o.rotation.y += e.delta > 0 ? 0.2 : -0.2; } update() {} dispose() {} }
 
+import { lockState, setLock } from './keep.js';
 export function makeSalvage(c, table) {
   const { world, state, rig, goTo, view, ask, hands, say, teach, tween, wait, flyTo, persist, pivot, sizeHold, Inspecting } = c, { around, plateView, top } = table.help;
   const shown = new Map(), dust = makeDust(world);
@@ -43,7 +44,7 @@ export function makeSalvage(c, table) {
   function boxOf(x) {
     let b = shown.get(x.no); if (b) return b;
     b = makeContainer(x.kind); shown.set(x.no, b); world.add(b.group); b.entry = { box: {} };
-    b.idle = new MECH[type(x).lock](b.plate, { rig, finish() {}, sfx: mute, seed: Math.abs(x.no), hard: type(x).hard }); b.idle.update(0);
+    b.idle = new MECH[type(x).lock](b.plate, { rig, finish() {}, sfx: mute, seed: Math.abs(x.no), hard: type(x).hard }); setLock(b.idle, x.lock); b.idle.update(0);
     if (x.packed) { b.wrap = wrapping(b.size, type(x).large); b.group.add(b.wrap); for (const o of b.group.children) if (o !== b.wrap) { o.userData.was = o.visible; o.visible = false; } }
     return b;
   }
@@ -55,7 +56,7 @@ export function makeSalvage(c, table) {
   const front = (x) => !!boxOf(x).lid && ['hotel', 'oldsafe', 'private', 'safe'].includes(x.kind);
 
   const api = {
-    here, onTable, busy, stand,
+    here, onTable, busy, stand, reset() { for (const b of shown.values()) b.group.removeFromParent(); shown.clear(); api.lay(); },
     lay() { stand(); const x = onTable(); if (x) { const b = boxOf(x); b.group.position.set(TABLE.x, top(), TABLE.z); b.group.rotation.set(0, FRONT, 0); if (x.open) { if (x.broke) scar(b); b.open(1); fill(x, b, true); } } },
     update(dt) { dust.update(dt); },
     meshes: () => here().map((x) => boxOf(x).group), crateOf: (g) => here().find((x) => shown.get(x.no)?.group === g || shown.get(x.no) === g),
@@ -94,9 +95,10 @@ export function makeSalvage(c, table) {
     step('puzzle'); b.idle?.g.removeFromParent(); b.idle = null;
     await goTo(plateView(b), 0.7); if (!old) teach(...text);
     if (old) { say(old.name, 'It goes in as if it had never been out.'); const k = makeItem(old); b.plate.add(k); k.rotation.set(Math.PI / 2, 0, 0); k.scale.setScalar(1.3 / Math.max(k.userData.size.x, k.userData.size.z)); await tween(0.7, (q) => k.position.set(0, 0, 1.4 - q)); sfx.click(); await tween(0.5, (q) => { k.rotation.z = q * 1.5; }); sfx.unlock(); await wait(0.5); k.removeFromParent(); }
-    const r = old ? 'open' : await hands((done) => (b.mech = c.game.mech = new (force ? Force : MECH[t.lock])(b.plate, { rig, finish: done, sfx, seed: Math.abs(x.no), hard: t.hard, help: owns(state, force ? 'stand' : 'picks') })), (done, m) => [...(force ? [] : [{ label: 'Step back', kind: 'secondary', onClick: () => done('back') }]), ...(t.lock === 'sweep' && !force ? [{ label: 'Press', onClick: () => m.down() }] : [])]);
+    let r; c.game.keep = () => { x.lock = lockState(b.mech); if (!x.lock) delete x.lock; }; // what has given stays given
+    try { r = old ? 'open' : await hands((done) => (b.mech = c.game.mech = new (force ? Force : MECH[t.lock])(b.plate, { rig, finish: done, sfx, seed: Math.abs(x.no), hard: t.hard, help: owns(state, force ? 'stand' : 'picks') }), setLock(b.mech, x.lock), b.mech), (done, m) => [...(force ? [] : [{ label: 'Step back', kind: 'secondary', onClick: () => done('back') }]), ...(t.lock === 'sweep' && !force ? [{ label: 'Press', onClick: () => m.down() }] : [])]); } finally { if (!old) c.game.keep(); c.game.keep = null; }
     if (r === 'back') { b.idle = b.mech; goTo(around(0.1, 0.36, FRONT, b), 0.5); return; }
-    x.open = true; if (force) { x.broke = true; scar(b); } if (r === 'ruined') market.ruin(x); // settled before you see it
+    x.open = true; delete x.lock; if (force) { x.broke = true; scar(b); } if (r === 'ruined') market.ruin(x); // settled before you see it
     const up = market.opened(state, x); persist(); c.apply(); fill(x, b);
     step('open-box'); goTo(around(0.1, front(x) ? 0.34 : 0.72, FRONT, b, 0.06), 1); say(r === 'ruined' ? 'That went through more than the lock.' : force ? 'The plate comes away.' : 'It gives.', 'Slowly.');
     await wait(0.45); sfx.creak(); sfx.hinge(); dust.puff(V(TABLE.x, top() + b.size.y * 0.7, TABLE.z), b.size.x); await tween(1.3, (k) => b.open(k * k * (3 - 2 * k)));
