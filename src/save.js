@@ -22,7 +22,7 @@ export function freshState() {
     lastFamily: null, seen: {},
     // v2: the life of the apartment
     t: 0, heat: 0, no: 0, mailNo: 0, parcel: 0, boxes: 0, mail: [], jobs: [], later: [], orders: [], rel: {}, flags: {}, used: [], finished: [], recent: [], booted: false,
-    settings: { muted: false, quick: false, solid: false, noLens: false, left: false, full: false, quality: 'retro', vol: { ...VOL } },
+    settings: { muted: false, quick: false, solid: false, noLens: false, left: false, full: false, blind: false, quality: 'retro', vol: { ...VOL } },
     // v3: nights, experience and the ledger
     night: 1, clock: 0, opened: 0, more: 0, xp: 0, books: {}, history: [], page: null,
     // salvage: tonight's listings, containers you own, what came out of them, and every kind of thing you have ever found
@@ -96,7 +96,7 @@ export function readState(text) {
   for (const j of s.jobs) if (j.status === 'coming' && !s.later.some((x) => x.do === 'arrive' && x.no === j.no)) s.later.push({ at: s.t + 3, do: 'arrive', no: j.no });
   for (const x of s.crates) if (x.at === 'coming' && !s.later.some((l) => l.do === 'crate' && l.no === x.no)) s.later.push({ at: s.t + 3, do: 'crate', no: x.no });
   const vol = Object.fromEntries(Object.entries(VOL).map(([k, d]) => [k, num(raw.settings?.vol?.[k], d, 1)]));
-  s.settings = { vol, muted: !!raw.settings?.muted, quick: !!raw.settings?.quick, solid: !!raw.settings?.solid, noLens: !!raw.settings?.noLens, left: !!raw.settings?.left, full: !!raw.settings?.full, quality: ['retro', 'balanced', 'sharp'].includes(raw.settings?.quality) ? raw.settings.quality : 'retro' };
+  s.settings = { vol, muted: !!raw.settings?.muted, quick: !!raw.settings?.quick, solid: !!raw.settings?.solid, noLens: !!raw.settings?.noLens, left: !!raw.settings?.left, full: !!raw.settings?.full, blind: !!raw.settings?.blind, quality: ['retro', 'balanced', 'sharp'].includes(raw.settings?.quality) ? raw.settings.quality : 'retro' };
   return s;
 }
 

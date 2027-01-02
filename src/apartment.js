@@ -244,6 +244,10 @@ function rainWindow(g, fixed) {
     c.fillStyle = '#0a0f17'; c.fillRect(140, 8, 2, 9); c.fillRect(20, 20, 14, 8);
   }, 4.4, 2.64, x + 0.1, 1.95, -4.3, { transparent: true });
   near.renderOrder = 1;
+  // Morning: a cold grey, then a band of rust and amber along the roofs. It fades in over the last hours of the shift.
+  const dawn = layer(4, 60, (c) => { for (let i = 0; i < 60; i++) { const k = i / 59, q = Math.max(0, (k - 0.42) / 0.58); c.fillStyle = `rgba(${Math.round(70 + 165 * q)},${Math.round(104 + 52 * q)},${Math.round(146 - 46 * q)},${(0.55 + 0.4 * k).toFixed(2)})`; c.fillRect(0, i, 4, 1); } }, 7, 3.5, x, 2.05, -5.6, { transparent: true, opacity: 0, depthWrite: false });
+  const moon = layer(18, 18, (c) => { for (let a = 0; a < 18; a++) for (let b = 0; b < 18; b++) { const d = Math.hypot(a - 8.5, b - 8.5); if (d < 8) { c.fillStyle = Math.hypot(a - 5, b - 6) < 2 || Math.hypot(a - 11, b - 11) < 1.6 ? '#9fb0c4' : '#cdd9e6'; c.fillRect(a, b, 1, 1); } } }, 0.24, 0.24, x, 3, -5.9, { transparent: true, depthWrite: false });
+  const haze = layer(4, 40, (c) => { for (let i = 0; i < 40; i++) { const q = i / 39; c.fillStyle = `rgba(${Math.round(96 + 128 * q)},${Math.round(122 + 30 * q)},${Math.round(156 - 40 * q)},1)`; c.fillRect(0, i, 4, 1); } }, 4.4, 2.64, x + 0.1, 1.95, -4.25, { transparent: true, opacity: 0, depthWrite: false }); haze.renderOrder = 2;
   const red = add(g, new THREE.PlaneGeometry(0.05, 0.05), new THREE.MeshBasicMaterial({ color: 0xff3a2c, toneMapped: false }), x + 1.02, 3.12, -4.28, false);
   const cars = [0xffe2a8, 0xff4a30].map((c) => { const m = add(g, new THREE.PlaneGeometry(0.1, 0.03), new THREE.MeshBasicMaterial({ color: c, toneMapped: false }), 0, 1.0, -4.2, false); m.renderOrder = 2; return m; });
   const rainTex = (n, len, a) => canvasTexture(128, 128, (c) => { c.clearRect(0, 0, 128, 128); for (let i = 0; i < n; i++) { c.fillStyle = `rgba(150,185,225,${a * (0.5 + Math.random() * 0.5)})`; c.fillRect(Math.floor(Math.random() * 128), Math.floor(Math.random() * 128), 1, len + Math.floor(Math.random() * len)); } }, { repeat: [1, 1] });
@@ -255,14 +259,29 @@ function rainWindow(g, fixed) {
   for (let i = 0; i < 13; i++) { const s = box(fixed, 0.026, 0.25, 0.055, rad, x - 0.34 + i * 0.039, TOP + 0.165, z + 0.055); s.userData.r = 1; cyl(fixed, 0.013, 0.013, 0.056, 6, rad, x - 0.34 + i * 0.039, TOP + 0.29, z + 0.055).rotation.x = Math.PI / 2; }
   for (const yy of [0.07, 0.25]) pipe(fixed, [x - 0.4, TOP + yy, z + 0.055], [x + 0.17, TOP + yy, z + 0.055], 0.01, rad); cyl(fixed, 0.018, 0.018, 0.03, 8, mat(0x6b2a1e), x - 0.41, TOP + 0.09, z + 0.055);
   const light = new THREE.PointLight(0x6f9fe0, 1.5, 3.4, 1.5); light.position.set(x, y + 0.05, z + 0.3); g.add(light);
+  // The blind: yours to draw or leave. Folded under the head rail when it is up.
+  const blind = new THREE.Group(); g.add(blind); blind.userData.live = true;
+  const slatMat = mat(0x8c8468, { roughness: 0.8, wear: { cell: 0.005, grain: 0.6, chip: 0.12, under: 0x57503c } }), N = 22, slats = Array.from({ length: N }, () => box(blind, w - 0.02, 0.036, 0.004, slatMat, x, y1, z + 0.085)), foot = box(blind, w - 0.01, 0.022, 0.02, painted(0x6f6850, 0x3c3628), x, y0, z + 0.085);
+  box(fixed, w + 0.04, 0.045, 0.05, painted(0x6f6850, 0x3c3628), x, y1 + 0.03, z + 0.085);
+  const cords = [-0.34, 0.34].map((dx) => box(blind, 0.005, 1, 0.005, mat(0xcfc6a8), x + dx, y, z + 0.09, false)), pull = box(blind, 0.007, 0.5, 0.007, mat(0xcfc6a8), x + w / 2 - 0.045, y1 - 0.25, z + 0.115), knob = cyl(blind, 0.008, 0.013, 0.035, 8, mat(0x6b2a1e), x + w / 2 - 0.045, y1 - 0.51, z + 0.115);
+  const hit = box(g, w, h, 0.02, unseen, x, y, z + 0.13, false); let down = 0, seen = -1;
+  const setBlind = (k) => { if (Math.abs(k - seen) < 1e-4) return; seen = k; down = k; const drop = 0.0042 + (h / N - 0.0042) * k; slats.forEach((s, i) => { s.position.y = y1 - 0.004 - i * drop; s.rotation.x = -1.5 + 0.87 * Math.min(1, k * 1.6); }); foot.position.y = y1 - 0.01 - N * drop; cords.forEach((c) => { c.scale.y = Math.max(0.01, N * drop); c.position.y = y1 - N * drop / 2; }); pull.scale.y = 1 - 0.35 * k; pull.position.y = y1 - 0.25 * (1 - 0.35 * k); knob.position.y = y1 - 0.5 * (1 - 0.35 * k) - 0.01; };
+  setBlind(0);
+  const cold = new THREE.Color(0x6f9fe0), warm = new THREE.Color(0xf0b27a), grey = new THREE.Color(0xa9bccf), tint = new THREE.Color(), lit = new THREE.Color(0xffffff), dim = new THREE.Color(0xb9c4d4);
   return {
-    light,
-    update(dt, t, { siren = 0 } = {}) {
+    light, hit, setBlind, get blind() { return down; },
+    // hours: how far the night has come, 0 at ten, 1 at six. rain: 0..1
+    update(dt, t, { siren = 0, hours = 0, rain = 1 } = {}) {
+      const day = Math.max(0, Math.min(1, (hours - 0.52) / 0.48)), up = day * day * (3 - 2 * day), gold = Math.max(0, (hours - 0.8) / 0.2);
+      dawn.material.opacity = up * 0.92; haze.material.opacity = up * 0.36; near.material.color.copy(lit).lerp(dim, up); sheets.forEach((m) => { m.material.opacity = (0.45 + 0.55 * rain) * (1 - up * 0.35); });
+      moon.position.set(x - 2.0 + hours * 4.6, 2.75 + Math.sin(Math.min(1, hours * 1.1) * Math.PI) * 0.62, -5.9); moon.material.opacity = Math.max(0, 0.85 - up * 1.3);
       sheets.forEach((m, i) => { m.material.map.offset.y = (m.material.map.offset.y + dt * (1.7 + i * 0.7)) % 1; });
       cars.forEach((m, i) => { const k = ((t * (0.05 + i * 0.013) + i * 0.5) % 1) * 2 - 1; m.position.x = x + (i ? k : -k) * 2.2; m.position.y = 0.78 + i * 0.05; });
       red.visible = t % 1.8 < 0.9;
       const s = siren > 0 ? Math.floor(t * 4) % 2 : 0;
-      light.color.set(siren > 0 ? (s ? 0xff4030 : 0x4070ff) : 0x6f9fe0); light.intensity = siren > 0 ? 2.6 : 1.5;
+      const through = 1 - 0.82 * down;
+      if (siren > 0) light.color.set(s ? 0xff4030 : 0x4070ff); else light.color.copy(tint.copy(cold).lerp(grey, up).lerp(warm, gold * 0.7));
+      light.intensity = (siren > 0 ? 2.6 : 1.5 + up * 1.5) * through;
     },
   };
 }

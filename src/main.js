@@ -49,6 +49,8 @@ import { senderOf } from './clients.js';
 import { storyById } from './story.js';
 
 const $ = (id) => document.getElementById(id);
+// The loading screen: a key cut a little further with every thing that is ready. Lets the page draw before the next piece of work.
+function step(k, text) { $('load-bar').style.setProperty('--k', k); $('load').setAttribute('aria-valuenow', Math.round(k * 100)); if (text) $('load-text').textContent = text; return new Promise((r) => { const t = setTimeout(r, 60); requestAnimationFrame(() => setTimeout(() => { clearTimeout(t); r(); }, 0)); }); }
 const canvas = $('view');
 const V = (x, y, z) => new THREE.Vector3(x, y, z), E = (x, y, z) => new THREE.Euler(x, y, z);
 const K = KEY / MM, TOP = BENCH.top;
@@ -60,7 +62,7 @@ let renderer;
 try {
   renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
 } catch (err) {
-  $('start').firstChild.textContent = 'This browser can’t show 3D (WebGL is off)';
+  $('load-text').textContent = 'This browser can’t show 3D (WebGL is off)';
   throw err;
 }
 let strain = 1; // drops on slow machines
@@ -101,7 +103,9 @@ function lightOn(center, size, from = [-0.9, 2.9, 1.5]) {
 // ---------- world ----------
 const mood = { siren: 0, quiet: false };
 let state = saves.load();
+await step(0.45, 'Finding the light switch');
 const room = makeApartment(scene);
+await step(0.6, 'Sweeping the floor');
 const gear = new Equipment(scene, room.homes);
 const { work, world } = gear;
 lamp.position.copy(room.lampBulb); lamp.target.position.copy(VISE_POS).add(V(0.05, 0, 0.06));
@@ -155,7 +159,7 @@ const TASK = [-1.5, 2.8, 1.5]; // the lamp end: shadows of hand and tool fall aw
 const precise = (x0, x1, y0, y1, pad) => ({ ...view(atWork(x0, y0, 0), atWork(x1, y1, 0), 0, 0, 14, 0.13, pad), skew: SKEW, lift: LIFT, still: true, sun: 1.5 });
 const STATIONS = {
   // Over the desk, close: the paper of the menu lies on the left, so the subject keeps to the right
-  title: { ...view(V(-0.46, 0.53, -1.5), V(0.94, 1.43, -1.5), 0, 0.46, 60, 0.6, 1), menu: true },
+  title: { ...view(V(-1.02, 0.42, -1.5), V(1.36, 1.86, -1.5), 0, 0.3, 56, 2.1, 1), menu: true },
   home: view(V(-1.62, 0.72, -1.3), V(1.94, 1.95, -1.3), 0, 0.2, 52, 2.4, 1),
   crt: view(V(0, 0, 0), V(0, 0, 0), CRT.yaw, 0, 30, 0.7, 0.95),
   door: view(V(DOOR_X - 0.62, 0.5, 1.7), V(DOOR_X + 0.62, 2.0, 1.7), Math.PI, 0.06, 46, 1.5),
@@ -637,6 +641,10 @@ function prompt() {
   return ['No work left tonight', 'The rest of the night is yours.'];
 }
 
+// The blind over the window. Tap the window, or press B.
+let blindMove = 0;
+function toggleBlind() { const me = ++blindMove, from = room.window.blind, to = (state.settings.blind = !state.settings.blind) ? 1 : 0; for (let i = 0; i < 5; i++) setTimeout(() => sfx.ratchet(), i * 70); tween(0.55, (k) => { if (me === blindMove) room.window.setBlind(from + (to - from) * k); }); persist(); }
+addEventListener('keydown', (e) => { if (e.key.toLowerCase() === 'b' && !e.repeat && !overlayOpen() && !os.open && game.living && !e.target.closest?.('input,select')) toggleBlind(); });
 const QUICK = [{ id: 'crt', label: 'Computer', icon: 'computer' }, { id: 'inventory', label: 'Inventory', icon: 'bag' }, { id: 'workshop', label: 'Workshop upgrades', icon: 'wrench' }, { id: 'night', label: 'End the night', icon: 'moon' }];
 // Nothing in hand and nothing on its way
 const calm = () => !state.more && !jobs.active(state).length && !jobs.offers(state).length && !state.orders.length && !state.crates.length;
@@ -676,9 +684,10 @@ async function home() {
     if (!b.length) b.push({ id: 'door', label: 'Turn round', kind: 'secondary', icon: 'door' });
     if (calm()) b.push({ id: 'night', label: 'End the night', icon: 'moon' });
     ui.quick(QUICK.map((q) => ({ ...q, badge: q.id === 'crt' ? state.mail.filter((m) => !m.read && !m.gone).length : 0 })), (id) => game.answer?.(id)); document.body.classList.add('quick-on');
-    const o = await ask([room.crt.hit, room.door.hit, ...bench.map((j) => envs.get(j.no))], b, null, true);
+    const o = await ask([room.crt.hit, room.door.hit, room.window.hit, ...bench.map((j) => envs.get(j.no))], b, null, true);
     ui.quick(); document.body.classList.remove('quick-on');
     if (o === 'news') continue;
+    if (o === room.window.hit) { toggleBlind(); continue; }
     if (o === 'crt' || o === room.crt.hit) { await useComputer(); await atCabinet(); goTo('home', 0.6); continue; }
     if (o === 'night') { await endNight(); goTo('home', 0.9); continue; }
     if (game.toCabinet) game.toCabinet = false;
@@ -1284,7 +1293,7 @@ function frame(now) {
   room.door.time = state;
   if (game.living && Math.floor(now / 1000) !== game.sec) { game.sec = Math.floor(now / 1000); applyMoney(); }
   if (!os.open && deskKey(state) !== tubeKey) paintTube();
-  room.update(dt, mood);
+  mood.hours = (state.clock || 0) / 2400; room.update(dt, mood);
   if (menuScene.on) sun.intensity = 7 * menuScene.outside(now / 1000, rig.calm);
   table.update(dt, now / 1000); back.update(dt);
   salvage.update(dt);
@@ -1316,15 +1325,16 @@ const table = makeTable({
   cutKey: cutOne, recut(job, original, key) { const grab = new THREE.Group(); key.add(grab); key.userData.grab = grab; key.userData.recut = true; return workOn(job, original, key).then((o) => (o === 'restart' ? (scrap(), gear.vise.set(0), key.dispose(), cutOne(job, original)) : o)); },
 });
 const salvage = makeSalvage({ world, state, rig, camera, game, goTo, view, ask, hands, say, teach, tween, wait, flyTo, persist, pivot, sizeHold, Inspecting, apply: applyState }, table);
+await step(0.72, 'Hanging up the keys');
 applyState(); layOut(); table.lay(); salvage.lay();
-applySettings();
+applySettings(); room.window.setBlind(state.settings.blind ? 1 : 0);
 for (const l of scene.children) if (l.isLight) inLens(l);
 inLens(shavings.mesh);
 resize();
 goTo('title', 0);
 // Look once at every place you are about to go, behind the title, so nothing has to load on the way there
-for (const at of ['home', 'crt', 'slot', 'bench', 'wall', 'vise', 'title']) { goTo(at, 0); rig.update(0); if (at === 'crt') measureTube(); renderer.render(scene, camera); }
 await Promise.all([...document.fonts].map((f) => f.load().catch(() => {})));
+for (const [i, at] of ['home', 'crt', 'slot', 'bench', 'wall', 'vise', 'title'].entries()) { await step(0.76 + i * 0.03, ['Switching on the lamp', 'Warming up the tube', 'Oiling the mail slot', 'Laying out the files', 'Counting the blanks', 'Opening the vise', 'Waiting for rain'][i]); goTo(at, 0); rig.update(0); if (at === 'crt') measureTube(); renderer.render(scene, camera); }
 paintTube();
 warm = performance.now() + 4000;
 requestAnimationFrame(frame);
@@ -1380,7 +1390,9 @@ async function enter(first) {
   applyMoney(); $('hud').hidden = false; game.living = true;
   return home();
 }
-titleView();
+await Promise.all([...document.images].map((i) => i.decode?.().catch(() => {})));
+await step(1, 'Come in');
+titleView(); setTimeout(() => { $('load').classList.add('gone'); setTimeout(() => $('load').remove(), 600); }, 250);
 inkMenu($('t-menu'), sfx);
 $('start').onclick = () => enter(!(state.done || state.night > 1 || state.seen.intro));
 $('t-limitless').onclick = async () => { initAudio(); await stay(); titleView(); if (limitless.on(state)) enter(false); };
