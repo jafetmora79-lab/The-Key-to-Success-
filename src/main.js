@@ -26,7 +26,7 @@ import { toolPic, storePic, artIcon } from './art.js';
 import { inkMenu } from './inkmenu.js';
 import { makeMenuScene, emblem } from './menuscene.js';
 import * as limitless from './limitless.js';
-import { initAudio, setMuted, setVolumes, ambience, sfx } from './audio.js';
+import { initAudio, setMuted, setVolumes, ambience, suction, sfx } from './audio.js';
 import { ui, dollars } from './ui.js';
 import { icon } from './icons.js';
 import { shot, setRenderer } from './shots.js';
@@ -122,6 +122,17 @@ const shavings = new Shavings(work, {
 const sparks = {}; // the same, one per powered machine
 function dust(id, groundY) {
   return (sparks[id] ??= new Shavings(gear.machines[id].group, { size: 5, ground: () => groundY }));
+}
+
+// The extractor runs while filings are flying and a little after, and pulls them in at its nozzle
+const mouthAt = V(0, 0, 0); let slurps = 0;
+function runVac(dt) {
+  const v = eco.owns(state, 'vac') && room.extras.vac.userData.life; if (!v) return;
+  const mode = game.sweeping ? 'sweep' : game.active instanceof Filing && (shavings.idle < 1.6 || (shavings.idle < 6 && shavings.left())) ? 'work' : 'off';
+  v.run(dt, mode, rig.calm); suction(v.speed);
+  if (v.speed < 0.3) return;
+  const n = shavings.suck(dt, work.worldToLocal(mouthAt.copy(v.mouth())), v.speed * (mode === 'sweep' ? 3 : 1)); v.swallow(n);
+  if (n && (slurps -= n) < 0) { slurps = 4; sfx.slurp(); }
 }
 
 // Blanks already fetched for this order are on the tray, not on the hooks
@@ -1166,7 +1177,7 @@ function scrap() { game.keep = null; delete game.order.part;  state.tonight.spoi
 
 // 5. Chisel marks by eye
 async function mark(original, piece) {
-  game.step = 'mark'; const depth = eco.owns(state, 'jig') ? (x) => original.profile.heightAt(x) : null;
+  game.step = 'mark'; const depth = eco.owns(state, 'jig') ? (x) => { gear.machines.jig?.strike(x / original.profile.x1); return original.profile.heightAt(x); } : null;
   teach('Mark the notches', `Tap each notch in the key above.${depth ? ' The jig strikes two at a time.' : ' The yellow line shows where the chisel will strike the blank.'}`, 'Tap each notch in the key above.');
   goTo('mark', 0.6);
   const count = () => ui.readout(`Marks: ${piece.marks.length} of ${original.type.cuts.length}`);
@@ -1199,7 +1210,7 @@ async function file(original, piece) {
     secondary = () => (f.close < 1 ? f.look() : stepBack());
     ui.belt(own.map((id) => ({ id, name: eco.FILE_NAMES[id], group: eco.FILE_ROLES[id][0], text: eco.FILE_ROLES[id][1], pic: toolPic(id) })), f.kind, (id) => { f.setTool(id); state.equipped = id; sfx.click(); persist(); },
       [['caliper', 'Measures this notch on both keys, all the time.'], ['maglamp', 'You can lean in much closer.']].filter(([id]) => eco.owns(state, id)).map(([id, text]) => ({ name: eco.itemById(id).name, text, pic: storePic(id) })));
-    if (caliper) f.tick = () => { const mm = (p) => ((BLADE.height - p.heightAt(f.x)) * 3).toFixed(1); ui.readout(`Depth here: original ${mm(original.profile)} mm, yours ${mm(piece.profile)} mm`); const c = original.type.cuts.find((x) => Math.abs(x - f.x) < 0.35), ok = c !== undefined && Math.abs(piece.profile.heightAt(c) - original.profile.heightAt(c)) < 0.1; if (ok && f.right !== c && f.pressed) { sfx.ratchet(); navigator.vibrate?.(10); } f.right = ok ? c : null; };
+    if (caliper) f.tick = () => { game.depth = f.close < 1 ? Math.max(0, (BLADE.height - piece.profile.heightAt(f.x)) * 3) : 0; const mm = (p) => ((BLADE.height - p.heightAt(f.x)) * 3).toFixed(1); ui.readout(`Depth here: original ${mm(original.profile)} mm, yours ${mm(piece.profile)} mm`); const c = original.type.cuts.find((x) => Math.abs(x - f.x) < 0.35), ok = c !== undefined && Math.abs(piece.profile.heightAt(c) - original.profile.heightAt(c)) < 0.1; if (ok && f.right !== c && f.pressed) { sfx.ratchet(); navigator.vibrate?.(10); } f.right = ok ? c : null; };
     // Each time you lift the file: how that notch is coming along
     f.lifted = (x) => {
       const cuts = original.type.cuts, i = cuts.reduce((a, c, k) => (Math.abs(c - x) < Math.abs(cuts[a] - x) ? k : a), 0), goal = original.profile.heightAt(cuts[i]);
@@ -1215,13 +1226,17 @@ async function file(original, piece) {
     ...(away ? [] : [{ label: 'Look closer', kind: 'secondary', icon: 'zoom', only: true, onClick: () => f.look() }]),
     { label: 'Finished', onClick: () => ((piece.filed = (piece.filed || 0) + f.removed, f.removed = 0, piece.filed > 0.2) ? done('ok') : ui.toast('You haven’t filed anything yet.')) },
   ]; });
-  ui.belt(); ui.readout('');
+  game.depth = 0; ui.belt(); ui.readout('');
   return out;
 }
 
 // 7. Sweep up
 async function brush(piece) {
-  if (eco.owns(state, 'vac')) { shavings.clear(); piece.key.userData.dirty = false; return; }
+  if (eco.owns(state, 'vac')) { // the nozzle comes over the jaws and takes the last of it
+    piece.key.userData.dirty = false;
+    if (shavings.left() > 3 && !state.settings.quick) { game.step = 'vac'; game.sweeping = true; goTo('sweep', 0.5); for (let i = 0; i < 26 && (i < 15 || shavings.left()); i++) await wait(0.1); game.sweeping = false; await wait(0.25); }
+    shavings.clear(); return;
+  }
   piece.key.userData.dirty = shavings.left() > 12;
   if (!piece.key.userData.dirty || state.settings.quick) { piece.key.userData.dirty = false; return; }
   game.step = 'brush';
@@ -1351,6 +1366,7 @@ async function jump({ type: id = 'larch', stage = 'file', tool, done = 1, marks 
   if (marks) type.cuts.forEach((x) => piece.addMark(x));
   blank.blade.refresh(); piece.refresh(); inLens(blank);
   if (stage === 'mark') return mark(original, piece);
+  if (stage === 'brush') { for (let i = 0; i < 260; i++) shavings.spawn(Math.random() * 12, 1, 0, Math.random() < 0.7 ? 1 : -1, blank.blade.fresh ? new THREE.Color(blank.blade.fresh) : undefined, 0.4); await wait(0.8); return brush(piece); }
   if (stage === 'file') return file(original, piece);
   if (stage === 'check') { await toTray(blank, 0.01); return lookOver(original, blank); }
   return goTo(stage, 0);
@@ -1401,11 +1417,13 @@ function frame(now) {
   room.door.time = state;
   if (game.living && Math.floor(now / 1000) !== game.sec) { game.sec = Math.floor(now / 1000); applyMoney(); }
   if (!os.open && deskKey(state) !== tubeKey) paintTube();
-  mood.hours = jobs.spent(state); mood.rain = 0.55 + 0.3 * Math.sin(state.night * 2.3 + mood.hours * 4) + 0.15 * Math.sin(mood.hours * 17); room.update(dt, mood);
+  mood.stock = state.stock; mood.hours = jobs.spent(state); mood.rain = 0.55 + 0.3 * Math.sin(state.night * 2.3 + mood.hours * 4) + 0.15 * Math.sin(mood.hours * 17); room.update(dt, mood);
   if (menuScene.on) sun.intensity = 7 * menuScene.outside(now / 1000, rig.calm);
+  const filing = game.active instanceof Filing ? game.active : null;
+  gear.update(dt, now / 1000, { working: !!filing || game.active instanceof Marking || game.sweeping, tool: filing?.kind, pressed: !!filing?.pressed, depth: game.depth, calm: rig.calm });
   porter.update(dt); table.update(dt, now / 1000); back.update(dt);
   salvage.update(dt);
-  shavings.update(dt);
+  runVac(dt); shavings.update(dt);
   for (const s of Object.values(sparks)) s.update(dt);
   rig.update(dt);
   see.update(dt, renderer, rig);
@@ -1451,7 +1469,7 @@ requestAnimationFrame(frame);
 if (DEV) {
   Object.assign(window, {
     game, gameView: { renderer, camera, rig, scene, gear, goTo, STATIONS, work, machineView, room },
-    dev: { jump, pay: async (n, at = 'slot') => { await goTo(at, 0.5); state.money += n; await payday(n); }, get state() { return state; }, grant(s = {}) { Object.assign(state, s); for (const f of state.families) state.stock[f] ??= 24; applyState(); layOut(); persist(); }, jobs, eco, news, entry: storyById, cut: cutProfile, lay() { applyState(); layOut(); table.lay(); salvage.lay(); porter.stand(); }, porter, table, market, salvage, line, back, os },
+    dev: { jump, pay: async (n, at = 'slot') => { await goTo(at, 0.5); state.money += n; await payday(n); }, get state() { return state; }, grant(s = {}) { Object.assign(state, s); for (const f of state.families) state.stock[f] ??= 24; applyState(); layOut(); persist(); }, jobs, eco, news, entry: storyById, cut: cutProfile, lay() { applyState(); layOut(); table.lay(); salvage.lay(); porter.stand(); }, porter, table, market, salvage, line, back, os, room, gear, shavings },
   });
 }
 // ---------- the opening, the ending, and the title between them ----------

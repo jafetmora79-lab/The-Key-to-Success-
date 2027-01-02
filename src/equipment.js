@@ -5,6 +5,7 @@ import { makeFile, makeChisel, makeHammer, makeBrush } from './tools.js';
 import { MODELS, makeRotary, makeAssistHead } from './machines.js';
 import { contactShadows } from './build.js';
 import { KEY, MM, BENCH } from './dims.js';
+import { tremble } from './life.js';
 import { VISE_POS } from './apartment.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z), TOP = BENCH.top;
@@ -45,7 +46,7 @@ export class Equipment {
       if (!has(id) || this.machines[id]) continue;
       const m = (this.machines[id] = MODELS[id]());
       m.group.scale.setScalar(MM);
-      m.group.position.set(x, TOP, z); m.group.rotation.y = yaw;
+      m.group.position.set(x, TOP, z); m.group.rotation.y = yaw; m.still = m.group.position.clone();
       this.world.add(m.group);
       const b = new THREE.Box3().setFromObject(m.group), w = b.max.x - b.min.x, d = b.max.z - b.min.z;
       contactShadows(this.world, [[(b.min.x + b.max.x) / 2, TOP + 0.001, (b.min.z + b.max.z) / 2, w * 1.25 + 0.02, d * 1.25 + 0.02]]);
@@ -61,6 +62,17 @@ export class Equipment {
       this.vise.group.position.copy(VISE_POS);
       this.world.add(this.vise.group);
     }
+  }
+  // What moves by itself. now: { working, tool, pressed, depth, calm }
+  update(dt, t, now) {
+    for (const m of Object.values(this.machines)) {
+      m.life?.(dt, t, now); if (!m.wheel) continue;
+      // Anything with a wheel shakes on its feet for as long as the wheel turns
+      const a = m.wheel.rotation.x, v = dt ? Math.min(1, Math.abs(a - (m.was ?? a)) / dt / 42) : 0; m.was = a;
+      if (v > 0.02 && !now.calm) { m.shook = true; tremble(m.group, m.still, v, t); } else if (m.shook) { m.shook = false; m.group.position.copy(m.still); }
+    }
+    const hot = now.pressed ? 1 : 0; this.spin = (this.spin || 0) + (hot - (this.spin || 0)) * Math.min(1, dt * (hot ? 12 : 3));
+    const burr = this.tools.rotary?.obj.userData.spin; if (burr && now.tool === 'rotary') burr.rotation.z += dt * 70 * this.spin;
   }
   // Bounds of a machine in metres, for framing it
   boxOf(id) { const b = new THREE.Box3().setFromObject(this.machines[id].group); return b; }

@@ -4,6 +4,7 @@ import * as THREE from '../vendor/three.module.js';
 import { slab, box, cyl, rod, add, mat, metal, smoothMetal, painted, bake, unseen, sign } from './build.js';
 import { KEY, MM } from './dims.js';
 import { seeThrough } from './see.js';
+import { damp } from './rig.js';
 
 const bright = () => smoothMetal(0xd0d4d7, 0.22), steel = () => metal(0xaeb4b8, 0.36), black = () => mat(0x24262a, { roughness: 0.5 });
 const paint = (c) => painted(c, 0x7b8084, { chip: 0.5, rust: 0.28, flatShading: false });
@@ -25,38 +26,47 @@ function toggle(g, x, y, z, rx = 0) {
 
 // Magnifying lamp: weighted foot, sprung arm, ring light round a lens
 function maglamp() {
-  const g = new THREE.Group(), white = mat(0xe3ddcf, { roughness: 0.5, flatShading: false });
+  const g = new THREE.Group(), white = mat(0xe3ddcf, { roughness: 0.5, flatShading: false }), tube = new THREE.MeshBasicMaterial({ color: 0xfff4d8 }), warm = new THREE.Color(0xfff4d8), cold = new THREE.Color(0x6a6450); let k = 0;
   cyl(g, 46, 52, 14, 28, white, 0, 7, 0);
   pipe(g, [0, 12, 0], [14, 150, 4], 4, bright()); pipe(g, [7, 20, 0], [21, 146, 4], 1.4, steel());
-  pipe(g, [14, 150, 4], [-46, 236, 46], 4, bright()); pipe(g, [18, 142, 4], [-40, 228, 46], 1.4, steel());
-  for (const p of [[14, 150, 4], [-46, 236, 46]]) add(g, new THREE.SphereGeometry(8, 12, 8), white, ...p);
-  const ring = new THREE.Group(); ring.position.set(-66, 226, 78); ring.rotation.set(1.05, 0, 0.18); g.add(ring);
+  add(g, new THREE.SphereGeometry(8, 12, 8), white, 14, 150, 4);
+  // The upper arm turns at the elbow and the head at its end: up and dark when idle, down over the vise and lit when you work
+  const arm = live(g, 14, 150, 4);
+  pipe(arm, [0, 0, 0], [-60, 86, 42], 4, bright()); pipe(arm, [4, -8, 0], [-54, 78, 42], 1.4, steel()); add(arm, new THREE.SphereGeometry(8, 12, 8), white, -60, 86, 42);
+  const ring = live(arm, -80, 76, 74); ring.rotation.set(1.05, 0, 0.18);
   add(ring, new THREE.TorusGeometry(42, 9, 10, 28), white);
-  add(ring, new THREE.TorusGeometry(40, 4, 6, 28), new THREE.MeshBasicMaterial({ color: 0xfff4d8 }), 0, 0, 6, false);
+  add(ring, new THREE.TorusGeometry(40, 4, 6, 28), tube, 0, 0, 6, false);
   cyl(ring, 36, 36, 3, 28, glass(0.3), 0, 0, 0, false).rotation.x = Math.PI / 2;
-  return { group: bake(g) };
+  return { group: bake(g), life(dt, t, now) {
+    k = damp(k, now.working ? 1 : 0, 3.2, dt); const sway = now.calm ? 0 : Math.sin(t * 1.3) * 0.006;
+    arm.rotation.set(-0.16 * (1 - k) + sway, 0.34 * (1 - k), -0.2 * (1 - k)); ring.rotation.x = 1.05 + (1 - k) * 0.5 + sway * 2; tube.color.lerpColors(cold, warm, k * (k > 0.3 && k < 0.5 && Math.sin(t * 60) > 0 ? 0.4 : 1));
+  } };
 }
 
 function caliper() {
   const g = new THREE.Group(), s = smoothMetal(0xc6ccd0, 0.28);
   box(g, 150, 3, 13, s, 0, 4, 0);
-  const jaw = (x, dir) => slab(g, [[x, 6], [x + 14 * dir, 6], [x + 12 * dir, 22], [x + 2 * dir, 42], [x, 42]].sort(() => 0), 3, s, { plane: 'xz', bevel: 0.3, at: [0, 4, 0] });
-  jaw(-62, -1); jaw(-46, 1);
-  box(g, 40, 7, 20, black(), -26, 5, 0);
-  cyl(g, 15, 15, 5, 24, s, -26, 10, 0); cyl(g, 13, 13, 0.8, 24, mat(0xfbf6e8), -26, 12.8, 0);
-  box(g, 11, 0.5, 1, mat(0xb8433b), -22, 13.6, -1).rotation.y = 0.5;
+  const jaw = (on, x, dir) => slab(on, [[x, 6], [x + 14 * dir, 6], [x + 12 * dir, 22], [x + 2 * dir, 42], [x, 42]].sort(() => 0), 3, s, { plane: 'xz', bevel: 0.3, at: [0, 4, 0] });
+  const slide = live(g), needle = live(slide, -26, 13.6, 0); let mm = 0;
+  jaw(g, -62, -1); jaw(slide, -46, 1);
+  box(slide, 40, 7, 20, black(), -26, 5, 0);
+  cyl(slide, 15, 15, 5, 24, s, -26, 10, 0); cyl(slide, 13, 13, 0.8, 24, mat(0xfbf6e8), -26, 12.8, 0);
+  box(needle, 11, 0.5, 1, mat(0xb8433b), 4, 0, 0); cyl(needle, 1.6, 1.6, 1, 8, black(), 0, 0, 0);
   for (let i = 0; i < 12; i++) box(g, 0.7, 0.3, i % 4 ? 4 : 7, black(), 4 + i * 5.5, 5.7, 3, false);
-  return { group: bake(g) };
+  // The jaws open to the depth under your file, and the needle goes round with them
+  return { group: bake(g), life(dt, t, now) { mm = damp(mm, now.depth ?? 0, 9, dt); slide.position.x = mm * 7; needle.rotation.y = 0.5 - mm * 1.25; } };
 }
 
 // Marking jig: a short rail with a brass feeler block
 function jig() {
   const g = new THREE.Group();
   box(g, 90, 8, 22, paint(0x3a444e), 0, 4, 0); box(g, 86, 3, 5, steel(), 0, 9.5, 0);
-  box(g, 18, 10, 26, smoothMetal(0xd9b366, 0.3), -12, 13, 0); rod(g, 1.2, 0.4, 16, 8, bright(), -12, 14, -20);
-  cyl(g, 4, 4, 8, 12, black(), -12, 21, 4);
+  const block = live(g, -12, 0, 0); let to = -12, dip = 0;
+  box(block, 18, 10, 26, smoothMetal(0xd9b366, 0.3), 0, 13, 0); for (const x of [-4, 4]) rod(block, 1.2, 0.4, 16, 8, bright(), x, 14, -20);
+  const knob = live(block, 0, 21, 4); cyl(knob, 4, 4, 8, 12, black(), 0, 0, 0); box(knob, 1, 1, 5, bright(), 0, 4.2, 0, false);
   for (const x of [-38, 38]) cyl(g, 3, 3, 2, 6, steel(), x, 9, 7);
-  return { group: bake(g) };
+  // strike(k): the block runs to where the mark went, 0..1 along the rail, its knob turning, and dips
+  return { group: bake(g), strike(k) { to = -28 + k * 56; dip = 1; }, life(dt) { const x = block.position.x; block.position.x = damp(x, to, 12, dt); knob.rotation.y -= (block.position.x - x) * 0.35; dip = Math.max(0, dip - dt * 4); block.rotation.x = -Math.sin(dip * Math.PI) * 0.14; } };
 }
 
 // Bench polisher: motor in the middle, big cloth buff on the right, guarded spindle on the left
@@ -150,15 +160,17 @@ function assist() {
   slab(g, roundRect(130, 78, 10), 110, body, { bevel: 4, at: [0, 48, -10] });
   for (const x of [-46, 46]) for (const z of [-48, 30]) cyl(g, 8, 8, 9, 12, black(), x, 4.5, z);
   box(g, 108, 44, 2, mat(0xe0d4ba), 0, 50, 46);
-  for (const x of [-32, 0]) { rod(g, 11, 12, 9, 20, black(), x, 48, 51); box(g, 2, 9, 1, mat(0xfbf6e8), x, 53, 56); }
-  rod(g, 4, 4, 4, 12, new THREE.MeshBasicMaterial({ color: 0x8ff0b2 }), 30, 60, 48); rod(g, 6, 6, 7, 12, mat(0xb8433b), 30, 40, 49);
+  const ready = new THREE.MeshBasicMaterial({ color: 0x8ff0b2 }); let pull = 0;
+  const dials = [-32, 0].map((x) => { const d = live(g, x, 48, 51); rod(d, 11, 12, 9, 20, black(), 0, 0, 0); box(d, 2, 9, 1, mat(0xfbf6e8), 0, 5, 5); return d; });
+  rod(live(g, 30, 60, 48), 4, 4, 4, 12, ready, 0, 0, 0); rod(g, 6, 6, 7, 12, mat(0xb8433b), 30, 40, 49);
   for (let i = 0; i < 6; i++) box(g, 90, 2, 1, black(), 0, 72 + i * 2.6, 46, false);
   // Cradle on top, and the cable
   for (const z of [-38, 20]) slab(g, [[-20, 86], [20, 86], [20, 108], [14, 108], [0, 97], [-14, 108], [-20, 108]], 8, body, { bevel: 1, at: [0, 0, z] });
   const curve = new THREE.CatmullRomCurve3([[66, 30, -30], [96, 12, -20], [100, 4, 20], [80, 5, 62], [66, 6, 76]].map((p) => new THREE.Vector3(...p)));
   add(g, new THREE.TubeGeometry(curve, 24, 3.2, 8), black());
   bake(g);
-  return { group: g };
+  // The first dial shows how hard it is pulling; the light breathes, and holds while the head is moving
+  return { group: g, life(dt, t, now) { pull = damp(pull, now.pressed && now.tool === 'assist' ? 1 : 0, 6, dt); dials[0].rotation.z = -pull * (1.7 + Math.sin(t * 34) * 0.12); dials[1].rotation.z = damp(dials[1].rotation.z, now.tool === 'assist' ? -0.9 : 0, 4, dt); ready.color.setRGB(0.3, 0.55 + 0.4 * (pull > 0.5 ? 1 : 0.5 + 0.5 * Math.sin(t * 2.2)), 0.4); } };
 }
 export function makeAssistHead() {
   const g = new THREE.Group(), body = mat(0x2f5162, { roughness: 0.42, flatShading: false });
@@ -248,7 +260,7 @@ function duplicator() {
     // Key origin inside a clamp; height 0 of the blade lies (BLADE.height) behind the cutting line when uncut
     seat: new THREE.Vector3(0, DUP.keyY, DUP.lineZ),
     // u: place along the blade under the wheel (key units); h: blade height touching the wheel
-    move(u, h) { carriage.position.set(-u * K, 0, h * K); },
+    move(u, h) { carriage.position.set(-u * K, 0, h * K); lever.rotation.z = -0.35 + u * 0.06; lever.rotation.x = h * 0.12; },
   };
 }
 

@@ -100,13 +100,20 @@ export function motor(id, on, pitch = 1) {
       o.connect(og).connect(f); o.start(t); return o;
     });
     f.connect(g).connect(out);
-    g.gain.setTargetAtTime(id === 'hand' ? 0.1 : 0.15, t, 0.12);
+    g.gain.setTargetAtTime(id === 'hand' ? 0.1 : id === 'vac' ? 0.045 : 0.15, t, 0.12);
     motors[id] = { g, oscs };
   } else if (!on && motors[id]) {
     const m = motors[id]; delete motors[id];
     m.g.gain.setTargetAtTime(0, t, 0.25);
     m.oscs.forEach((o) => { o.frequency.cancelScheduledValues(t); o.frequency.setTargetAtTime(20, t, 0.5); o.stop(t + 1.5); });
   }
+}
+// Air rushing through the extractor: motor underneath, hiss on top. k: how fast it is turning
+let air;
+export function suction(k) {
+  motor('vac', k > 0.25, 1.7); if (!ctx) return;
+  if (!air) { if (k <= 0) return; const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain(); s.buffer = white; s.loop = true; f.type = 'bandpass'; f.Q.value = 0.7; g.gain.value = 0; s.connect(f).connect(g).connect(out); s.start(); air = { f, g }; }
+  const t = ctx.currentTime; air.g.gain.setTargetAtTime(k * 0.05, t, 0.08); air.f.frequency.setTargetAtTime(380 + k * 1500, t, 0.08);
 }
 let wheel;
 export function grind(level, pitch = 1) {
@@ -148,6 +155,7 @@ function strike(freq, dur, vol, { body = STEEL, at = 0 } = {}) { freq = vary(fre
 
 export const sfx = {
   tap() { noise(0.018, 4200, 1.1); strike(1150, 0.16, 0.16); tone(vary(185), 0.06, { vol: 0.34, to: 110 }); noise(0.05, 900, 0.5, 0.004); },
+  slurp() { noise(0.05, vary(2600, 0.3), 0.1, 0, { to: 900 }); }, // a filing going up the hose
   clink() { const f = vary(2350, 0.12); strike(f, 0.3, 0.07, { body: BRASS }); noise(0.008, 6500, 0.35); if (Math.random() < 0.75) strike(f * 1.13, 0.2, 0.035, { body: BRASS, at: 0.045 + Math.random() * 0.04 }); if (Math.random() < 0.4) strike(f * 0.94, 0.14, 0.02, { body: BRASS, at: 0.13 }); },
   ink() { noise(0.022, 900, 0.55); tone(vary(120), 0.045, { vol: 0.28, to: 62 }); noise(0.03, 4200, 0.12, 0.03); }, // a rubber stamp, and the paper letting go of it
   stamp() { noise(0.05, 620, 0.9); tone(92, 0.11, { vol: 0.55, to: 44 }); noise(0.05, 3600, 0.16, 0.07); },

@@ -81,7 +81,7 @@ function page(p, os, c) {
       rows.length ? list(st.id === 'owned' ? 'What it does for you' : 'Now, and with it', el('dl', { className: 'vs' }, rows.flatMap(([a, b, d]) => [el('dt', { textContent: a }), st.id === 'owned' ? el('dd', { className: 'none' }) : el('dd', { textContent: b }), el('dd', { className: 'then', textContent: d })]))) : null,
       st.id === 'locked' ? list('To order it', el('ul', { className: 'req' }, needs(s, c).map(([t, ok]) => el('li', { className: ok ? 'ok' : '', html: `${artIcon(ok ? 'check' : 'lock', 20)}<span>${t}</span>` })))) : null,
       got ? receipt(got) : st.id === 'owned' ? null : [el('dl', { className: 'bill' }, [['Price', dollars(c.price)], ['You have', dollars(s.money)], st.id === 'locked' && s.money >= c.price ? null : s.money >= c.price ? ['After buying', dollars(s.money - c.price)] : ['Still needed', dollars(c.price - s.money)]].filter(Boolean).flatMap(([a, b]) => [el('dt', { textContent: a }), el('dd', { textContent: b })])), st.id !== 'locked' && buy],
-      el('button', { type: 'button', className: 'back', 'data-f': 'shelf', textContent: 'Back to the catalogue', onclick: () => { os.receipt = null; if (os.back.length) os.goBack(); else { os.at.workshop = c.tier; os.fresh = true; os.draw(); } } }))));
+      el('button', { type: 'button', className: 'back', 'data-f': 'shelf', textContent: 'Back to the catalogue', onclick: () => { os.receipt = null; if (os.front?.back.length) os.goBack(); else { os.at.workshop = c.tier; os.fresh = true; os.draw(); } } }))));
 }
 // The whole road, from the worn file to the end of it. Nothing is hidden; what is missing says what it needs.
 function road(p, os) {

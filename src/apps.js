@@ -225,7 +225,7 @@ const unread = (s) => s.mail.filter((m) => !m.read && !m.gone).length;
 export const APPS = [
   { id: 'mail', name: 'Mail', icon: 'mail', split: true, badge: unread, page: mailPage },
   { id: 'board', name: 'Job board', icon: 'contract', badge: (s) => jobs.offers(s).length, page: board },
-  { id: 'supplier', name: 'Tool supplier', icon: 'truck', page: supplier },
+  { id: 'supplier', name: 'Tool supplier', short: 'Supplier', icon: 'truck', page: supplier },
   { id: 'workshop', name: 'Workshop', icon: 'tree', page: workshop },
   { id: 'blindbid', name: 'BlindBid', icon: 'bid', when: (s) => market.open(s), page: blindbid },
   { id: 'line', name: 'Production', icon: 'factory', when: (s) => line.has(s), badge: (s) => s.line.out.length, page: production },
@@ -233,6 +233,6 @@ export const APPS = [
   { id: 'sell', name: 'Sell items', icon: 'coin', when: (s) => market.open(s) || s.salvage.length, page: selling },
   { id: 'collection', name: 'Collections', icon: 'cabinet', when: (s) => market.open(s), page: collection },
   { id: 'contacts', name: 'Contacts', icon: 'people', page: contacts },
-  { id: 'records', name: 'Financial records', icon: 'book', page: records },
+  { id: 'records', name: 'Financial records', short: 'Records', icon: 'book', page: records },
   { id: 'settings', name: 'Settings', icon: 'gear', page: settings },
 ];

@@ -124,7 +124,30 @@ test('precision view: shoulders line up, and files pass under the original', () 
 });
 
 test('the extractor hose goes round the bench, not through it', async () => {
-  const { VAC_HOSE, VAC_R } = await import('../src/apartment.js'), { Vector3, CatmullRomCurve3 } = await import('../vendor/three.module.js');
+  const { VAC_HOSE, VAC_R } = await import('../src/extractor.js'), { Vector3, CatmullRomCurve3 } = await import('../vendor/three.module.js');
   const solid = { top: [-1.7, 0.24, 0.855, 0.9, -1.8, -1.15], rail: [-1.66, 1.96, 0.8, 0.85, -1.2275, -1.1925], leg: [0.2725, 0.3275, 0, 0.85, -1.2375, -1.1825], carton: [-0.25, 0, 0.23, 0.47, -1.6, -1.3] };
   for (const p of new CatmullRomCurve3(VAC_HOSE.map((q) => new Vector3(...q))).getPoints(400)) for (const [name, [x0, x1, y0, y1, z0, z1]] of Object.entries(solid)) assert.ok(!(p.x > x0 - VAC_R && p.x < x1 + VAC_R && p.y > y0 - VAC_R && p.y < y1 + VAC_R && p.z > z0 - VAC_R && p.z < z1 + VAC_R), `${name} at ${p.toArray().map((v) => v.toFixed(3))}`);
+});
+
+test('the extractor: the nozzle goes to work with the hose on it, filings go in, and it all comes to rest again', async () => {
+  const { extractor, POSES } = await import('../src/extractor.js'), { Shavings } = await import('../src/shavings.js'), THREE = await import('../vendor/three.module.js'), { bake } = await import('../src/build.js');
+  const o = new THREE.Group(), v = extractor(o); bake(o);
+  const hoses = () => { const list = []; o.traverse((m) => { if (m.geometry?.type === 'TubeGeometry') list.push(m); }); return list; };
+  assert.equal(hoses().length, 1, 'the hose is still a part of its own after baking');
+  const s = new Shavings(new THREE.Group(), { ground: () => 0, near: () => true }); for (let i = 0; i < 60; i++) s.spawn(i / 6, 2, 0, 1, new THREE.Color(1, 1, 1), 0.4);
+  assert.ok(s.left() + s.bits.filter((b) => b.live).length === 60);
+  let eaten = 0; for (let i = 0; i < 150; i++) { v.run(1 / 30, 'work'); eaten += s.suck(1 / 30, { x: 14, y: 4, z: 0 }, v.speed); s.update(1 / 30); }
+  assert.ok(eaten > 50, `${eaten} of 60 went in`); assert.ok(v.speed > 0.95);
+  const P = hoses()[0].geometry.attributes.position; let near = 9; for (let i = P.count - 8; i < P.count; i++) near = Math.min(near, Math.hypot(P.getX(i) - POSES.work.p.x, P.getY(i) - POSES.work.p.y, P.getZ(i) - POSES.work.p.z));
+  assert.ok(near < 0.02, 'the hose ends at the nozzle');
+  for (let i = 0; i < 400; i++) v.run(1 / 30, 'off'); assert.equal(v.speed, 0);
+});
+
+test('every moving part on the bench machines stays finite and in place', async () => {
+  const { MODELS } = await import('../src/machines.js'), THREE = await import('../vendor/three.module.js');
+  for (const id of ['maglamp', 'caliper', 'jig', 'assist']) {
+    const m = MODELS[id](), was = new THREE.Box3().setFromObject(m.group); m.strike?.(1);
+    for (let i = 0; i < 90; i++) m.life(1 / 30, i / 30, { working: true, tool: 'assist', pressed: true, depth: 4.4 });
+    const now = new THREE.Box3().setFromObject(m.group); for (const k of ['min', 'max']) for (const a of ['x', 'y', 'z']) assert.ok(Math.abs(now[k][a] - was[k][a]) < 60, `${id} ${k}.${a}`);
+  }
 });

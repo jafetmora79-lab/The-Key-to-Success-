@@ -7,6 +7,8 @@ import { KEY_TYPES } from './keytypes.js';
 import { wallGeometry, keyMaterial, plasticMaterial } from './keys.js';
 import { KEY, BENCH } from './dims.js';
 import { clockOf } from './jobs.js';
+import { extractor } from './extractor.js';
+import { lamp, chatter, drawer } from './life.js';
 
 const WALL_Z = BENCH.back, TOP = BENCH.top, SOUTH = 1.75, WEST = -2.15, EAST = 2.15, CEIL = 2.5;
 // The vise's origin on the bench; the blade's spine sits WORK_Y above it.
@@ -36,7 +38,7 @@ export function makeApartment(scene) {
   contactShadows(g, [[0.15, TOP + 0.0006, -1.45, 0.3, 0.3], [VISE_POS.x + 0.03, TOP + 0.0012, VISE_POS.z + 0.036, 0.2, 0.25], [0.6, TOP + 0.001, -1.5, 0.52, 0.5], [-0.5, TOP + 0.001, -1.47, 0.34, 0.34], [-0.33, TOP + 0.001, -1.7, 0.2, 0.18],
     [0, 0.004, -1.45, 3.8, 0.9], [TABLE.x, 0.004, TABLE.z, 0.9, 1.1], [1.75, 0.004, 0.9, 1.1, 1.9], [DOOR_X, 0.004, SOUTH - 0.05, 1.1, 0.25]]);
   let t = 0;
-  return { group: g, ...rack, ...bench, crt, window: win, door, extras, planks, bed: { hit: box(g, 0.8, 0.75, 1.9, unseen, 1.7, 0.4, 0.78, false) }, update(dt, mood) { t += dt; win.update(dt, t, mood); door.update(dt, t); crt.update(dt, t); } };
+  return { group: g, ...rack, ...bench, crt, window: win, door, extras, planks, bed: { hit: box(g, 0.8, 0.75, 1.9, unseen, 1.7, 0.4, 0.78, false) }, update(dt, mood) { t += dt; win.update(dt, t, mood); door.update(dt, t); crt.update(dt, t); for (const o of Object.values(extras)) if (o.visible && typeof o.userData.life === 'function') o.userData.life(dt, t, mood); } };
 }
 
 // The doorway to the room next door, in the east wall
@@ -430,22 +432,21 @@ function boarded(g) {
   const no = sign(o, 0.14, 0.08, [['3D', 0.95]], { bg: '#8c7a4c', fg: '#1b1712' }, EAST + 0.05, 1.5, z); no.rotation.y = -Math.PI / 2; bake(o); g.add(o); return o;
 }
 // ---------- things you can buy for the room ----------
-export const VAC_R = 0.013, VAC_HOSE = [[0.15, 0.61, -1.43], [0.153, 0.68, -1.41], [0.165, 0.735, -1.33], [0.18, 0.75, -1.22], [0.19, 0.765, -1.13], [0.195, 0.83, -1.09], [0.193, 0.91, -1.09], [0.187, 0.95, -1.125], [0.172, 0.945, -1.19], [0.145, 0.938, -1.26], [0.122, 0.935, -1.32]];
 function upgrades(g) {
-  const make = (fn) => { const o = new THREE.Group(); fn(o); bake(o); o.visible = false; g.add(o); return o; };
+  const make = (fn) => { const o = new THREE.Group(); o.userData.life = fn(o); bake(o); o.visible = false; g.add(o); return o; }; // life: what moves on it, if anything
   const steel = metal(0x6d7276, 0.45, { rust: 0.1 });
   return {
-    cabinet: make((o) => { const c = painted(0x46543f, 0x777c80, { chip: 0.25, cell: 0.004 }), X = WEST + 0.17, Z = -0.72; box(o, 0.32, 1.3, 0.62, c, X, 0.65, Z); for (let r = 0; r < 9; r++) for (let k = 0; k < 4; k++) { const z = Z - 0.219 + k * 0.146, y = 0.1 + r * 0.136; box(o, 0.012, 0.118, 0.136, c, X + 0.165, y, z); box(o, 0.014, 0.012, 0.05, steel, X + 0.174, y - 0.03, z); box(o, 0.002, 0.026, 0.07, mat(0x9a8f76), X + 0.172, y + 0.02, z, false); } }),
-    organizer: make((o) => { const c = painted(0x3a444e); box(o, 0.34, 0.05, 0.06, c, RACK.x, RACK.y - RACK.h / 2 - 0.05, WALL_Z + 0.04); for (let i = 0; i < 12; i++) box(o, 0.014, 0.014, 0.004, new THREE.MeshBasicMaterial({ color: i % 5 === 2 ? 0x6dff5a : 0x1d3a1d }), RACK.x - 0.14 + i * 0.0255, RACK.y - RACK.h / 2 - 0.045, WALL_Z + 0.072, false); pipe(o, [RACK.x + 0.17, RACK.y - RACK.h / 2 - 0.05, WALL_Z + 0.03], [RACK.x + 0.62, RACK.y - RACK.h / 2 - 0.05, WALL_Z + 0.03], 0.006, steel); }),
-    // The extractor stands on the shelf, clear of the cartons. Its hose comes out under the rail, round the front edge of the bench and along the top to the vise.
-    vac: make((o) => {
-      const c = painted(0x6a5a30), x = 0.15, z = WALL_Z + 0.37, dark = mat(0x1d1f21); cyl(o, 0.095, 0.1, 0.3, 12, c, x, 0.385, z); cyl(o, 0.07, 0.095, 0.06, 12, steel, x, 0.565, z); for (const y of [0.26, 0.51]) cyl(o, 0.101, 0.101, 0.012, 12, steel, x, y, z); cyl(o, 0.02, 0.022, 0.03, 8, dark, x, 0.605, z);
-      add(o, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(VAC_HOSE.map((q) => V(...q))), 48, VAC_R, 7), dark, 0, 0, 0); const n = rod(o, 0.019, 0.013, 0.05, 8, steel, 0.118, TOP + 0.034, -1.335); n.rotation.set(Math.PI / 2 + 0.12, 0, 0.2);
-    }),
+    cabinet: make((o) => { const c = painted(0x46543f, 0x777c80, { chip: 0.25, cell: 0.004 }), X = WEST + 0.17, Z = -0.72; box(o, 0.32, 1.3, 0.62, c, X, 0.65, Z); for (let r = 0; r < 9; r++) for (let k = 0; k < 4; k++) { const z = Z - 0.219 + k * 0.146, y = 0.1 + r * 0.136; box(o, 0.012, 0.118, 0.136, c, X + 0.165, y, z); box(o, 0.014, 0.012, 0.05, steel, X + 0.174, y - 0.03, z); box(o, 0.002, 0.026, 0.07, mat(0x9a8f76), X + 0.172, y + 0.02, z, false); }
+      const d = drawer(o, [0.2, 0.118, 0.136], c, (q) => { box(q, 0.012, 0.118, 0.136, c, 0, 0, 0); box(q, 0.014, 0.012, 0.05, steel, 0.009, -0.03, 0); box(q, 0.002, 0.026, 0.07, mat(0x9a8f76), 0.007, 0.02, 0, false); }); let had = null;
+      // Whichever family's stock changes, that drawer slides out and back
+      return (dt, t, now) => { if (now.stock) { const s = KEY_TYPES.map((k) => now.stock[k.id] || 0), i = had ? s.findIndex((n, k) => n !== had[k]) : -1; had = s; if (i >= 0) d.call(X + 0.166, 0.1 + (8 - Math.floor(i / 4) % 9) * 0.136, Z - 0.219 + (i % 4) * 0.146); } d.run(dt); }; }),
+    organizer: make((o) => { const c = painted(0x3a444e), lamps = []; box(o, 0.34, 0.05, 0.06, c, RACK.x, RACK.y - RACK.h / 2 - 0.05, WALL_Z + 0.04); for (let i = 0; i < 12; i++) lamps.push(lamp(o, [0.014, 0.014, 0.004], RACK.x - 0.14 + i * 0.0255, RACK.y - RACK.h / 2 - 0.045, WALL_Z + 0.072, 0x6dff5a, (t) => { const k = t * 7 % 46; return k < 23 ? Math.round(k < 11.5 ? k : 23 - k) === i : i % 5 === 2; }, 0x1d3a1d)); /* it reads along the rack, then shows what it found */ pipe(o, [RACK.x + 0.17, RACK.y - RACK.h / 2 - 0.05, WALL_Z + 0.03], [RACK.x + 0.62, RACK.y - RACK.h / 2 - 0.05, WALL_Z + 0.03], 0.006, steel); return (dt, t) => lamps.forEach((l) => l(t)); }),
+    vac: make(extractor),
     slots2: make((o) => { const c = painted(0x3a444e); for (let i = 0; i < 2; i++) { const y = TOP + 0.01 + i * 0.06; box(o, 0.24, 0.004, 0.17, c, -1.0, y, -1.27); for (const s of [-1, 1]) box(o, 0.004, 0.03, 0.17, c, -1.0 + s * 0.12, y + 0.015, -1.27); } for (const s of [-1, 1]) for (const q of [-1, 1]) box(o, 0.006, 0.1, 0.006, steel, -1.0 + s * 0.116, TOP + 0.05, -1.27 + q * 0.08); }),
     slots3: make((o) => { const c = painted(0x3a444e); for (let i = 2; i < 4; i++) { const y = TOP + 0.01 + i * 0.06; box(o, 0.24, 0.004, 0.17, c, -1.0, y, -1.27); for (const s of [-1, 1]) box(o, 0.004, 0.03, 0.17, c, -1.0 + s * 0.12, y + 0.015, -1.27); } }),
-    computer2: make((o) => { const s = beige(); box(o, 0.34, 0.1, 0.3, s, 1.0, 0.28, -1.44); box(o, 0.12, 0.04, 0.09, black(), 0.66, TOP + 0.388, -1.55); for (let i = 0; i < 5; i++) box(o, 0.008, 0.008, 0.003, new THREE.MeshBasicMaterial({ color: i % 2 ? 0xffb52e : 0x6dff5a }), 0.625 + i * 0.017, TOP + 0.388, -1.504, false); pipe(o, [0.7, TOP + 0.4, -1.57], [0.74, TOP + 0.58, -1.6], 0.003, steel, 4); }),
-    network: make((o) => { box(o, 0.17, 0.05, 0.13, black(), 1.12, TOP + 0.025, -1.63); box(o, 0.2, 0.03, 0.05, mat(0x8d8570), 1.12, TOP + 0.066, -1.63); for (const s of [-1, 1]) box(o, 0.045, 0.03, 0.055, mat(0x8d8570), 1.12 + s * 0.08, TOP + 0.066, -1.63); }),
+    computer2: make((o) => { const s = beige(), lamps = []; box(o, 0.34, 0.1, 0.3, s, 1.0, 0.28, -1.44); box(o, 0.12, 0.04, 0.09, black(), 0.66, TOP + 0.388, -1.55); for (let i = 0; i < 5; i++) lamps.push(lamp(o, [0.008, 0.008, 0.003], 0.625 + i * 0.017, TOP + 0.388, -1.504, i % 2 ? 0xffb52e : 0x6dff5a, i ? chatter(i, 4 + i) : () => true)); lamps.push(lamp(o, [0.02, 0.006, 0.003], 0.9, 0.3, -1.289, 0xffb52e, chatter(7, 11))); pipe(o, [0.7, TOP + 0.4, -1.57], [0.74, TOP + 0.58, -1.6], 0.003, steel, 4); return (dt, t) => lamps.forEach((l) => l(t)); }),
+    network: make((o) => { box(o, 0.17, 0.05, 0.13, black(), 1.12, TOP + 0.025, -1.63); box(o, 0.2, 0.03, 0.05, mat(0x8d8570), 1.12, TOP + 0.066, -1.63); for (const s of [-1, 1]) box(o, 0.045, 0.03, 0.055, mat(0x8d8570), 1.12 + s * 0.08, TOP + 0.066, -1.63);
+      const lamps = [0, 1, 2].map((i) => lamp(o, [0.009, 0.006, 0.002], 1.06 + i * 0.016, TOP + 0.03, -1.564, i ? 0xffb52e : 0x6dff5a, i ? (t) => t % 9 < 2.4 && chatter(i + 3, 9)(t) : (t) => t % 2 < 1.7)); return (dt, t) => lamps.forEach((l) => l(t)); }),
     express: make((o) => { box(o, 0.34, 0.26, 0.02, mat(0x4a3a26), DOOR_X - 0.85, 1.35, SOUTH - 0.012); for (let i = 0; i < 6; i++) box(o, 0.08, 0.1, 0.003, mat(i % 2 ? 0xa39a84 : 0xa08c4c), DOOR_X - 0.96 + (i % 3) * 0.11, 1.41 - Math.floor(i / 3) * 0.12, SOUTH - 0.024, false); }),
     fitout: make((o) => { const c = painted(0x2b2f33); box(o, 1.3, 0.05, 0.09, c, 0.3, CEIL - 0.14, WALL_Z + 0.5); rod(o, 0.014, 0.014, 1.2, 8, new THREE.MeshBasicMaterial({ color: 0xfff0cf }), 0.3, CEIL - 0.175, WALL_Z + 0.5, 'x'); for (const s of [-1, 1]) pipe(o, [0.3 + s * 0.5, CEIL - 0.1, WALL_Z + 0.5], [0.3 + s * 0.5, CEIL, WALL_Z + 0.5], 0.004, steel, 4);
       const d = painted(0x6b2f22, 0x777c80, { chip: 0.3 }); box(o, 0.46, 0.66, 0.44, d, 1.5, 0.37, WALL_Z + 0.32); for (let i = 0; i < 5; i++) { box(o, 0.42, 0.11, 0.012, d, 1.5, 0.12 + i * 0.126, WALL_Z + 0.546); box(o, 0.3, 0.014, 0.018, steel, 1.5, 0.15 + i * 0.126, WALL_Z + 0.556); }
