@@ -1365,6 +1365,7 @@ function resize() {
   camera.aspect = innerWidth / innerHeight;
   rig.resize(); rig.update(0);
   os.place(); if (os.open) os.draw();
+  if (warm < Infinity) renderer.render(scene, camera); // a new size empties the picture, so it is drawn again before anybody sees
 }
 addEventListener('resize', resize);
 

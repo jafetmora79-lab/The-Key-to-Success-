@@ -62,7 +62,7 @@ export function makeSalvage(c, table) {
   const api = {
     here, onTable, busy, stand, boxFor: (x) => boxOf(x), reset() { for (const b of shown.values()) { b.group.removeFromParent(); for (const p of b.litter || []) p.removeFromParent(); } shown.clear(); api.lay(); },
     lay() { stand(); const x = onTable(); if (x) { const b = boxOf(x); porter.seat(b, top()); if (x.open) { if (x.broke) scar(b); b.open(1); fill(x, b); } } },
-    update(dt) { dust.update(dt); const x = onTable(), m = x && shown.get(x.no)?.mech; if (m && !m.live) m.update(dt); },
+    update(dt) { dust.update(dt); for (const r of [...runs]) { r.t = Math.min(1, r.t + (dt * rate) / r.seconds); r.fn(r.t); if (r.t >= 1) { runs.delete(r); r.done(); } } const x = onTable(), m = x && shown.get(x.no)?.mech; if (m && !m.live) m.update(dt); },
     meshes: () => here().map((x) => boxOf(x).group), crateOf: (g) => here().find((x) => shown.get(x.no)?.group === g || shown.get(x.no) === g),
     arrive(x) { porter.arrive(boxOf(x), `${type(x).name}: delivered. It is outside your door.`); },
     // A box that came out of another one stands inside already
@@ -96,7 +96,7 @@ export function makeSalvage(c, table) {
 
   // The Mystery Drop: tape, flaps, and whatever it is. What it is was settled when you paid.
   async function slit(x, b) {
-    const w = b.wrap, sound = () => sfx.tear(); step('unpack'); goTo(around(0.14, 0.5, FRONT, b, 0.03), 0.7); say(w.lines[0], w.lines[1]);
+    const w = b.wrap, sound = () => sfx.rip(); step('unpack'); goTo(around(0.14, 0.5, FRONT, b, 0.03), 0.7); say(w.lines[0], w.lines[1]);
     const r = await hands((finish) => new Undoing(w, { finish, sound }), (done) => [{ label: 'Later', kind: 'secondary', onClick: () => done('back') }, { label: w.lines[2], onClick: () => done('auto') }]); if (r === 'back') { w.cut(0); return false; }
     if (r !== 'cut') { const k0 = c.game.active?.k || 0; sound(); setTimeout(sound, 160); await tween(0.5, (k) => w.cut(k0 + (1 - k0) * k)); } w.cut(1);
     x.packed = false; x.open = true; const up = market.opened(state, x); plan(x); persist(); c.apply(); fill(x, b); step('open-box'); say(boxById(x.kind).name, 'One thing. It shifts when you touch the box.'); await wait(0.35);
@@ -104,7 +104,7 @@ export function makeSalvage(c, table) {
   }
   // Slit, unfold, lift out, put the packaging away. A few seconds, and quicker once you have done it before.
   async function unpack(x, b) {
-    const w = b.wrap, t = type(x), sound = () => sfx[w.sound === 'paper' ? 'rustle' : w.sound === 'tape' ? 'tear' : w.sound](), y0 = b.group.position.y; let quick = false;
+    const w = b.wrap, t = type(x), sound = () => sfx[w.sound === 'paper' ? 'rustle' : { tape: 'rip', strap: 'unstrap' }[w.sound] || w.sound](), y0 = b.group.position.y; let quick = false;
     step('unpack'); goTo(around(0.16, 0.42, FRONT, b, Math.max(0, w.H - b.size.y) + (w.style === 'lift' && !w.low ? b.size.y * 0.5 : 0)), 0.7); say(w.lines[0], w.lines[1]);
     const r = await hands((finish) => new Undoing(w, { finish, sound }), (done) => [{ label: 'Later', kind: 'secondary', onClick: () => done('back') }, ...((state.opens || 0) >= 2 ? [{ label: 'Quick unpack', kind: 'secondary', onClick: () => done('quick') }] : []), { label: w.lines[2], onClick: () => done('auto') }]);
     if (r === 'back') { w.cut(0); return false; }
@@ -128,9 +128,25 @@ export function makeSalvage(c, table) {
     x.open = true; delete x.lock; delete x.blows; if (force) { x.broke = true; scar(b); } if (r === 'ruined') market.ruin(x); // settled before you see it
     const up = market.opened(state, x); plan(x); persist(); c.apply(); fill(x, b);
     step('open-box'); goTo(around(0.1, front(x) ? 0.34 : 0.72, FRONT, b, 0.06), 1); say(r === 'ruined' ? 'That went through more than the lock.' : force ? 'The plate comes away.' : 'It gives.', 'Slowly.');
-    await wait(0.45); sfx.creak(); sfx.hinge(); dust.puff(V(TABLE.x, top() + b.size.y * 0.7, TABLE.z), b.size.x); await tween(1.3, (k) => b.open(k * k * (3 - 2 * k)));
+    await wait(0.45); await reveal(x, b);
     if (x.band === 'wow') sfx.sting(); if (up) { sfx.level(); ui.toast(`Workshop level ${up}`, 'good'); }
   }
+  // What holds it shut lets go, the lid gives a little, and then it comes up the way a thing of that weight does. Tap to hurry.
+  const LID = { // [catches: seconds, sound], [lid: seconds, sound], how far it gives first, how it moves
+    rustbox: [[0.3, 'clasp'], [1, 'creak'], 0.05, 'stiff'], backpack: [[0.55, 'zipper'], [0.8, 'fabric'], 0.04, 'soft'], jewelry: [[0.25, 'clasp'], [1.3, 'click'], 0.03, 'soft'], suitcase: [[0.28, 'clasp'], [0.9, 'fabric'], 0.07, 'soft'], lunchbox: [[0.3, 'clasp'], [0.6, 'hinge'], 0.06, 'loose'], toolbox: [[0.4, 'clamp'], [1, 'hinge'], 0.04, 'weight'],
+    casket: [[0.25, 'clasp'], [1.4, 'click'], 0.03, 'soft'], doccase: [[0.25, 'clasp'], [0.8, 'hinge'], 0.05, 'loose'], trunk: [[0.8, 'unstrap'], [1.3, 'creak'], 0.05, 'weight'], briefcase: [[0.16, 'clasp'], [0.8, 'hinge'], 0.08, 'soft'], military: [[0.7, 'clamp'], [0.9, 'hinge'], 0.05, 'weight'], hotel: [[0.4, 'bolts'], [1.5, 'groan'], 0.03, 'heavy'],
+    collector: [[0.35, 'clasp'], [1.4, 'board'], 0.03, 'weight'], luxury: [[0.35, 'clasp'], [1.3, 'fabric'], 0.05, 'soft'], oldsafe: [[1, 'bolts'], [2, 'groan'], 0.025, 'heavy'], private: [[0.9, 'bolts'], [1.9, 'groan'], 0.02, 'heavy'], industrial: [[1.5, 'clamp'], [1.5, 'board'], 0.03, 'stiff'], blackbox: [[0.9, 'bolts'], [2, 'groan'], 0.02, 'heavy'],
+  }, MOVE = { soft: (k) => k * k * (3 - 2 * k), loose: (k) => 1 - (1 - k) ** 3, weight: (k) => (k < 0.82 ? 1.02 * (k / 0.82) ** 1.7 : 1 + 0.02 * Math.cos(((k - 0.82) / 0.18) * 7) * (1 - (k - 0.82) / 0.18)), heavy: (k) => k * k * k * (k * (6 * k - 15) + 10), stiff: (k) => { const m = k * k * (3 - 2 * k); return k < 0.3 ? m * 0.45 : m * (0.45 + 0.55 * Math.min(1, (k - 0.3) / 0.25)); } };
+  const runs = new Set(); let rate = 1; const run = (seconds, fn) => new Promise((done) => runs.add({ t: 0, seconds, fn, done })); addEventListener('pointerdown', () => { if (runs.size) rate = 2.8; });
+  async function reveal(x, b) {
+    const [[s1, one], [s2, two], give, move] = LID[x.kind] || LID.suitcase, n = Math.max(1, b.catches), heavy = ['heavy', 'weight'].includes(move); rate = state.settings.quick ? 1.8 : 1; let heard = 0; const glow = inside(b), rise = (k) => { for (const p of b.paper || []) p.scale.y = 0.8 + 0.2 * k; glow.material.opacity = 0.42 * Math.sin(Math.min(1, k * 1.25) * Math.PI * 0.72); }; rise(0);
+    if (!b.freed) await run(s1, (k) => { b.free(k); const at = one === 'zipper' || one === 'bolts' || s1 < 0.2 ? Math.min(1, heard + (k > 0 ? 1 : 0)) : Math.min(n, Math.floor(k * n * 0.98) + 1); if (at > heard) { sfx[one](heard); heard = at; } });
+    await run(0.14, (k) => b.open(give * k)); await run(0.3, () => {}); sfx[two](); dust.puff(V(TABLE.x, top() + b.size.y * (front(x) ? 0.4 : 0.8), TABLE.z + (front(x) ? 0 : 0)), b.size.x);
+    await run(s2, (k) => { const m = MOVE[move](k); b.open(give + (1 - give) * m); rise(k); }); b.open(1); sfx.rest(heavy); await run(0.25, (k) => { glow.material.opacity = 0.32 * (1 - k); }); glow.removeFromParent();
+  }
+  // The lamp finds its way in
+  let halo; function inside(b) { if (!halo) { const cv = Object.assign(document.createElement('canvas'), { width: 32, height: 32 }), g = cv.getContext('2d'), q = g.createRadialGradient(16, 16, 1, 16, 16, 16); q.addColorStop(0, 'rgba(255,214,140,1)'); q.addColorStop(1, 'rgba(255,190,90,0)'); g.fillStyle = q; g.fillRect(0, 0, 32, 32); const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; halo = new THREE.MeshBasicMaterial({ map: t, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false }); }
+    const [W, D, H, F, oz = 0] = ROOM[b.kind][0], m = new THREE.Mesh(new THREE.PlaneGeometry(W, D), halo); m.rotation.x = -Math.PI / 2; m.position.set(0, F + H * 0.6, oz); b.group.add(m); return m; }
   // Where everything lies is settled once and saved with the box
   const defsOf = (x) => x.items.map((it) => ({ uid: it.uid, def: thingById(it.id) })), low = (x) => { const y = heights(x.kind, defsOf(x), x.lay); return (uid) => y[uid]; };
   function plan(x) {
@@ -147,6 +163,8 @@ export function makeSalvage(c, table) {
   }
   // What was lying on top of something comes down when that something goes
   function settle(x, b) { if (!x.lay) return; const y = low(x), list = b.things.filter((m) => x.items.includes(m.userData.it) && m.parent === b.group).map((m) => [m, m.position.y, y(m.userData.it.uid)]).filter(([, a, z]) => Math.abs(a - z) > 0.001); if (!list.length) return; for (const [m, , z] of list) m.userData.home.y = z; tween(0.16, (k) => { for (const [m, a, z] of list) m.position.y = a + (z - a) * k * k; }).then(() => sfx.click()); }
+  const VOICE = { paper: ['doc', 'cash', 'photo', 'ticket', 'coupons', 'map', 'sealed', 'book', 'stamp', 'cards'], coins: ['coins', 'coin', 'caps'], jewel: ['ring', 'chain', 'necklace', 'locket', 'gem', 'egg'], glass: ['glasses', 'snowglobe', 'opera', 'watchcase'], electric: ['phone', 'calculator', 'remote', 'gadget', 'board', 'battery', 'camera', 'tape', 'motor'], fabric: ['sock', 'shoe', 'wallet'], rest: ['chicken', 'dino', 'toy', 'smallbox', 'idol', 'mask', 'ringbox', 'skate', 'toothbrush'], thump: ['bar'] };
+  const heard = (def) => sfx[Object.keys(VOICE).find((k) => VOICE[k].includes(def.m)) || 'clink']();
   const SOFT = { news: ['Old newspaper', 'rustle'], kraft: ['Packing paper', 'rustle'], shred: ['Shredded paper', 'rustle'], velvet: ['A velvet cloth', 'fabric'], silk: ['A silk scarf', 'fabric'], hanky: ['A folded handkerchief', 'fabric'], canvas: ['An oily canvas', 'fabric'], clothes: ['Somebody’s clothes', 'fabric'], foam: ['Cut foam', 'foam'] };
   // Up out of the box, forward past the edge of the table, and down to the floor
   async function aside(x, b, p, i) { const edge = b.size.y + top() + p.userData.r * 0.5 + 0.06, z = TABLE.z + ((i % 3) - 1) * 0.12; b.litter.push(p); await flyTo(p, world, { p: V(TABLE.x + b.size.z * 0.3, edge, z), arc: 0.02, seconds: 0.26 }); await flyTo(p, world, { p: V(TABLE.x + 0.62 + p.userData.r, top() + 0.05, z), r: E(0.5, i, 0.3), arc: 0.03, seconds: 0.24 }); await flyTo(p, world, { p: V(TABLE.x + 0.66 + p.userData.r, 0.03, z), r: E(0.2, i * 1.4, 0), seconds: 0.2 }); }
@@ -181,14 +199,14 @@ export function makeSalvage(c, table) {
     for (const p of b.litter || []) p.removeFromParent(); stand();
   }
   async function take(x, m, seconds = 0.4) {
-    const got = market.takeItem(state, x, m.userData.it.uid); persist(); c.apply(); sfx.clink();
+    const got = market.takeItem(state, x, m.userData.it.uid); persist(); c.apply(); heard(thingById(m.userData.it.id));
     await flyTo(m, c.camera, { p: V(0.1, -0.3, -0.4), s: 0.5, seconds }); m.removeFromParent(); settle(x, shown.get(x.no));
     if (got.hid) { sfx.sting(); await ui.note('There was something in it', `${thingById(got.hid.id).name}. Folded into the ${thingById(got.item.id).name.toLowerCase()}, where nobody would look twice.`, [{ id: 'ok', label: 'Well, well' }], false); }
     if (got.up) { sfx.level(); ui.toast(`Workshop level ${got.up}`, 'good'); } else if (got.item.inner) { ui.toast('It can go on the table next.'); stand(); } else if (got.first) ui.toast(`New find: ${thingById(got.item.id).name}`, 'good');
     return got;
   }
   async function lift(x, b, m) {
-    const it = m.userData.it, def = thingById(it.id), size = m.userData.size; m.userData.seen = true; step('item'); def.m === 'doc' || def.m === 'cash' ? sfx.paper() : sfx.clink();
+    const it = m.userData.it, def = thingById(it.id), size = m.userData.size; m.userData.seen = true; step('item'); heard(def);
     sizeHold(Math.max(size.x, size.z) * 2.2, Math.max(size.x, size.z, size.y) * 2.1);
     await flyTo(m, pivot, { p: V(0, Math.max(size.x, size.z) * 0.18, 0), r: E(1.0, 0, 0), s: 1, arc: 0.06, seconds: 0.55 });
     const v = market.estimate(it), worth = it.inner ? 'Worth whatever is in it.' : def.cat === 'junk' ? (v ? `A dealer might give ${dollars(v)}.` : 'Worth nothing.') : it.known ? `Worth ${dollars(v)}.` : `Looks like about ${dollars(v)}. Have it appraised to be sure.`;
@@ -198,7 +216,7 @@ export function makeSalvage(c, table) {
     const r = await hands(() => new Inspecting(pivot, { yaw: 0, pitch: 0 }), (done) => [{ label: 'Put it back', kind: 'secondary', onClick: () => done('back') }, { label: 'Take it', onClick: () => done('take') }]);
     document.body.classList.remove('reading-item'); ui.readout('');
     if (r === 'take') return void await take(x, m);
-    await flyTo(m, b.group, { p: m.userData.home, r: m.userData.turn, s: m.userData.fit, arc: 0.05, seconds: 0.4 }); sfx.click();
+    await flyTo(m, b.group, { p: m.userData.home, r: m.userData.turn, s: m.userData.fit, arc: 0.05, seconds: 0.4 }); heard(def);
   }
   return api;
 }

@@ -190,11 +190,11 @@ export const sfx = {
   wheels(s = 1.4) { for (let t = 0; t < s; t += 0.11) { noise(0.06, 260 + Math.random() * 160, 0.16, t, { attack: 0.02 }); if (Math.random() < 0.3) noise(0.01, 2600, 0.12, t, { q: 6 }); } },
   pump() { for (let i = 0; i < 3; i++) { noise(0.12, 420, 0.3, i * 0.18, { attack: 0.03, to: 900 }); noise(0.02, 1900, 0.2, i * 0.18 + 0.12); } },
   pickup() { noise(0.14, 900, 0.3, 0, { attack: 0.03, to: 420 }); noise(0.05, 1900, 0.16, 0.08); tone(110, 0.08, { vol: 0.1, at: 0.03 }); },
-  tear() { noise(0.07, 1700, 0.4, 0, { attack: 0.006, to: 3600, q: 1.1 }); for (let i = 0; i < 5; i++) noise(0.008, 2000 + Math.random() * 1600, 0.3, Math.random() * 0.06); }, // as far as the blade has just moved
+  rip() { noise(0.07, 1700, 0.4, 0, { attack: 0.006, to: 3600, q: 1.1 }); for (let i = 0; i < 5; i++) noise(0.008, 2000 + Math.random() * 1600, 0.3, Math.random() * 0.06); }, // as far as the blade has just moved
   flap() { noise(0.09, 620, 0.5, 0, { attack: 0.012, to: 300 }); noise(0.05, 1800, 0.18, 0.05, { attack: 0.01 }); tone(150, 0.06, { vol: 0.12, to: 90, at: 0.04 }); },
   flatten() { for (let i = 0; i < 3; i++) noise(0.12, 480 + i * 120, 0.4, i * 0.08, { attack: 0.02, to: 260 }); tone(80, 0.1, { vol: 0.2, at: 0.2, to: 50 }); },
   pry() { noise(0.12, 700, 0.34, 0, { attack: 0.03, to: 1300, q: 5 }); tone(vary(210), 0.1, { type: 'sawtooth', vol: 0.05, to: 330 }); strike(vary(340), 0.07, 0.16, { body: WOOD, at: 0.09 }); },
-  strap() { noise(0.05, 2600, 0.24, 0, { attack: 0.01, to: 1500 }); strike(vary(900), 0.08, 0.12, { at: 0.04 }); },
+  unstrap() { noise(0.05, 2600, 0.24, 0, { attack: 0.01, to: 1500 }); strike(vary(900), 0.08, 0.12, { at: 0.04 }); },
   rustle() { for (let i = 0; i < 9; i++) noise(0.014 + Math.random() * 0.03, 2200 + Math.random() * 4200, 0.12 + Math.random() * 0.16, Math.random() * 0.34, { attack: 0.004 }); noise(0.3, 2600, 0.14, 0, { attack: 0.08, to: 4800, q: 0.5 }); },
   fabric() { noise(0.28, 700, 0.3, 0, { attack: 0.09, to: 1200, q: 0.4 }); noise(0.16, 420, 0.24, 0.14, { attack: 0.05, to: 260 }); },
   foam() { noise(0.16, 1100, 0.16, 0, { attack: 0.05, to: 700, q: 3 }); noise(0.12, 260, 0.3, 0.1, { attack: 0.03 }); },
@@ -204,6 +204,17 @@ export const sfx = {
   tape() { noise(0.4, 1500, 0.34, 0, { attack: 0.02, to: 4200, q: 1.2 }); for (let i = 0; i < 26; i++) noise(0.01, 1700 + i * 90, 0.4 + Math.random() * 0.25, i * 0.014 + Math.random() * 0.005); },
   // locked things
   hinge() { for (let i = 0; i < 16; i++) { const k = i / 16; noise(0.016, 620 + Math.sin(k * 5) * 220, 0.24, k * 0.5 + Math.random() * 0.014, { q: 9 }); } noise(0.5, 400, 0.14, 0, { attack: 0.15 }); },
+  clasp(i = 0) { noise(0.008, 4200, 0.7); strike(1250 - i * 90, 0.12, 0.14, { body: IRON }); tone(vary(190), 0.05, { vol: 0.22, to: 110 }); noise(0.04, 1500, 0.3, 0.05); }, // sprung, and glad to be
+  clamp(i = 0) { noise(0.06, 900, 0.5, 0, { attack: 0.02, to: 1700, q: 3 }); strike(310 - i * 30, 0.22, 0.26, { body: IRON, at: 0.07 }); tone(88, 0.14, { vol: 0.4, at: 0.07, to: 50 }); },
+  zipper() { for (let i = 0; i < 30; i++) noise(0.009, 2300 + i * 75, 0.2 + Math.random() * 0.12, i * 0.016); },
+  bolts() { noise(0.2, 420, 0.4, 0, { attack: 0.06, to: 300, q: 3 }); strike(170, 0.3, 0.34, { body: IRON, at: 0.2 }); tone(64, 0.24, { vol: 0.55, at: 0.2, to: 40 }); },
+  groan() { for (let i = 0; i < 26; i++) { const k = i / 26; noise(0.03, 190 + Math.sin(k * 7) * 70, 0.34, k * 1.5 + Math.random() * 0.02, { q: 8 }); } tone(58, 1.5, { vol: 0.16, to: 47 }); noise(1.4, 110, 0.5, 0, { attack: 0.3, to: 80 }); },
+  board() { for (let i = 0; i < 9; i++) { const k = i / 9; noise(0.02, 380 + k * 420, 0.3, k * 0.5 + Math.random() * 0.02, { q: 7 }); } strike(150, 0.12, 0.2, { body: WOOD, at: 0.05 }); },
+  rest(heavy) { tone(heavy ? 62 : 120, 0.12, { vol: heavy ? 0.4 : 0.2, to: 50 }); noise(0.04, heavy ? 300 : 800, 0.5); },
+  glass() { strike(vary(2900, 0.06), 0.5, 0.06, { body: BRASS }); strike(vary(4300, 0.06), 0.35, 0.03, { body: BRASS, at: 0.012 }); noise(0.006, 7000, 0.3); },
+  coins() { for (let i = 0; i < 5; i++) strike(vary(3100, 0.18), 0.16, 0.045, { body: BRASS, at: i * 0.045 + Math.random() * 0.03 }); noise(0.05, 5200, 0.16); },
+  jewel() { for (let i = 0; i < 7; i++) strike(vary(4600, 0.2), 0.09, 0.018, { body: BRASS, at: i * 0.028 }); strike(vary(2600), 0.5, 0.03, { body: BRASS, at: 0.16 }); },
+  electric() { noise(0.02, 2400, 0.4); tone(vary(310), 0.03, { type: 'square', vol: 0.03, at: 0.04 }); tone(vary(620), 0.04, { type: 'square', vol: 0.02, at: 0.09 }); noise(0.03, 900, 0.3, 0.02); },
   tumbler(k = 0) { noise(0.012, 2900, 0.7); strike(620 + k * 90, 0.14, 0.12, { body: IRON }); tone(150, 0.05, { vol: 0.25, to: 100 }); },
   ratchet() { noise(0.008, vary(3400, 0.1), 0.5); strike(1300, 0.03, 0.035, { body: IRON }); },
   slip() { noise(0.1, 500, 0.7); tone(160, 0.2, { type: 'triangle', vol: 0.16, to: 105 }); },
@@ -211,5 +222,5 @@ export const sfx = {
   smash(k = 1) { noise(0.03, 1500, 1.5 * k); noise(0.3, 700, 1.1 * k, 0.004, { to: 250 }); tone(110, 0.28, { vol: 0.6 * k, to: 45 }); strike(300, 0.3, 0.14 * k, { body: IRON }); for (let i = 0; i < 7; i++) noise(0.03, 900 + Math.random() * 2600, 0.5 * k, 0.05 + Math.random() * 0.22); },
   sting() { [98, 103.8, 146.8].forEach((f) => tone(f, 2.6, { type: 'triangle', vol: 0.07 })); },
 };
-const ROOM = ['walkup', 'setdown', 'softknock', 'handle', 'doorOpen', 'doorShut', 'wheels', 'pump', 'pickup', 'slide', 'tear', 'flap', 'flatten', 'pry', 'strap', 'rustle', 'fabric', 'foam', 'heavy', 'slot', 'knock', 'steps', 'latch', 'shutter', 'thump', 'tape', 'sting', 'chime', 'bell'], UI = ['key', 'mail', 'boot', 'buy', 'level', 'wrong', 'cash', 'click', 'ink', 'stamp'];
+const ROOM = ['walkup', 'setdown', 'softknock', 'handle', 'doorOpen', 'doorShut', 'wheels', 'pump', 'pickup', 'slide', 'rip', 'flap', 'flatten', 'pry', 'unstrap', 'clasp', 'clamp', 'zipper', 'bolts', 'groan', 'board', 'rest', 'glass', 'coins', 'jewel', 'electric', 'rustle', 'fabric', 'foam', 'heavy', 'slot', 'knock', 'steps', 'latch', 'shutter', 'thump', 'tape', 'sting', 'chime', 'bell'], UI = ['key', 'mail', 'boot', 'buy', 'level', 'wrong', 'cash', 'click', 'ink', 'stamp'];
 for (const [list, name] of [[ROOM, 'room'], [UI, 'ui']]) for (const k of list) { const f = sfx[k]; sfx[k] = (...a) => { if (!ctx) return; bus = buses[name]; f.apply(sfx, a); bus = buses.work; }; }

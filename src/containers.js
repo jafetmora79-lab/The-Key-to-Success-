@@ -34,14 +34,14 @@ export const KINDS = {
     tub(g, c.w, c.h, c.d, 0.009, m, v); const l = lidOn(g, c.w, c.h, c.d, c.top, 0.009, m, v);
     for (const s of [-1, 1]) for (const q of [-1, 1]) add(g, new THREE.SphereGeometry(0.011, 7, 6), b, s * 0.095, 0.004, q * 0.064);
     slab(l, [[-0.07, 0], [0, -0.045], [0.07, 0], [0, 0.045]], 0.003, b, { plane: 'xz', bevel: 0.001, at: [0, c.top + 0.001, c.d / 2] });
-    for (const s of [-1, 1]) box(g, 0.005, c.h, 0.005, b, s * (c.w / 2), c.h / 2, c.d / 2); box(g, c.w + 0.004, 0.005, 0.005, b, 0, c.h - 0.004, c.d / 2); return l; } },
+    for (const s of [-1, 1]) box(g, 0.005, c.h, 0.005, b, s * (c.w / 2), c.h / 2, c.d / 2); box(g, c.w + 0.004, 0.005, 0.005, b, 0, c.h - 0.004, c.d / 2); for (const s of [-1, 1]) hasp(g, 0.014, 0.022, 0.005, b, s * 0.07, c.h, c.d / 2 + 0.004); return l; } },
   cashbox: { w: 0.29, d: 0.21, h: 0.075, top: 0.032, plate: 0.03, turn: 1.9, sound: 'metal', make(g, c) {
     const m = painted(0x8c2a20, 0x8a8f93, { chip: 0.35, rust: 0.2, cell: 0.004 }), v = mat(0x24282a); tub(g, c.w, c.h, c.d, 0.004, m, v);
     const l = lidOn(g, c.w + 0.004, c.h, c.d + 0.004, c.top, 0.004, m, v); pipe(l, [-0.05, c.top, c.d / 2], [-0.045, c.top + 0.022, c.d / 2], 0.004, steel()); pipe(l, [0.05, c.top, c.d / 2], [0.045, c.top + 0.022, c.d / 2], 0.004, steel()); rod(l, 0.005, 0.005, 0.09, 8, steel(), 0, c.top + 0.022, c.d / 2, 'x');
     box(l, 0.07, 0.001, 0.03, mat(0xb0a684), 0.08, c.top + 0.001, 0.05, false); return l; } },
   briefcase: { w: 0.42, d: 0.3, h: 0.07, top: 0.034, plate: 0.032, turn: 1.8, sound: 'light', make(g, c) {
     const m = leather(0x3a2317), v = cloth(0x3f4a3c), b = brass(), edge = leather(0x22140d); tub(g, c.w, c.h, c.d, 0.008, m, v); const l = lidOn(g, c.w, c.h, c.d, c.top, 0.008, m, v);
-    corners(g, c.w, c.h + c.top, c.d, 0.022, b); for (const s of [-1, 1]) { box(g, 0.05, 0.02, 0.008, b, s * 0.145, c.h, c.d / 2 + 0.004); box(l, 0.014, 0.001, c.d, edge, s * 0.12, c.top + 0.0006, c.d / 2, false); pipe(g, [s * 0.06, 0.04, c.d / 2 + 0.002], [s * 0.05, 0.035, c.d / 2 + 0.036], 0.005, b); }
+    corners(g, c.w, c.h + c.top, c.d, 0.022, b); for (const s of [-1, 1]) { hasp(g, 0.05, 0.02, 0.008, b, s * 0.145, c.h, c.d / 2 + 0.004); box(l, 0.014, 0.001, c.d, edge, s * 0.12, c.top + 0.0006, c.d / 2, false); pipe(g, [s * 0.06, 0.04, c.d / 2 + 0.002], [s * 0.05, 0.035, c.d / 2 + 0.036], 0.005, b); }
     rod(g, 0.009, 0.009, 0.11, 8, edge, 0, 0.035, c.d / 2 + 0.036, 'x'); return l; } },
   chest: { w: 0.5, d: 0.32, h: 0.22, top: 0.03, floor: 0.15, plate: 0.05, turn: 1.9, sound: 'wood', make(g, c) {
     const m = wood(0x4b2f1a), v = wood(0x2e1d11), iron = metal(0x3a3c3e, 0.6, { rust: 0.6 }); tub(g, c.w, c.h, c.d, 0.018, m, v); const l = lidOn(g, c.w, c.h, c.d, c.top, 0.016, m, v);
@@ -51,11 +51,11 @@ export const KINDS = {
     corners(g, c.w, c.h, c.d, 0.035, iron); for (const y of [0.075, 0.145]) box(g, c.w + 0.001, 0.002, c.d + 0.001, mat(0x1b110a), 0, y, 0, false); return l; } },
   suitcase: { w: 0.56, d: 0.38, h: 0.12, top: 0.07, plate: 0.042, turn: 1.8, sound: 'light', make(g, c) {
     const m = painted(0x2f4a52, 0xb9b2a0, { chip: 0.18, rust: 0, cell: 0.005 }), v = cloth(0x6b4636), b = steel(); tub(g, c.w, c.h, c.d, 0.008, m, v); const l = lidOn(g, c.w, c.h, c.d, c.top, 0.008, m, v);
-    for (let i = 0; i < 5; i++) { box(l, 0.018, 0.006, c.d * 0.9, m, -0.2 + i * 0.1, c.top + 0.002, c.d / 2); } box(g, c.w + 0.006, 0.01, c.d + 0.006, b, 0, c.h - 0.004, 0, false).visible = false; for (const s of [-1, 1]) { box(g, c.w + 0.004, 0.008, 0.004, b, 0, c.h - 0.004, s * c.d / 2); box(g, 0.004, 0.008, c.d, b, s * c.w / 2, c.h - 0.004, 0); box(g, 0.055, 0.03, 0.01, b, s * 0.19, c.h, c.d / 2 + 0.005); pipe(g, [s * 0.07, 0.06, c.d / 2], [s * 0.06, 0.05, c.d / 2 + 0.035], 0.006, b); }
+    for (let i = 0; i < 5; i++) { box(l, 0.018, 0.006, c.d * 0.9, m, -0.2 + i * 0.1, c.top + 0.002, c.d / 2); } box(g, c.w + 0.006, 0.01, c.d + 0.006, b, 0, c.h - 0.004, 0, false).visible = false; for (const s of [-1, 1]) { box(g, c.w + 0.004, 0.008, 0.004, b, 0, c.h - 0.004, s * c.d / 2); box(g, 0.004, 0.008, c.d, b, s * c.w / 2, c.h - 0.004, 0); hasp(g, 0.055, 0.03, 0.01, b, s * 0.19, c.h, c.d / 2 + 0.005); pipe(g, [s * 0.07, 0.06, c.d / 2], [s * 0.06, 0.05, c.d / 2 + 0.035], 0.006, b); }
     rod(g, 0.01, 0.01, 0.13, 8, dark(), 0, 0.05, c.d / 2 + 0.036, 'x'); corners(g, c.w, c.h + c.top, c.d, 0.03, mat(0x1b2224)); box(l, 0.1, 0.001, 0.06, mat(0xa98d52), 0.13, c.top + 0.001, 0.1, false).rotation.y = 0.2; box(l, 0.07, 0.001, 0.07, mat(0x8a3b2c), -0.1, c.top + 0.001, 0.25, false).rotation.y = -0.3; return l; } },
   case: { w: 0.4, d: 0.28, h: 0.13, top: 0.055, plate: 0.042, turn: 1.8, sound: 'metal', make(g, c) {
     const m = painted(0x4a4f36, 0x22241c, { chip: 0.25, rust: 0.05, cell: 0.004 }), v = mat(0x17181a, { roughness: 1 }), y = mat(0xb58a1e); tub(g, c.w, c.h, c.d, 0.012, m, v); const l = lidOn(g, c.w, c.h, c.d, c.top, 0.012, m, v);
-    for (let i = 0; i < 4; i++) { box(g, 0.02, c.h * 0.86, 0.008, m, -0.165 + i * 0.11, c.h * 0.45, c.d / 2 + 0.004); box(g, 0.02, c.h * 0.86, 0.008, m, -0.165 + i * 0.11, c.h * 0.45, -c.d / 2 - 0.004); } for (const s of [-1, 1]) { box(g, 0.045, 0.045, 0.014, dark(), s * 0.13, c.h, c.d / 2 + 0.008); box(l, 0.02, 0.001, c.d * 0.94, y, s * 0.17, c.top + 0.001, c.d / 2, false); }
+    for (let i = 0; i < 4; i++) { box(g, 0.02, c.h * 0.86, 0.008, m, -0.165 + i * 0.11, c.h * 0.45, c.d / 2 + 0.004); box(g, 0.02, c.h * 0.86, 0.008, m, -0.165 + i * 0.11, c.h * 0.45, -c.d / 2 - 0.004); } for (const s of [-1, 1]) { hasp(g, 0.045, 0.045, 0.014, dark(), s * 0.13, c.h, c.d / 2 + 0.008); box(l, 0.02, 0.001, c.d * 0.94, y, s * 0.17, c.top + 0.001, c.d / 2, false); }
     cyl(l, 0.014, 0.014, 0.01, 8, steel(), -0.11, c.top + 0.004, 0.05); corners(g, c.w, c.h, c.d, 0.034, dark()); return l; } },
   safe: { w: 0.36, d: 0.34, h: 0.42, top: 0, plate: 0.07, turn: 2.0, front: true, sound: 'heavy', make(g, c) {
     const m = painted(0x2e3a40, 0x7d8387, { chip: 0.3, rust: 0.25, cell: 0.005 }), v = mat(0x3a3226, { roughness: 1 }), t = 0.035, b = steel();
@@ -69,6 +69,11 @@ export const KINDS = {
 };
 const r0 = (c) => c.d / 2 - 0.006;
 
+// A catch that holds the lid down and springs off it, hinged along its lower edge
+export const springs = (g, f) => { (g.userData.free ||= []).push(f); };
+const hollow = mat(0x1a1714);
+export const hasp = (g, w, h, t, m, x, y, z, to = 2.5) => { const p = sub(g, x, y - h / 2, z); box(p, w, h, t, m, 0, h / 2, 0); box(p, w * 0.5, h * 0.55, 0.003, hollow, 0, h * 0.52, -t / 2, false); rod(p, 0.0032, 0.0032, w * 1.25, 6, hollow, 0, 0.001, 0, 'x'); springs(g, (k) => { p.rotation.x = k * to; }); return p; };
+
 export function makeContainer(kind) {
   const c = KINDS[kind], g = new THREE.Group(), lid = c.make(g, c);
   // The lock plate sits on the front (on the door of a safe). Its own space runs from -1 to 1.
@@ -81,7 +86,9 @@ export function makeContainer(kind) {
   const n = (i, k) => (k > 1 ? i / (k - 1) - 0.5 : 0);
   return {
     kind, group: g, lid, plate, hit, sound: c.sound, size: V(c.w, c.h + c.top, c.d),
-    open(k) { if (c.front) lid.rotation.y = -k * c.turn; else lid.rotation.x = -k * c.turn; },
+    // What holds it shut lets go first, one after the other or all at once; then the lid
+    free(k) { const l = [...(g.userData.free || []), ...(lid.userData.free || [])], s = c.seq ?? 0.25, n = 1 + (l.length - 1) * s; this.freed = k; l.forEach((f, i) => f(Math.max(0, Math.min(1, k * n - i * s)))); }, catches: (g.userData.free || lid.userData.free || []).length,
+    open(k) { if (k > 0 && (this.freed || 0) < 1) this.free(Math.min(1, Math.max(this.freed || 0, k * 5))); lid.userData.sway?.(k); if (c.front) lid.rotation.y = -k * c.turn; else lid.rotation.x = -k * c.turn; },
     // Where item i of k lies. A safe has a shelf.
     spot: (i, k) => (c.front ? V(n(i % 2, Math.min(k, 2)) * 0.13 * (c.w / 0.36), i < 2 ? c.shelf || 0.25 : c.low || 0.06, 0.03) : V(n(i, k) * (c.w - Math.min(0.13, c.w * 0.5)), c.floor || 0.022, (i % 2 ? 0.14 : -0.1) * c.d)),
     room: c.front ? 0.12 : Math.min(c.d * 0.62, (c.w - 0.03) / 1.6),
