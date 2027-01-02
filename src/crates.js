@@ -74,16 +74,3 @@ Object.assign(KINDS, {
     for (const a of [-1, 1]) for (const q of [-1, 1]) { rod(g, 0.022, 0.022, c.h, 6, e, a * c.w / 2, c.h / 2, q * c.d / 2, 'y'); rod(l, 0.022, 0.022, c.top, 6, e, a * c.w / 2, c.top / 2, c.d / 2 + q * c.d / 2, 'y'); } box(g, c.w + 0.004, 0.003, c.d + 0.004, glow, 0, c.h - 0.004, 0, false);
     for (let i = 0; i < 5; i++) slab(l, [[-0.1 + i * 0.02, 0], [0, -0.1 + i * 0.02], [0.1 - i * 0.02, 0], [0, 0.1 - i * 0.02]], 0.006, i % 2 ? m : e, { plane: 'xz', at: [0, c.top + i * 0.005, c.d / 2], bevel: 0.001 }); return l; } },
 });
-
-// Brown paper, string and a label, or a dust sheet and rope for the heavy things. wrap.userData.off(k) takes it away.
-export function wrapping(size, heavy) {
-  const g = new THREE.Group(), m = heavy ? cloth(0x6b6a60) : mat(0x8f6a3c, { roughness: 1, wear: { cell: 0.006, grain: 0.8 } }), s = mat(heavy ? 0x8a7a55 : 0xb09a68, { roughness: 1 }), w = size.x + 0.05, h = size.y + 0.035, d = size.z + 0.1;
-  const sides = [[0, d / 2, 0, w], [0, -d / 2, Math.PI, w], [w / 2, 0, Math.PI / 2, d], [-w / 2, 0, -Math.PI / 2, d]].map(([x, z, a, l]) => { const p = sub(g, x, 0, z); p.rotation.y = a; const t = sub(p); box(t, l, h, 0.004, m, 0, h / 2, 0); return t; });
-  const top = sub(g, 0, h, 0); box(top, w, 0.005, d, m, 0, 0, 0); if (!heavy) { box(top, 0.1, 0.001, 0.07, mat(0xd8cfb4), w * 0.22, 0.004, d * 0.12, false); for (let i = 0; i < 3; i++) box(top, 0.06, 0.001, 0.004, mat(0x3a3630), w * 0.22, 0.005, d * 0.12 - 0.015 + i * 0.014, false); }
-  const string = sub(g); for (const [a, b, c2] of [[w + 0.008, h + 0.012, 0.006], [0.006, h + 0.012, d + 0.008]]) { box(string, a, 0.005, c2, s, 0, h + 0.004, 0); for (const q of [-1, 1]) a > c2 ? box(string, 0.005, b, 0.006, s, q * (w / 2 + 0.003), b / 2, 0) : box(string, 0.006, b, 0.005, s, 0, b / 2, q * (d / 2 + 0.003)); } add(string, new THREE.TorusGeometry(0.018, 0.004, 5, 9), s, 0.014, h + 0.01, 0).rotation.x = Math.PI / 2;
-  g.userData.hit = box(g, w, h, d, new THREE.MeshBasicMaterial({ visible: false }), 0, h / 2, 0, false);
-  g.userData.off = (k) => { const a = Math.min(1, k * 2.5), b = Math.max(0, (k - 0.3) / 0.7); string.position.y = -a * a * 0.02; string.scale.setScalar(1 + a * 0.3); string.visible = a < 1; top.position.y = h + b * 0.25; top.rotation.z = b * 1.2; top.position.x = b * 0.4; sides.forEach((t) => { t.rotation.x = b * 1.5; }); g.scale.y = k > 0.9 ? 1 - (k - 0.9) * 9 : 1; };
-  return g;
-}
-// Crumpled newspaper over whatever is inside
-export function crumple(r) { const geo = new THREE.IcosahedronGeometry(r, 1), p = geo.attributes.position; for (let i = 0; i < p.count; i++) { const h = Math.sin(p.getX(i) * 912 + p.getY(i) * 471 + p.getZ(i) * 733), k = 0.72 + 0.3 * Math.abs(h); p.setXYZ(i, p.getX(i) * k, p.getY(i) * k * 0.6, p.getZ(i) * k); } geo.computeVertexNormals(); const g = new THREE.Group(); add(g, geo, mat(0xa8a290, { roughness: 1, wear: { cell: 0.004, grain: 1 } }), 0, r * 0.3, 0); g.userData.hit = box(g, r * 2, r * 1.3, r * 2, new THREE.MeshBasicMaterial({ visible: false }), 0, r * 0.3, 0, false); return g; }

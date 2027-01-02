@@ -69,3 +69,8 @@ test('the odds are what the spec asked for and nobody gets rich by waiting', () 
     assert.ok(s.ratio > 0.88 && s.ratio < 1.2, at); assert.ok(s.loss > 0.52 && s.loss < 0.68, at); assert.ok(s.wow > 0.01 && s.wow < 0.06, at); assert.ok(s.median < 0.95, at); assert.ok(s.max <= 8.6, at);
   }
 });
+
+test('something hidden in a harmless thing is counted, found and yours', () => {
+  const s = ready(5).s, seen = []; for (let i = 1; i < 4000 && seen.length < 3; i++) { const list = market.fillBox(boxById('suitcase'), 260, market.mulberry(i)); if (list.some((x) => x.hid)) seen.push(list); } assert.ok(seen.length, 'it happens');
+  const items = seen[0], total = market.worth(items), crate = { no: 1, kind: 'suitcase', price: 50, items, took: [] }; s.crates = [crate]; for (const it of [...items]) market.takeItem(s, crate, it.uid); assert.equal(market.clearCrate(s, 1).resale, total); assert.ok(s.salvage.every((x) => !x.hid)); assert.equal(new Set(s.salvage.map((x) => x.uid)).size, s.salvage.length);
+});

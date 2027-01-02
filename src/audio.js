@@ -190,6 +190,14 @@ export const sfx = {
   wheels(s = 1.4) { for (let t = 0; t < s; t += 0.11) { noise(0.06, 260 + Math.random() * 160, 0.16, t, { attack: 0.02 }); if (Math.random() < 0.3) noise(0.01, 2600, 0.12, t, { q: 6 }); } },
   pump() { for (let i = 0; i < 3; i++) { noise(0.12, 420, 0.3, i * 0.18, { attack: 0.03, to: 900 }); noise(0.02, 1900, 0.2, i * 0.18 + 0.12); } },
   pickup() { noise(0.14, 900, 0.3, 0, { attack: 0.03, to: 420 }); noise(0.05, 1900, 0.16, 0.08); tone(110, 0.08, { vol: 0.1, at: 0.03 }); },
+  tear() { noise(0.07, 1700, 0.4, 0, { attack: 0.006, to: 3600, q: 1.1 }); for (let i = 0; i < 5; i++) noise(0.008, 2000 + Math.random() * 1600, 0.3, Math.random() * 0.06); }, // as far as the blade has just moved
+  flap() { noise(0.09, 620, 0.5, 0, { attack: 0.012, to: 300 }); noise(0.05, 1800, 0.18, 0.05, { attack: 0.01 }); tone(150, 0.06, { vol: 0.12, to: 90, at: 0.04 }); },
+  flatten() { for (let i = 0; i < 3; i++) noise(0.12, 480 + i * 120, 0.4, i * 0.08, { attack: 0.02, to: 260 }); tone(80, 0.1, { vol: 0.2, at: 0.2, to: 50 }); },
+  pry() { noise(0.12, 700, 0.34, 0, { attack: 0.03, to: 1300, q: 5 }); tone(vary(210), 0.1, { type: 'sawtooth', vol: 0.05, to: 330 }); strike(vary(340), 0.07, 0.16, { body: WOOD, at: 0.09 }); },
+  strap() { noise(0.05, 2600, 0.24, 0, { attack: 0.01, to: 1500 }); strike(vary(900), 0.08, 0.12, { at: 0.04 }); },
+  rustle() { for (let i = 0; i < 9; i++) noise(0.014 + Math.random() * 0.03, 2200 + Math.random() * 4200, 0.12 + Math.random() * 0.16, Math.random() * 0.34, { attack: 0.004 }); noise(0.3, 2600, 0.14, 0, { attack: 0.08, to: 4800, q: 0.5 }); },
+  fabric() { noise(0.28, 700, 0.3, 0, { attack: 0.09, to: 1200, q: 0.4 }); noise(0.16, 420, 0.24, 0.14, { attack: 0.05, to: 260 }); },
+  foam() { noise(0.16, 1100, 0.16, 0, { attack: 0.05, to: 700, q: 3 }); noise(0.12, 260, 0.3, 0.1, { attack: 0.03 }); },
   slide() { noise(0.45, 380, 0.34, 0, { attack: 0.08, to: 260 }); },
   heavy() { tone(52, 0.34, { vol: 0.8, to: 34 }); noise(0.16, 130, 1.6); noise(0.05, 620, 0.6); noise(0.14, 2000, 0.12, 0.06, { attack: 0.03 }); },
   thump() { tone(74, 0.26, { vol: 0.65, to: 40 }); noise(0.13, 170, 1.4); noise(0.03, 800, 0.5); noise(0.1, 2400, 0.1, 0.05, { attack: 0.03 }); },
@@ -203,5 +211,5 @@ export const sfx = {
   smash(k = 1) { noise(0.03, 1500, 1.5 * k); noise(0.3, 700, 1.1 * k, 0.004, { to: 250 }); tone(110, 0.28, { vol: 0.6 * k, to: 45 }); strike(300, 0.3, 0.14 * k, { body: IRON }); for (let i = 0; i < 7; i++) noise(0.03, 900 + Math.random() * 2600, 0.5 * k, 0.05 + Math.random() * 0.22); },
   sting() { [98, 103.8, 146.8].forEach((f) => tone(f, 2.6, { type: 'triangle', vol: 0.07 })); },
 };
-const ROOM = ['walkup', 'setdown', 'softknock', 'handle', 'doorOpen', 'doorShut', 'wheels', 'pump', 'pickup', 'slide', 'heavy', 'slot', 'knock', 'steps', 'latch', 'shutter', 'thump', 'tape', 'sting', 'chime', 'bell'], UI = ['key', 'mail', 'boot', 'buy', 'level', 'wrong', 'cash', 'click', 'ink', 'stamp'];
+const ROOM = ['walkup', 'setdown', 'softknock', 'handle', 'doorOpen', 'doorShut', 'wheels', 'pump', 'pickup', 'slide', 'tear', 'flap', 'flatten', 'pry', 'strap', 'rustle', 'fabric', 'foam', 'heavy', 'slot', 'knock', 'steps', 'latch', 'shutter', 'thump', 'tape', 'sting', 'chime', 'bell'], UI = ['key', 'mail', 'boot', 'buy', 'level', 'wrong', 'cash', 'click', 'ink', 'stamp'];
 for (const [list, name] of [[ROOM, 'room'], [UI, 'ui']]) for (const k of list) { const f = sfx[k]; sfx[k] = (...a) => { if (!ctx) return; bus = buses[name]; f.apply(sfx, a); bus = buses.work; }; }

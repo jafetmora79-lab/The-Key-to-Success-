@@ -1,7 +1,7 @@
 // Eight things that arrive locked, what may be inside them, and four made-up mechanisms.
 // None of it resembles how a real lock works, on purpose. Metres; origin under the middle, front towards +z.
 import * as THREE from '../vendor/three.module.js';
-import { mat, metal, painted, box, cyl, rod, slab, add, pipe } from './build.js';
+import { mat, metal, painted, box, cyl, rod, slab, add, pipe, bake } from './build.js';
 
 export const V = (x, y, z) => new THREE.Vector3(x, y, z);
 export const sub = (p, x = 0, y = 0, z = 0) => { const g = new THREE.Group(); g.position.set(x, y, z); p.add(g); return g; };
@@ -104,8 +104,8 @@ export const ITEMS = {
 };
 export function makeItem(item) {
   const g = new THREE.Group(); ITEMS[item.m](g, item.c ?? undefined, item);
-  const size = new THREE.Box3().setFromObject(g).getSize(V(0, 0, 0));
-  g.userData.hit = box(g, size.x + 0.02, 0.045, size.z + 0.02, new THREE.MeshBasicMaterial({ visible: false }), 0, 0.015, 0, false);
+  const b = new THREE.Box3().setFromObject(g, true), mid = b.getCenter(V(0, 0, 0)), size = b.getSize(V(0, 0, 0)); for (const o of g.children) { o.position.x -= mid.x; o.position.y -= b.min.y; o.position.z -= mid.z; } bake(g); // it lies on the ground, in the middle
+  g.userData.hit = box(g, size.x + 0.016, Math.max(0.03, size.y + 0.006), size.z + 0.016, new THREE.MeshBasicMaterial({ visible: false }), 0, size.y / 2, 0, false);
   g.userData.size = size; return g;
 }
 

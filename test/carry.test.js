@@ -6,7 +6,7 @@ import { makeApartment, TABLE } from '../src/apartment.js';
 import { KINDS, makeContainer } from '../src/containers.js';
 import '../src/crates.js';
 import { BOXTYPES } from '../src/items.js';
-import { wrapFor } from '../src/packing.js';
+import { pack, sentIn, bounds } from '../src/packing.js';
 import { bundleOf, makeTrolley } from '../src/delivery.js';
 import { journey, SLOTS, INSIDE, DECK } from '../src/carry.js';
 
@@ -30,8 +30,8 @@ const rooms = { bare: solids(false), full: solids(true) };
 const all = [...BOXTYPES.map((t) => [t.id, t.kg, !!t.large]), ...Object.keys(KINDS).filter((k) => !BOXTYPES.some((t) => t.id === k)).map((k) => [k, 10, ['safe', 'chest'].includes(k)])];
 
 test('nothing is carried through a wall, a door, the table or a machine: every container, both rooms', () => {
-  for (const [kind, kg, heavy] of all) {
-    const c = makeContainer(kind); c.group.add(wrapFor(c, { kind, large: heavy, no: 7 })); const b = bundleOf(c.group, kg, heavy), box = new THREE.Box3(new THREE.Vector3(-b.width / 2, 0.004, -b.depth / 2), new THREE.Vector3(b.width / 2, b.high - b.low, b.depth / 2)), a = b.width > 0.5 ? Math.PI / 2 : Math.PI;
+  for (const [kind, kg, heavy, no] of [...all.slice(0, BOXTYPES.length).flatMap((x) => [[...x, 0], [...x, 1]]), ...all.slice(BOXTYPES.length)]) {
+    const c = makeContainer(kind); if (no !== undefined) c.group.add(pack(sentIn(kind, no), bounds(c.group), { who: 'estate', no }).root); const b = bundleOf(c.group, kg, heavy), box = new THREE.Box3(new THREE.Vector3(-b.width / 2, 0.004, -b.depth / 2), new THREE.Vector3(b.width / 2, b.high - b.low, b.depth / 2)), a = b.width > 0.5 ? Math.PI / 2 : Math.PI;
     for (const [name, tris] of Object.entries(rooms)) for (const top of name === 'bare' ? [TABLE.y + 0.003] : [TABLE.y + 0.027]) for (const [x, z, start] of [[...SLOTS[0], a], [...SLOTS[1], a + 0.16], [...SLOTS[2], a - 0.1], ...(heavy || b.width > 0.35 ? [] : INSIDE.map(([p, q], i) => [p, q, Math.PI - 0.3 + i * 0.5]))]) {
       const trip = journey(b, { x, y: heavy ? DECK : 0, z, a: start }, top); let last = null;
       for (const { id } of trip.phases) for (let k = 0; k <= 1.0001; k += 0.05) {

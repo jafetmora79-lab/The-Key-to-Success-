@@ -2,6 +2,7 @@
 // What is inside is decided by the listing's own number when it is listed, and saved with it. Nothing about you changes it.
 import { THINGS, BOXTYPES, thingById, boxById } from './items.js';
 import { book, owns, itemById } from './economy.js';
+import { fits, room as spare } from './layout.js';
 import { levelOf, gainXp } from './levels.js';
 
 export function mulberry(a) { return () => { a |= 0; a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
@@ -53,23 +54,26 @@ function thing(r, def, value, extra = {}) {
   const fake = !!def.fake && def.lo > 0 && v < def.lo * 0.7, seems = fake ? between(r, def.lo, def.lo * 2.2) : v;
   return { uid: uid(r), id: def.id, value: v, seems: Math.max(1, Math.round(def.exact ? v : seems * between(r, 0.82, 1.22))), cond: fake ? 0.9 : +clamp(between(r, 0.35, 1), 0, 1).toFixed(2), fake, known: !!def.exact || def.cat === 'junk', ...extra };
 }
+const HIDES = ['socks', 'wallet', 'redscarf', 'papers', 'coupons', 'leftshoe', 'ringbox', 'sealed'], SMALL = ['ring', 'gem', 'coin', 'chain', 'necklace', 'locket', 'stamp', 'oldkey'];
 // Fill a container so that it adds up to what was rolled. Junk is always possible; something has to carry the value.
 export function fillBox(type, total, r, depth = 0) {
   const n = Math.round(between(r, type.n[0], type.n[1])), list = [], used = new Set(); let left = Math.round(total);
-  const pool = (cat, ok) => THINGS.filter((t) => (!cat || t.cat === cat) && t.use !== 'open' && !used.has(t.id) && ok(t)), put = (def, v) => { used.add(def.id); v = clamp(Math.round(v), 0, def.hi); list.push(thing(r, def, v)); left = Math.max(0, left - v); };
+  const pool = (cat, ok) => THINGS.filter((t) => (!cat || t.cat === cat) && t.use !== 'open' && !used.has(t.id) && fits(type.id, t) && ok(t)), put = (def, v) => { used.add(def.id); v = clamp(Math.round(v), 0, def.hi); list.push(thing(r, def, v)); left = Math.max(0, left - v); };
   const cats = Object.entries(type.mix);
   // Now and then there is another box in the box
-  if (depth === 0 && type.cost >= 50 && r() < 0.07) { const inner = boxById(pick(r, ['rustbox', 'jewelry', 'casket'])), v = Math.round(left * between(r, 0.3, 0.6)); left -= v; list.push({ ...thing(r, thingById('smallbox'), 0, { known: true }), inner: { kind: inner.id, items: fillBox(inner, v, r, 1) } }); }
+  if (depth === 0 && type.cost >= 50 && r() < 0.07 && fits(type.id, thingById('smallbox'))) { const inner = boxById(pick(r, ['rustbox', 'jewelry', 'casket'])), v = Math.round(left * between(r, 0.3, 0.6)); left -= v; list.push({ ...thing(r, thingById('smallbox'), 0, { known: true }), inner: { kind: inner.id, items: fillBox(inner, v, r, 1) } }); }
   const hero = pool(weigh(r, cats.filter(([c]) => c !== 'junk')), (t) => t.lo <= left * 0.95 && t.hi >= left * 0.4); const any = hero.length ? hero : pool(null, (t) => t.cat !== 'junk' && t.lo <= left * 0.95 && t.hi >= left * 0.4);
   if (any.length && left > 6) put(pick(r, any), left * between(r, 0.5, 0.85));
   // A good copy of something better, now and then, in place of the real thing
   if (left >= 4 && r() < 0.16) { const copy = pool(null, (t) => t.fake && t.lo > left * 0.6 && t.lo < type.cost * 3); if (copy.length) put(pick(r, copy), Math.min(left * 0.5, 30)); }
   while (list.length < n) {
-    const fits = pool(weigh(r, cats), (t) => t.lo <= Math.max(1, left)), from = fits.length ? fits : pool('junk', () => true); if (!from.length) break;
+    const ok = (t) => spare(type.id, [...list.map((x) => thingById(x.id)), t]), some = pool(weigh(r, cats), (t) => t.lo <= Math.max(1, left) && ok(t)), from = some.length ? some : pool('junk', ok); if (!from.length) break;
     const def = pick(r, from); put(def, def.cat === 'junk' ? Math.min(left, between(r, def.lo, def.hi)) : left * between(r, 0.25, 0.7));
   }
   // What is left over is folded into the piece that can carry it, or it is money
   if (left > 0) { const host = list.filter((x) => thingById(x.id).hi >= x.value + left && !x.fake && thingById(x.id).cat !== 'junk').sort((a, b) => b.value - a.value)[0]; if (host) { const def = thingById(host.id); host.value += left; host.seems = Math.max(1, Math.round(def.exact ? host.value : host.value * between(r, 0.82, 1.22))); host.known = !!def.exact; left = 0; } else while (left > 0) { const def = left > 2000 ? thingById('goldbar') : thingById('cash'), v = Math.min(left, def.hi); list.push(thing(r, def, v)); left -= v; } }
+  // Once in a while the good thing is folded into something nobody would look at twice
+  const host = list.find((x) => HIDES.includes(x.id)), small = list.find((x) => SMALL.includes(thingById(x.id).m) && x.value >= 20 && !x.inner); if (host && small && r() < 0.3) { host.hid = small; list.splice(list.indexOf(small), 1); }
   return list.sort(() => r() - 0.5);
 }
 export function rollLot(lot) {
@@ -77,7 +81,7 @@ export function rollLot(lot) {
   const k = between(r, ...BANDS[i].k) * (type.cost >= 1000 && i >= 3 ? 0.85 : 1);
   return { band: BANDS[i].id, items: fillBox(type, lot.price * k, r) };
 }
-export const worth = (items) => items.reduce((n, x) => n + x.value + (x.inner ? worth(x.inner.items) : 0), 0);
+export const worth = (items) => items.reduce((n, x) => n + x.value + (x.inner ? worth(x.inner.items) : 0) + (x.hid ? x.hid.value : 0), 0);
 
 // ---------- the market ----------
 export const MARKET_LEVEL = 4;
@@ -117,10 +121,11 @@ export function takeItem(s, crate, uidOf) {
   const i = crate.items.findIndex((x) => x.uid === uidOf); if (i < 0) return null;
   const [it] = crate.items.splice(i, 1), def = thingById(it.id), first = !s.found[it.id];
   s.found[it.id] = (s.found[it.id] || 0) + 1; crate.took.push({ id: it.id, value: it.value + (it.inner ? worth(it.inner.items) : 0) });
+  const hid = it.hid; if (hid) { delete it.hid; s.found[hid.id] = (s.found[hid.id] || 0) + 1; crate.took.push({ id: hid.id, value: hid.value }); s.salvage.push({ ...hid, from: boxById(crate.kind).name }); }
   if (it.inner) { const no = (s.boxNo = (s.boxNo || 0) + 1); s.crates.push({ no: -no, kind: it.inner.kind, seller: crate.seller, cond: crate.cond, origin: crate.origin, price: 0, kg: 1, age: crate.age, band: 'inner', items: it.inner.items, took: [], at: 'here', packed: false, open: false, broke: false, night: s.night }); } else s.salvage.push({ ...it, from: boxById(crate.kind).name });
-  return { item: it, first, up: first ? gainXp(s, 8 + def.rar * 6) : 0 };
+  return { item: it, hid, first, up: first ? gainXp(s, 8 + def.rar * 6) : 0 };
 }
-export const ruin = (crate) => { for (const it of crate.items) if (thingById(it.id).frag && !it.hurt) { it.hurt = true; it.value = Math.round(it.value * 0.4); it.seems = Math.max(1, Math.round(it.seems * 0.4)); it.cond = +(it.cond * 0.4).toFixed(2); } };
+export const ruin = (crate) => { for (const it of crate.items.flatMap((x) => (x.hid ? [x, x.hid] : [x]))) if (thingById(it.id).frag && !it.hurt) { it.hurt = true; it.value = Math.round(it.value * 0.4); it.seems = Math.max(1, Math.round(it.seems * 0.4)); it.cond = +(it.cond * 0.4).toFixed(2); } };
 export const opened = (s, crate) => { if (crate.counted) return 0; crate.counted = true; s.tonight.boxes++; s.opens = (s.opens || 0) + 1; return gainXp(s, 22 + Math.round(9 * Math.log2(1 + boxById(crate.kind).cost / 12))); };
 // An empty box is broken up for scrap. Returns how the purchase went.
 export function clearCrate(s, no) {

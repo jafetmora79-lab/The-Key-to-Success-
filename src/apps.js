@@ -144,7 +144,7 @@ function blindbid(p, os) {
   const grid = el('div', { className: 'lots' }, s.market.lots.map((l) => { const t = boxById(l.kind), why = market.lotBlocked(s, l); return el('button', { type: 'button', className: l.sold ? 'sold' : '', 'data-f': `l${l.no}`, onclick: () => os.into(l.no) }, el('img', { alt: '', src: os.hooks.crate(l.kind) }), el('span', { className: 'nm', textContent: t.name }), el('span', { textContent: l.sold ? 'Sold' : dollars(l.price) }), el('span', { className: 'dimmed', textContent: why && !l.sold ? why : `${market.riskOf(l).level} risk` })); }));
   grid.prepend(el('button', { type: 'button', className: `black${s.vault ? ' sold' : ''}`, 'data-f': 'l000', onclick: () => os.into('000') }, el('img', { alt: '', src: os.hooks.vault() }), el('span', { className: 'nm', textContent: 'The Black Vault' }), el('span', { textContent: s.vault ? 'Yours' : dollars(vault.price(s)) }), el('span', { className: 'dimmed', textContent: 'Lot 000' })));
   p.append(grid);
-  const mine = s.crates.filter((x) => x.price); if (mine.length) { h(p, 'Yours, unopened'); for (const x of mine) item(os, p, { name: boxById(x.kind).name, text: `Opening it takes ${pace.say(pace.boxSeconds(s, x.kind))}. It will keep.`, state: x.at === 'coming' ? 'On its way' : x.at === 'here' ? 'By the door' : 'On the side table' }); }
+  const mine = s.crates.filter((x) => x.price); if (mine.length) { h(p, 'Yours, unopened'); for (const x of mine) item(os, p, { name: boxById(x.kind).name, text: `Opening it takes ${pace.say(pace.boxSeconds(s, x.kind))}. It will keep.`, state: x.at === 'coming' ? 'On its way' : x.at === 'here' ? 'Outside your door' : 'On the side table' }); }
 }
 // ---- Selling
 const SORTS = { value: ['Value', (a, b) => market.estimate(b) - market.estimate(a)], rarity: ['Rarity', (a, b) => thingById(b.id).rar - thingById(a.id).rar], name: ['Name', (a, b) => thingById(a.id).name.localeCompare(thingById(b.id).name)] };
@@ -190,7 +190,7 @@ function inventory(p, os) {
   const s = os.state;
   p.append(el('h2', { textContent: 'In the room' }));
   if (s.orders.length) { h(p, 'Deliveries'); for (const o of s.orders) item(os, p, { name: nameOf(o), state: o.here ? 'In a box by the door' : 'On its way' }); }
-  if (s.crates.length) { h(p, 'Containers'); for (const x of s.crates) item(os, p, { name: boxById(x.kind).name, pic: os.hooks.crate(x.kind), state: x.at === 'coming' ? 'On its way' : x.at === 'here' ? 'By the door' : 'On the side table' }); }
+  if (s.crates.length) { h(p, 'Containers'); for (const x of s.crates) item(os, p, { name: boxById(x.kind).name, pic: os.hooks.crate(x.kind), state: x.at === 'coming' ? 'On its way' : x.at === 'here' ? 'Outside your door' : 'On the side table' }); }
   if (s.parts) item(os, p, { name: 'Loose parts', text: 'Screws, gears and components.', state: String(s.parts) });
   h(p, 'Blanks');
   for (const t of KEY_TYPES.filter((k) => s.families.includes(k.id))) item(os, p, { name: `${t.name} ${t.code}`, pic: keyIcon(t, '#8dffa4'), state: String(s.stock[t.id] || 0) });
