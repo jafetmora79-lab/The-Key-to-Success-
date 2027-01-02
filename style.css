@@ -82,7 +82,7 @@ button { cursor: pointer; touch-action: manipulation; }
 .slot:hover { background: linear-gradient(#3a4146, #2b3034); } .slot:active { transform: translateY(1px); box-shadow: inset 2px 2px 0 #0c0d0e; } .slot[aria-checked="true"] { outline: 2px solid var(--amber); outline-offset: -2px; background: radial-gradient(ellipse at 50% 60%, #7d5a1c, #33291a 75%); } .slot[aria-checked="true"] kbd { color: var(--amber); }
 .split { width: 2px; align-self: stretch; margin: 5px 2px; background: #33393d; }
 #lens { position: absolute; left: 12px; bottom: 12px; width: 156px; }
-#lens-glass { width: 156px; height: 156px; margin-bottom: 42px; border: 7px solid #2c3033; border-radius: 50%; box-shadow: 0 0 0 2px #000, inset 0 0 0 2px #000, inset 0 0 0 4px #6a7074; visibility: hidden; } #lens.on #lens-glass { visibility: visible; } #lens-toggle { position: absolute; left: 0; bottom: 0; }
+#lens-glass { width: 156px; height: 156px; margin-bottom: 54px; visibility: hidden; } #lens.on #lens-glass { visibility: visible; } #lens-toggle { position: absolute; left: 0; bottom: 0; }
 
 /* Precision work: nothing over the blades. What to do goes on one line along the top. */
 .precise #fin, .precise #stat .pair, .precise #slip:not(.rush), .precise #goal, .precise #quick { display: none; }
@@ -161,7 +161,7 @@ button { cursor: pointer; touch-action: manipulation; }
   #lvl-name, #fin .tag, #stat .tag { display: none; } #money { font-size: 21px; } #lvl .bar { width: 40px; } #fin, #night, #stat { gap: 7px; } #heat i { width: 5px; }
   .os-body { display: block; overflow: auto; } .os-list { width: 100%; max-height: none; border-right: 0; } .os-pane { padding: 12px 13px 18px; overflow: visible; } .reading .os-list, .os-body:not(.reading) .os-list + .os-pane { display: none; } #os .letter img { width: 78px; height: 78px; }
   #os .lot { grid-template-columns: 1fr; } #os .lots { grid-template-columns: 1fr 1fr; }
-  #lens, #lens-glass { width: 124px; } #lens-glass { height: 124px; border-width: 6px; }
+  #lens, #lens-glass { width: 124px; } #lens-glass { height: 124px; }
 }
 @media (max-width: 700px) {
   #night { left: 56%; } #night-n { display: none; } #slip { max-width: calc(100vw - 24px); } .quick-on #bottom { bottom: 60px; } #quick { left: 0; right: 0; justify-content: center; gap: 10px; }
@@ -255,7 +255,6 @@ img.pic { image-rendering: auto; object-fit: contain; }
 /* the belt */
 #belt { gap: 3px; padding: 4px 6px; background: rgba(8, 15, 27, .84); border: 0; box-shadow: 0 0 0 2px #050b14, inset 0 0 0 1px #6a5a3e; } .slot { width: 62px; height: 54px; border: 0; background: none; box-shadow: none; } .slot img { width: 56px; height: 46px; object-fit: contain; image-rendering: auto; } .slot kbd { left: 3px; top: 2px; font-size: 15px; color: #b9ad92; }
 .slot:hover { background: rgba(247, 236, 210, .13); } .slot:active { translate: 0 2px; box-shadow: none; } .slot[aria-checked="true"] { outline: 0; background: #f2dcb2 var(--page) -200px -90px; box-shadow: 0 0 0 1px #050b14; } .slot[aria-checked="true"] kbd { color: var(--red2); } .slot[aria-checked="true"]::after { content: ''; position: absolute; left: 3px; right: 5px; bottom: 1px; height: 6px; background: url(assets/ui/buttons/red.png) 50% 50% / 110% 260%; } .slot.aid img { width: 46px; height: 38px; } .slot.aid { width: 50px; } .split { background: #6a5a3e; }
-#lens-glass { border-color: #1a2a40; box-shadow: 0 0 0 2px #050b14, inset 0 0 0 2px #050b14, inset 0 0 0 4px #a8895a; }
 /* forms: what a job paid, the night's account, the settings, letters and questions */
 .ticket, .sheet, .dialog .sheet { --ivory: var(--navy); --dim: #5b4a2e; --amber: #b3190f; --ok: #0f5a28; --red: #b3190f; --rim: rgba(12, 26, 44, .45); --well: rgba(12, 26, 44, .1); color: var(--navy); background: #f2dcb2 var(--page); border: 2px solid #050b14; box-shadow: inset 0 0 0 2px #fbeccb, inset 0 0 0 3px #b08d5c, 7px 8px 0 rgba(0, 0, 0, .5); }
 .ticket { padding: 20px 24px 22px; } .ticket h2, .sheet h2, .dialog .sheet h2 { font: 400 23px/1.1 Pixel, monospace; letter-spacing: -.02em; text-transform: uppercase; color: var(--navy); } .sheet h2 { font-size: 20px; } .head { margin: 0 0 6px; padding-bottom: 5px; font: 400 20px/1 Crt, monospace; color: #6b5735; border-bottom: 1px solid var(--rim); }
@@ -272,9 +271,13 @@ img.pic { image-rendering: auto; object-fit: contain; }
 @media (min-width: 701px) and (max-width: 1180px) { .has-belt #actions { bottom: 74px; } }
 .precise #slip.rush { top: calc(var(--t) + 12px); }
 .btn.icon img[src*="workbench"] { filter: brightness(1.75) saturate(.8); } .slot[data-tool="coarse"] img { scale: -1 1; filter: saturate(.35) brightness(.9); }
-#lens-glass { position: relative; } #lens-glass::after { content: ''; position: absolute; inset: 0; background: radial-gradient(circle closest-side, transparent calc(100% - 1px), #0c1a2c 100%); box-shadow: 0 0 0 1px #0c1a2c; } #lens-glass { box-shadow: none; outline: 2px solid #050b14; outline-offset: 7px; border-radius: 0; border-color: #0c1a2c; }
+/* a loupe: a round brass rim with a wooden handle, and the sight glass's own shine */
+#lens-glass { position: relative; isolation: isolate; border: 9px solid transparent; border-radius: 50%; box-shadow: none; }
+#lens-glass::after { content: ''; position: absolute; inset: -9px; border-radius: 50%; background: radial-gradient(ellipse 34% 20% at 34% 22%, rgba(255, 250, 232, .3), transparent 70%), radial-gradient(circle closest-side, transparent calc(100% - 10px), #050b14 calc(100% - 9.5px) calc(100% - 8px), #6d4c1c calc(100% - 7.5px) calc(100% - 6px), #e2bd6a calc(100% - 5.5px) calc(100% - 4px), #a87c33 calc(100% - 3.5px) calc(100% - 2px), #050b14 calc(100% - 1.5px)); }
+#lens-glass::before { content: ''; position: absolute; z-index: -1; left: 50%; top: 50%; width: 50px; height: 18px; margin-top: -9px; border: 2px solid #050b14; border-radius: 3px 8px 8px 3px; box-sizing: border-box; transform-origin: 0 50%; transform: rotate(45deg) translateX(74px); background: linear-gradient(90deg, #c99a47 0 9px, #050b14 9px 11px, transparent 0), linear-gradient(#b5683a 0 4px, #8a4522 4px 9px, #5d2b14 9px); }
+#lens { isolation: isolate; } .left #lens-glass::before { transform: rotate(135deg) translateX(74px); }
 #goal .tag { white-space: nowrap; } #menu .row + .row { margin-top: 10px; } .s-level > :first-child { white-space: nowrap; } @media (max-width: 700px) { .s-level { grid-template-columns: 1fr auto; } .s-level .bar { grid-row: 2; grid-column: 1 / -1; } }
-#lens-glass { outline-offset: 0; } .goods { grid-template-columns: repeat(auto-fill, minmax(max(186px, 23%), 1fr)); } @media (max-width: 700px) { .goods { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.goods { grid-template-columns: repeat(auto-fill, minmax(max(186px, 23%), 1fr)); } @media (max-width: 700px) { .goods { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (min-width: 1600px) and (min-height: 900px) { .cat { zoom: 1.3; } }
 @media (min-width: 1100px) { body:not(.at-film) #slip { left: calc(50% + 96px); top: calc(var(--t) + 9px); max-width: calc(50% - 300px); } .precise #slip.rush { left: auto !important; right: 64px; max-width: 250px !important; } .precise #slip.rush .sr, .precise #slip.rush #slip-info { display: none; } }
 
@@ -323,3 +326,5 @@ body.paying #readout { font-size: clamp(40px, 7vh, 64px); color: #f2c25c; paddin
 #s-rows { grid-template-columns: minmax(0, 1fr) auto; } @media (max-width: 700px) { #s-rows { font-size: 20px; } #s-rows dt, #s-rows dd { padding: 4px 6px; } #s-rows .total { font-size: 26px; } #summary .ticket { padding-inline: 40px; } #hud:has(#goal[aria-expanded="true"]:not([hidden])) #lines { display: none; } }
 #os .lots .drop { border-color: #a5261a; } #os .lots .drop .nm { color: #ff8f78; } #os .odds { margin-top: 14px; } #os .odds summary { cursor: pointer; padding: 8px 0; min-height: 28px; text-decoration: underline; } #os .odds summary:focus-visible { outline: 2px solid #e0a51c; }
 @media (min-width: 701px) and (max-width: 1100px) { #lvl-name { display: none; } }
+@media (max-width: 700px), (max-height: 560px) { #lens-glass::before { width: 40px; transform: rotate(45deg) translateX(58px); } .left #lens-glass::before { transform: rotate(135deg) translateX(58px); } }
+@media (max-width: 700px) { #lens-glass::before { transform: rotate(135deg) translateX(58px); } .left #lens-glass::before { transform: rotate(45deg) translateX(58px); } #lens-toggle { top: 132px; } }

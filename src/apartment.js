@@ -10,10 +10,10 @@ import { clockOf } from './jobs.js';
 import { extractor } from './extractor.js';
 import { lamp, chatter, drawer } from './life.js';
 
-const WALL_Z = BENCH.back, TOP = BENCH.top, SOUTH = 1.75, WEST = -2.15, EAST = 2.15, CEIL = 2.5;
+const WALL_Z = BENCH.back, TOP = BENCH.top, WEST = -2.15, EAST = 2.15, CEIL = 2.5;
 // The vise's origin on the bench; the blade's spine sits WORK_Y above it.
 export const VISE_POS = new THREE.Vector3(-0.03, TOP, -1.43);
-export const DOOR_X = -0.55;
+export const DOOR_X = -0.55, SOUTH = 1.75; // the front door, and the wall it is in
 export const TABLE = { x: -1.72, y: 0.8, z: 0.15 };
 const V = (x, y, z) => new THREE.Vector3(x, y, z), E = (x, y, z) => new THREE.Euler(x, y, z);
 const pick = (a) => a[Math.floor(Math.random() * a.length)];

@@ -1,11 +1,14 @@
 // How a heavy thing gets from the corridor to the side table without going through anything. Pure geometry, no drawing:
 // the same function moves the real package and is swept against every wall and machine in the tests.
 // Heights are of the lowest point of the package, whatever its own origin is.
-import { TABLE, DOOR_X } from './apartment.js';
+import { TABLE, DOOR_X, SOUTH } from './apartment.js';
 
 export const DECK = 0.2; // platform of the trolley, run down
 export const SLOTS = [[DOOR_X, 2.3], [DOOR_X - 0.82, 2.5], [DOOR_X + 0.82, 2.5], [DOOR_X - 1.5, 2.45], [DOOR_X + 1.5, 2.45]]; // the corridor: the first is right outside the door
 export const INSIDE = [[-1.24, 1.2], [-1.24, 1.5], [-1.5, 0.9]]; // small boxes that came out of bigger ones
+// The leaf turns on this post, into the room. Nothing may be inside its sweep while it shuts, you included
+export const HINGE = [DOOR_X + 0.43, SOUTH], SWEEP = 0.95;
+export const clearOfDoor = (bundle, p) => { const far = (x, z) => Math.hypot(x - HINGE[0], z - HINGE[1]), reach = Math.max(Math.hypot(bundle.width, bundle.depth) / 2, bundle.heavy ? 0.37 : 0); return p.z < SOUTH && far(p.x, p.z) > SWEEP + reach && far(p.eye[0], p.eye[2]) > SWEEP; };
 const CARRY = 0.72, CLEAR = 0.055, EDGE = TABLE.x + 0.36;
 const smooth = (t) => t * t * (3 - 2 * t), mix = (a, b, k) => a + (b - a) * k;
 // Through points at an even speed, corners rounded

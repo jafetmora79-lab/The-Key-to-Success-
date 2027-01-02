@@ -3,7 +3,7 @@
 import * as THREE from '../vendor/three.module.js';
 import { mat, metal, painted, box, rod } from './build.js';
 import { TABLE, DOOR_X } from './apartment.js';
-import { journey, SLOTS, INSIDE, DECK } from './carry.js';
+import { journey, clearOfDoor, SLOTS, INSIDE, DECK } from './carry.js';
 import { ease, damp } from './rig.js';
 import { sfx } from './audio.js';
 
@@ -46,7 +46,7 @@ export function makePorter(c) {
     update(dt) { for (const r of [...runs]) { r.t = Math.min(1, r.t + (dt * (r.free ? 1 : rate * (quick() ? 1.7 : 1))) / r.seconds); r.fn(r.curve(r.t), r.t); if (r.t >= 1) { runs.delete(r); r.done(); } } },
     reset() { runs.clear(); held = null; rate = 1; game.porter = false; for (const b of due) due.delete(b); chain = Promise.resolve(); for (const t of carts.values()) t.removeFromParent(); carts.clear(); door.swing(0); door.handle(0); },
     async open() { game.porter = true; rate = 1; const riders = c.riders(); sfx.handle(); await run(0.28, (k) => door.handle(k)); sfx.doorOpen(); const go = run(0.3, () => {}); run(0.35, (k) => door.handle(1 - k)); await run(0.85, (k) => door.swing(k, riders)); await go; game.porter = false; },
-    async shut() { const riders = c.riders(); await run(0.6, (k) => door.swing(1 - k, riders), (t) => t * t); sfx.doorShut(); c.layOut(); },
+    async shut() { const from = door.ajar; if (!from) return; const riders = c.riders(); await run(0.6, (k) => door.swing(from * (1 - k), riders), (t) => t * t); sfx.doorShut(); c.layOut(); },
     // To the door, open it, see what is there, take it or leave it. True if you said you would carry it
     async fetch(b, title, text) {
       api.stand(b); await goTo('door', 0.9); game.step = 'door-open'; say(title, 'Somebody knocked, and went away again.');
@@ -59,13 +59,15 @@ export function makePorter(c) {
     async bring(b, top, then) {
       if (held) return false; held = b; game.porter = true; rate = 1; game.step = 'carry'; say(b.bundle.heavy ? 'Mind the step' : 'Careful', 'Tap to hurry.');
       const g = b.group; world.attach(g); const from = { x: g.position.x, y: g.position.y + b.bundle.low, z: g.position.z, a: g.rotation.y }, out = from.z > 1.8, trip = journey(b.bundle, from, top), cart = b.bundle.heavy ? cartFor(b) : null, eye0 = camera.position.clone(), look0 = rig.now.target.clone(), fov0 = rig.now.fov, one = trip.at('lift', 0);
+      let open = out; // it falls shut behind you as soon as there is room for it to
       // Walk up to it first
       await run(0.45, (k) => rig.free(eye0.clone().lerp(V(...one.eye), k), look0.clone().lerp(V(...one.look), k), fov0 + (50 - fov0) * k));
       b.bundle.heavy ? sfx.wheels(1.6) : sfx.pickup();
       for (const { id, secs } of trip.phases) {
-        if (id === 'walk') sfx.steps(4); if (id === 'raise' && cart) sfx.pump(); if (id === 'over') { if (cart) sfx.slide(); if (out && !cart) api.shut(); } if (id === 'set') then?.();
-        await run(secs, (_, t) => { const p = trip.at(id, t); turn(b, p.x, p.y, p.z, p.a); if (cart) { cart.visible = true; cart.position.set(p.cart[0], 0, p.cart[1]); cart.rotation.y = p.cart[2]; cart.userData.up(p.cart[3]); } if (id !== 'set') rig.free(V(...p.eye), V(...p.look), 50); });
+        if (id === 'walk') sfx.steps(4); if (id === 'raise' && cart) sfx.pump(); if (id === 'over') { if (cart) sfx.slide(); } if (id === 'set') then?.();
+        await run(secs, (_, t) => { const p = trip.at(id, t); turn(b, p.x, p.y, p.z, p.a); if (cart) { cart.visible = true; cart.position.set(p.cart[0], 0, p.cart[1]); cart.rotation.y = p.cart[2]; cart.userData.up(p.cart[3]); } if (id !== 'set') rig.free(V(...p.eye), V(...p.look), 50); if (open && clearOfDoor(b.bundle, p)) { open = false; api.shut(); } });
       }
+      if (open) api.shut();
       turn(b, TABLE.x, top, TABLE.z, FRONT); b.bundle.heavy ? sfx.heavy() : sfx.thump(); if (b.bundle.heavy) rig.shake = 0.02; held = null; game.porter = false; rate = 1;
       if (cart) { carts.delete(b); rollAway(cart, trip, out); }
       return true;
@@ -86,7 +88,9 @@ export function makePorter(c) {
   };
   async function rollAway(cart, trip, out) {
     const h = cart.userData; const y0 = trip.at('over', 1).cart[3]; await run(0.5, (k) => h.up(y0 + (DECK - y0) * k), ease, true); sfx.wheels(1.2);
-    if (out) { await run(1.5, (k) => { const p = trip.at('walk', 1 - k); cart.position.set(p.cart[0], 0, p.cart[1]); cart.rotation.y = p.cart[2]; }, ease, true); cart.removeFromParent(); if (!held) await api.shut(); } else cart.removeFromParent();
+    if (out) await run(1.2, (k) => { const p = trip.at('walk', 1 - k * 0.5); // off behind you, this side of the door: that stays shut
+      cart.position.set(p.cart[0], 0, p.cart[1]); cart.rotation.y = p.cart[2]; }, ease, true);
+    cart.removeFromParent();
   }
   void damp; return api;
 }
