@@ -1,10 +1,10 @@
 // The programs on the computer. Each: { id, name, icon, when(state), badge(state), split, page(element, os) }.
-import { CATALOG, TIERS, owns, blocked, pending, packOf, canStock, stockNeed, FILE_NAMES, HEADINGS, net } from './economy.js';
+import { CATALOG, owns, pending, packOf, canStock, stockNeed, FILE_NAMES, HEADINGS, net } from './economy.js';
 import { KEY_TYPES, typeById } from './keytypes.js';
 import { CLIENTS, senderOf, portrait, clientById } from './clients.js';
 import { storyById } from './story.js';
 import * as jobs from './jobs.js';
-import { LEVELS, levelOf, progress, unlocksAt } from './levels.js';
+import { storePic, toolPic } from './art.js';
 import { keyIcon, dollars } from './ui.js';
 import { icon } from './icons.js';
 import * as shelves from './collection.js';
@@ -12,7 +12,8 @@ import * as vault from './vault.js';
 import * as line from './line.js';
 import * as market from './market.js';
 import { thingById, boxById, RARITY, CATS } from './items.js';
-import { el, btn, facts, item, bar } from './os.js';
+import { el, btn, facts, item } from './os.js';
+import { workshop } from './store.js';
 import { sfx } from './audio.js';
 
 export const BOXES = { jewelry: 'jewelry box', cashbox: 'metal cash box', briefcase: 'leather briefcase', chest: 'wooden chest', suitcase: 'hard-shell suitcase', case: 'equipment case', safe: 'metal safe', puzzle: 'puzzle box' };
@@ -77,23 +78,6 @@ function supplier(p, os) {
   for (const t of KEY_TYPES.filter((k) => s.families.includes(k.id))) item(os, p, { name: `${t.name} ${t.code}`, text: `${s.stock[t.id] || 0} left`, price: pack.price, label: `${pack.size} for ${dollars(pack.price)}`, state: way('blanks', t.id), pic: keyIcon(t, '#8dffa4'), act: () => os.hooks.order('blanks', t.id) });
   h(p, 'New patterns');
   for (const t of KEY_TYPES.filter((k) => !s.families.includes(k.id))) item(os, p, { name: `${t.name} ${t.code}`, text: 'Comes with 24 blanks. New clients use it.', price: t.price, state: way('family', t.id), need: !canStock(s, t) && stockNeed(t), pic: keyIcon(t, '#2b9a48'), act: () => os.hooks.order('family', t.id) });
-}
-// The whole road, from the worn file to the end of it. Nothing is hidden; what is missing says what it needs.
-function tree(p, os) {
-  const s = os.state, n = levelOf(s), g = progress(s);
-  p.append(el('p', { textContent: g.next ? `Level ${n}, ${LEVELS[n - 1].name}. ${g.left} XP to level ${g.next}.` : `Level ${n}, ${LEVELS[n - 1].name}.`, style: 'margin-top:12px' }), bar(g.k));
-  LEVELS.forEach((l, i) => {
-    const at = i + 1, ul = el('ul', {}, unlocksAt(at).map((u) => { const have = u.id && owns(s, u.id), c = u.id && CATALOG.find((x) => x.id === u.id), why = c && !have && at <= n && blocked(s, c); return el('li', { className: have || (u.activity && at <= n) ? 'have' : '', textContent: u.activity ? u.name : `${u.name}, ${have ? 'installed' : dollars(u.price)}${why ? `. ${why}` : ''}` }); }));
-    p.append(el('div', { className: `step ${at < n ? 'done' : at === n ? 'now' : ''}` }, el('b', { textContent: at }), el('div', {}, el('h3', { textContent: l.name }), at > n && el('p', { className: 'dimmed', textContent: `${l.xp - s.xp} XP away` }), ul)));
-  });
-}
-function workshop(p, os) {
-  const s = os.state;
-  p.append(el('h2', { textContent: 'Workshop equipment' }));
-  const tab = os.at.workshop || 'tree';
-  p.append(el('div', { className: 'seg' }, [['tree', 'Levels'], ...Object.entries(TIERS)].filter(([t]) => t === 'tree' || CATALOG.some((c) => c.tier === +t)).map(([t, name]) => el('button', { type: 'button', textContent: name, 'aria-selected': String(t) === String(tab), 'data-f': `t${t}`, onclick: () => { os.at.workshop = +t || t; sfx.key(); os.draw(); } }))));
-  if (tab === 'tree') return tree(p, os);
-  for (const i of CATALOG.filter((c) => c.tier === tab)) item(os, p, { ...i, pic: os.hooks.pic(i.id), state: owns(s, i.id) ? 'Installed' : pending(s, 'tool', i.id) ? 'On its way' : null, need: !owns(s, i.id) && blocked(s, i), act: () => os.hooks.order('tool', i.id) });
 }
 // ---- BlindBid
 function lot000(p, os) {
@@ -188,7 +172,7 @@ function inventory(p, os) {
   h(p, 'Blanks');
   for (const t of KEY_TYPES.filter((k) => s.families.includes(k.id))) item(os, p, { name: `${t.name} ${t.code}`, pic: keyIcon(t, '#8dffa4'), state: String(s.stock[t.id] || 0) });
   h(p, 'Tools and fittings');
-  for (const c of [{ id: 'worn', name: FILE_NAMES.worn, text: 'It came with the room.' }, ...CATALOG.filter((x) => owns(s, x.id))]) item(os, p, { name: c.name, text: c.text, pic: os.hooks.pic(c.id) });
+  for (const c of [{ id: 'worn', name: FILE_NAMES.worn, text: 'It came with the room.' }, ...CATALOG.filter((x) => owns(s, x.id))]) item(os, p, { name: c.name, text: c.text, pic: storePic(c.id) || toolPic(c.id) });
 }
 function contacts(p, os) {
   const s = os.state, met = CLIENTS.filter((c) => s.mail.some((m) => m.from === c.id) || s.rel[c.id] !== undefined || s.finished.some((id) => storyById(id)?.from === c.id));

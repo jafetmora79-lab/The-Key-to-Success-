@@ -82,7 +82,9 @@ npm run simulate
 | `src/jobs.js` | Offers, arrivals, payment, relationships, heat, follow-ups. No graphics |
 | `src/economy.js`, `src/save.js` | Catalog, deliveries, grading, pay, reputation, saving and migration |
 | `src/levels.js` | The 12 workshop levels, what each opens, and the goals panel |
-| `src/os.js`, `src/apps.js` | The computer and its apps |
+| `src/os.js`, `src/apps.js`, `src/store.js` | The computer, its apps, and the equipment catalogue |
+| `src/art.js`, `scripts/extract_assets.py` | Which illustration stands for what, and the script that cuts them out of `art/source` |
+| `src/menuscene.js`, `src/inkmenu.js` | The desk behind the main menu, and the menu printed on the paper |
 | `src/market.js`, `src/items.js`, `src/salvage.js`, `src/things.js`, `src/crates.js` | BlindBid, the containers, what is in them, and opening them |
 | `src/line.js`, `src/annex.js`, `src/backroom.js` | The production line and the back room |
 | `src/tech.js`, `src/techbench.js`, `src/circuits.js`, `src/parts.js` | Vehicle and electronic products, their bench and test puzzles |

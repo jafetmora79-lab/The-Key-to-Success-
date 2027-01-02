@@ -102,6 +102,11 @@ def main():
     lab, found = pieces(img)
     made.append(save(img, lab, found, OUT / 'menu' / 'paper.png', 96))
 
+    # Plain paper to lay under cards and slips: the clean middle of the sheet, mirrored both ways so it repeats without a seam
+    a = np.asarray(Image.open(OUT / 'menu' / 'paper.png').convert('RGB'))[760:1060, 130:530]
+    a = np.concatenate([a, a[:, ::-1]], 1)
+    Image.fromarray(np.concatenate([a, a[::-1]], 0)).quantize(48, dither=Image.Dither.NONE).save(OUT / 'ui' / 'sheet.png', optimize=True)
+
     # ---- checks: no pink anywhere, nothing cut off, nothing empty
     bad = []
     for path, size, edge in made:

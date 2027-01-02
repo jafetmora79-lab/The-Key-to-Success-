@@ -49,7 +49,8 @@ export const CATALOG = [
   { id: 'heavy', lvl: 6, tier: 5, price: 380, needs: 'hatch', name: 'Heavy-duty table', text: 'Steel top, clamps, thicker legs. Now you can accept safes.' },
 ];
 export const itemById = (id) => CATALOG.find((i) => i.id === id);
-export const TIERS = { 1: 'Hand tools', 2: 'Workspace', 3: 'Machines', 4: 'Business', 5: 'Locked objects', 6: 'The room', 8: 'Production', 7: 'Workstations' };
+// The shelves of the catalogue, in the order the supplier prints them
+export const TIERS = { 1: 'Hand tools', 2: 'Workstation', 3: 'Machinery', 4: 'Business', 5: 'Specialization', 6: 'Expansion', 7: 'Automotive', 8: 'Automation' };
 // What each purchase puts in your hand during filing
 export const FILES_FROM = { worn: ['worn'], tri: ['tri'], needle: ['needle'], flat: ['flat'], half: ['half'], premium: ['premium', 'coarse'], rotary: ['rotary'], assist: ['assist'] };
 // How each compares, for the belt: [group, comparison]
