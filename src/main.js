@@ -137,13 +137,17 @@ function runVac(dt) {
 
 // Blanks already fetched for this order are on the tray, not on the hooks
 const onWall = (id) => Math.max(0, (state.stock[id] || 0) - (game?.spares || []).filter((k) => k.type.id === id).length);
-const envLight = () => 0.62 + 0.12 * eco.owns(state, 'fitout') + 0.12 * eco.owns(state, 'fitout2');
+// The strip light over the bench: 0 off, 1 on. Always in the scene, so that buying it costs no new shaders
+const strip = new THREE.PointLight(0xffecd0, 0, 4.6, 1.1), TUBE = [new THREE.Color(0x2c2a26), new THREE.Color(0xfff0cf)]; strip.position.set(0.3, 2.2, -1.1); scene.add(strip);
+let glow = 0;
+function stripLight(k) { glow = k; strip.intensity = $('title').hidden ? STRIP * k : 0; room.extras.fitout.userData.tube.color.lerpColors(...TUBE, k); scene.environmentIntensity = envLight(); }
+const STRIP = 5, envLight = () => 0.62 + 0.12 * glow + 0.12 * eco.owns(state, 'fitout2');
 function applyState() {
   gear.sync(state);
   inLens(gear.vise.group);
   for (const b of room.boards) b.setStock(state.families.includes(b.type.id) ? onWall(b.type.id) : null);
   for (const [id, o] of Object.entries(room.extras)) o.visible = eco.owns(state, id);
-  back.sync(); cabinet.sync(state); lastLock.sync(); scene.environmentIntensity = envLight();
+  back.sync(); cabinet.sync(state); lastLock.sync(); stripLight(+eco.owns(state, 'fitout'));
   room.door.setHatch(eco.owns(state, 'hatch'));
   applyMoney();
   paintTube();
@@ -234,7 +238,7 @@ async function goTo(station, seconds = 0.8) {
 const menuScene = makeMenuScene(scene);
 function menuLight(on, c) {
   if (on !== menuScene.on) { menuScene.show(on); room.crt.glow = on ? 0.8 : 1; paintTube(); }
-  sun.color.set(on ? 0x7fb2e6 : 0xffc07a); hemi.intensity = on ? 0.85 : 1.25; hemi.color.set(on ? 0x5f8fd0 : 0xa3b2c8); hemi.groundColor.set(on ? 0x1c2740 : 0x4a4036); scene.environmentIntensity = on ? 0.4 : envLight();
+  strip.intensity = on ? 0 : STRIP * glow; sun.color.set(on ? 0x7fb2e6 : 0xffc07a); hemi.intensity = on ? 0.85 : 1.25; hemi.color.set(on ? 0x5f8fd0 : 0xa3b2c8); hemi.groundColor.set(on ? 0x1c2740 : 0x4a4036); scene.environmentIntensity = on ? 0.4 : envLight();
   lamp.target.position.copy(on ? V(0.42, TOP, -1.12) : V(0.05, 0, 0.06).add(VISE_POS)); lamp.position.copy(on ? V(0.1, 1.5, -1.0) : room.lampBulb);
   if (!on) return;
   sun.position.copy(c).add(V(0.5, 1.15, -1.35)); lamp.intensity = 1.7; menuScene.blind.position.copy(c).add(V(0.16, 0.3, -0.5)); menuScene.blind.rotation.set(0, -0.35, 0);
@@ -914,7 +918,7 @@ async function shelve(o, carton) {
 const SEEN = {
   express: [V(EXPRESS.x - 0.02, EXPRESS.y - 0.16, SOUTH), V(0.72, 0.9, 0), Math.PI + 0.16, 0.06, 40, 0.9, [-0.5, 0.8, -1.5]],
   cabinet: [V(-1.9, 0.66, -0.72), V(0, 1.42, 0.8), Math.PI / 2 - 0.25, 0.3, 50, 1.3],
-  fitout: [V(0.95, 1.12, -1.4), V(1.9, 2.5, 0), 0.06, 0.02, 62, 2.2, [0.6, 1.7, 2.6]],
+  fitout: [V(0.85, 1.26, -1.4), V(1.9, 2.75, 0), 0.06, 0.02, 62, 2.2, [0.6, 1.7, 2.6]],
   restock: [V(2.68, 0.9, -1.35), V(0.6, 2, 0), 0.12, 0.04, 54, 1.5],
   assistant: [V(4.15, 1.75, -1.04), V(1.7, 1.1, 0), 0.25, -0.12, 56, 1.6],
 };
@@ -935,11 +939,13 @@ async function install(id, carton) {
     const target = boundsOf(things[0], gear.machines[id] ? 0.07 : 0.14);
     if (!fixed) things.forEach((t, i) => { t.position.copy(carton.position).add(V(0, 0.1 + i * 0.03, 0)); t.scale.setScalar(ends[i].s * 0.5); });
     else things[0].visible = false;
+    if (id === 'fitout') stripLight(0);
     if (!fixed) await Promise.all(things.map((t, i) => flyTo(t, world, { p: t.position.clone().add(V(0, 0.28, -0.1)), q: ends[i].q, s: ends[i].s * 0.62, seconds: 0.6 })));
     const yaw = id === 'heavy' || id === 'stand' || id === 'picks' ? Math.PI / 2 : -0.1;
     goTo(SEEN[id] ? seen(id) : view(target.min, target.max, yaw, 0.3, 34, 0.7), 1.2);
     if (fixed) { await wait(1.1); things[0].visible = true; await tween(0.45, (k) => things[0].position.set(0, 0.22 * (1 - k), 0), (t) => t * t); } else await Promise.all(things.map((t, i) => flyTo(t, world, { p: ends[i].p, q: ends[i].q, s: ends[i].s, arc: 0.3, seconds: 1.3 })));
     sfx.clunk(); sfx.thump(); rig.shake = 0.012;
+    if (id === 'fitout') { await wait(0.45); for (const [k, secs] of [[0.7, 0.07], [0, 0.22], [0.5, 0.05], [0, 0.34], [0.85, 0.09], [0.15, 0.12], [1, 0.3]]) { if (k > 0.2) sfx.click(); stripLight(k); await wait(secs); } } // it stutters, and catches
   }
   sfx.level();
   say(item.name, item.text);
