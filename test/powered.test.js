@@ -30,3 +30,18 @@ test('machines are believable bench sizes (mm)', () => {
   const size = { maglamp: [100, 330], caliper: [120, 190], jig: [60, 120], polisher: [150, 300], rotary: [60, 180], deburr: [110, 220], mpress: [120, 340], assist: [110, 260], duplicator: [250, 380] };
   for (const [id, [lo, hi]] of Object.entries(size)) { const s = measure(MODELS[id]().group); const big = Math.max(s.x, s.y, s.z); assert.ok(big >= lo && big <= hi, `${id} ${big.toFixed(0)}`); }
 });
+
+const { Buffing } = await import('../src/powered.js');
+const filed = () => { const t = KEY_TYPES[0], p = cutProfile(t, t.cuts.map(() => 1)); p.rough.fill(0.6); return p; };
+// Slides back and forth at `speed` units a second, lifting for `rest` seconds after each pass
+function buff(p, speed, seconds, { soft = true, rest = 0 } = {}) { const b = new Buffing(p, soft), run = p.x1 / speed, cycle = run + rest; for (let t = 0; t < seconds; t += 1 / 60) { const k = Math.floor(t / cycle), at = (t % cycle) * speed; b.step(1 / 60, at > p.x1 ? null : k % 2 ? p.x1 - at : at); } return b; }
+test('polishing: slow, even passes shine; racing does little; standing still scorches', () => {
+  const good = filed(), b = buff(good, 2.6, 16, { rest: 0.8 }); assert.ok(good.finish() > 0.93, `steady ${good.finish()}`); assert.equal(b.burns, 0);
+  const still = filed(), c = new Buffing(still), x = still.x1 / 2; for (let i = 0; i < 150; i++) c.step(1 / 60, x);
+  assert.equal(c.burns, 1); assert.ok(still.rough[still.index(x)] > 0.6, 'worse than before'); const h = still.h.slice(); for (let i = 0; i < 400; i++) c.step(1 / 60); for (let i = 0; i < 50; i++) c.step(1 / 60, x);
+  assert.ok(still.rough[still.index(x)] < 0.5, 'cooled down, it can be put right'); assert.deepEqual(still.h, h, 'the shape never changes');
+  const fast = filed(); buff(fast, 30, 4); assert.ok(fast.finish() < good.finish() - 0.15, `racing ${fast.finish()}`);
+});
+test('the deburring wheel is quick and safe, but never gives a mirror shine', () => {
+  const p = filed(), b = buff(p, 5, 12, { soft: false }); assert.equal(b.burns, 0); assert.ok(b.done); assert.ok(p.finish() > 0.77 && p.finish() < 0.85, `${p.finish()}`);
+});

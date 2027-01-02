@@ -100,8 +100,13 @@ export class HeightProfile {
   }
 
   // Rubbing with something too soft to change the shape: wheels and polish only smooth the surface.
-  smooth(x, reach, amount) {
-    for (let i = this.index(x - reach); i <= this.index(x + reach); i++) this.rough[i] *= 1 - amount;
+  // `floor` is as smooth as that wheel can get it.
+  smooth(x, reach, amount, floor = 0) {
+    for (let i = this.index(x - reach); i <= this.index(x + reach); i++) if (this.rough[i] > floor) this.rough[i] += (floor - this.rough[i]) * amount;
+  }
+  // Too long on the wheel: the surface goes blue and grainy. The shape is untouched.
+  scorch(x, reach, amount) {
+    for (let i = this.index(x - reach); i <= this.index(x + reach); i++) this.rough[i] += Math.max(0, 0.85 - this.rough[i]) * amount;
   }
 
   nick(x) { this.press(x, this.heightAt(x) - 0.1, CHISEL_TOOL); }

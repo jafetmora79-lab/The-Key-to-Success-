@@ -161,6 +161,8 @@ export const sfx = {
   steps(n = 4) { for (let i = 0; i < n; i++) { noise(0.06, 300, 0.4 * (1 - i / n * 0.7), i * 0.45); tone(85, 0.07, { vol: 0.12 * (1 - i / n * 0.7), at: i * 0.45 }); } },
   latch() { noise(0.04, 2200, 0.8); tone(620, 0.09, { type: 'square', vol: 0.05 }); noise(0.07, 800, 0.9, 0.12); tone(140, 0.12, { vol: 0.35, at: 0.12 }); },
   shutter() { for (let i = 0; i < 12; i++) noise(0.06, 700 + i * 70, 0.3, i * 0.045); noise(0.1, 420, 1.1, 0.56); tone(90, 0.2, { vol: 0.45, at: 0.56, to: 60 }); },
+  ping() { tone(1568, 0.5, { vol: 0.1 }); tone(2349, 0.6, { vol: 0.06, at: 0.08 }); },
+  scorch() { noise(0.5, 5200, 0.5); tone(190, 0.25, { type: 'triangle', vol: 0.12, to: 120 }); },
   thump() { noise(0.12, 180, 1.4); tone(66, 0.25, { vol: 0.6, to: 44 }); },
   tape() { for (let i = 0; i < 12; i++) noise(0.045, 1500 + i * 170, 0.4, i * 0.028); },
   // locked things

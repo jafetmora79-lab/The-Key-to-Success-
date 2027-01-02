@@ -122,6 +122,14 @@ export const ui = {
     c.replaceChildren(Object.assign(document.createElement('b'), { textContent: t.name }), Object.assign(document.createElement('span'), { textContent: t.text }));
     c.hidden = false; placeTip(c, slot); if (!stay) this.beltTimer = setTimeout(() => (c.hidden = true), 2600);
   },
+  // The polishing wheel: how bright each stretch of blade is, where the wheel is, and how hot it is there
+  buff(b) {
+    const el = $('buff'); el.hidden = !b; if (!b) return;
+    const row = el.firstElementChild; if (!row.children.length) for (let i = 0; i < b.cells.length; i++) row.append(document.createElement('i'));
+    b.cells.forEach((v, i) => { const c = row.children[i]; c.className = v === null ? 'none' : v >= 0.995 ? 'bright' : ''; c.style.setProperty('--v', v ?? 0); });
+    row.style.setProperty('--at', `${b.at * 100}%`);
+    const bar = el.lastElementChild; bar.hidden = b.heat === null; if (b.heat !== null) { bar.firstElementChild.style.left = `${Math.min(1, b.heat) * 100}%`; bar.dataset.hot = b.heat > 0.85 ? '1' : ''; }
+  },
   readout(text) { $('readout').hidden = !text; if (text && $('readout').textContent !== text) $('readout').textContent = text; },
 
   result({ target, copy, score, pay, order, news }) {

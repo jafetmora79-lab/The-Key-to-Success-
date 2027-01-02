@@ -1068,20 +1068,21 @@ async function openVise(blank) {
 // 9. Powered finishing, if you own it
 async function finishing(blank) {
   for (;;) {
+    const shiny = blank.profile.finish() >= 0.95, wheel = eco.owns(state, 'polisher') && !shiny;
     const b = [];
     if (eco.owns(state, 'deburr')) b.push({ id: 'deburr', label: 'Deburr', kind: 'secondary' });
-    if (eco.owns(state, 'polisher')) b.push({ id: 'polisher', label: 'Polish', kind: 'secondary' });
+    if (eco.owns(state, 'polisher')) b.push({ id: 'polisher', label: 'Polish', kind: wheel ? 'primary' : 'secondary' });
     if (!b.length) return;
     game.step = 'finishing';
     goTo('bench', 0.6);
-    say('Finishing touches', `The cut is ${Math.round(blank.profile.finish() * 100)}% smooth. A wheel takes the file marks off.`);
-    const id = await ask([], [...b, { id: 'skip', label: 'It’s done' }]);
+    say('Finishing touches', `The cut is ${Math.round(blank.profile.finish() * 100)}% smooth. ${shiny ? 'You can see your face in it.' : wheel ? 'A mirror shine earns a tip.' : 'A wheel takes the file marks off.'}`);
+    const id = await ask([], wheel ? [{ id: 'skip', label: 'Leave it as it is', kind: 'secondary' }, ...b] : [...b, { id: 'skip', label: 'It’s done' }]);
     if (id === 'skip') return;
     const m = gear.machines[id], c = m.contact;
     game.step = id;
-    teach(id === 'polisher' ? 'Polish the edge' : 'Deburr the edge', 'Hold to press the key on the wheel, and slide left and right along the whole blade.', 'Hold, and slide along the blade.');
-    goTo({ ...machineView(id, id === 'polisher' ? 0.55 : 0.4, 0.5, near(id, [c.x, c.y, c.z + 6], [110, 90, 60]), 26), light: 0.25 }, 0.7);
-    await hands(() => { const w = new WheelWork({ rig }, m, blank, dust(id, 3), () => ui.toast('The whole blade is smooth.')); w.start(); return w; }, (done) => [{ label: 'Done', onClick: () => done() }]);
+    id === 'polisher' ? teach('Polish the edge', 'Hold and slide slowly along the blade. Green heat gives the shine; let go before a spot burns.', 'Slow and even. Stay in the green.') : teach('Deburr the edge', 'Hold to press the key on the wheel, and slide along the whole blade.', 'Hold, and slide along the blade.');
+    goTo({ ...machineView(id, id === 'polisher' ? 0.55 : 0.4, 0.5, near(id, [c.x, c.y, c.z + 6], [86, 70, 52]), 26), light: 0.25 }, 0.7);
+    await hands(() => { const w = new WheelWork({ rig }, m, blank, dust(id, 3), { show: ui.buff, finish: () => ui.toast(m.soft ? 'A mirror shine, end to end.' : 'No burrs left. Only a polishing wheel gets it brighter.', 'good'), burnt: () => ui.toast('Scorched. Let it cool, then polish that spot again.', 'bad') }); w.start(); return w; }, (done) => [{ label: 'Done', onClick: () => done() }]);
     blank.userData.dirty = false;
     await toTray(blank, 0.5);
   }

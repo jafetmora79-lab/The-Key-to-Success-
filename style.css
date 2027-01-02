@@ -65,6 +65,11 @@ button { cursor: pointer; touch-action: manipulation; }
 #more { position: absolute; right: 0; bottom: calc(100% + 8px); display: flex; flex-direction: column; gap: 6px; padding: 10px; z-index: 4; pointer-events: auto; } #more .danger { margin-top: 6px; }
 #toast { margin: 0; padding: 4px 12px; opacity: 0; visibility: hidden; transition: opacity .15s steps(3), visibility .15s; max-width: min(560px, 100%); text-align: center; } #toast.show { opacity: 1; visibility: visible; } #toast.good { color: var(--ok); } #toast.bad { color: var(--red); } #toast:not(.show) { position: absolute; }
 #readout { padding: 3px 12px; color: var(--ok); background: rgba(8, 9, 11, .66); border: 0; box-shadow: none; }
+/* Polishing: a strip of the blade above, heat below with the good part in green */
+#buff { width: min(340px, 82vw); padding: 7px 9px; background: rgba(8, 9, 11, .72); display: grid; gap: 7px; } #buff[hidden], #buff [hidden] { display: none; }
+#buff .shine { position: relative; display: flex; gap: 2px; height: 14px; } #buff .shine i { flex: 1; background: linear-gradient(to top, #e9c261 calc(var(--v) * 100%), #4a4038 0); } #buff .shine i.none { background: #23272a; } #buff .shine i.bright { background: #fff0b8; box-shadow: 0 0 6px rgba(255, 224, 140, .7); }
+#buff .shine::after { content: ''; position: absolute; top: -4px; bottom: -4px; left: var(--at); width: 3px; margin-left: -1px; background: #fff; }
+#buff .warm { position: relative; height: 10px; background: linear-gradient(90deg, #39454f 35%, #4f9a55 35% 85%, #c9452f 85%); } #buff .warm i { position: absolute; top: -3px; bottom: -3px; width: 5px; margin-left: -2px; background: #fff; box-shadow: 0 0 0 1px #000; } #buff .warm[data-hot="1"] { box-shadow: 0 0 9px #e0533a; }
 #tip { position: fixed; z-index: 9; max-width: 280px; padding: 5px 10px; pointer-events: none; font-size: 17px; } #tip b { display: block; color: var(--amber); font-weight: 600; }
 #hud:has(#tip:not([hidden])) #readout, #hud:has(#more) #readout { visibility: hidden; }
 /* A page or a dialog is up: the room's own lines step aside */

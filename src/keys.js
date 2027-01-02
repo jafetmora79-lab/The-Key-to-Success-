@@ -267,13 +267,14 @@ export class BladeMesh extends THREE.Mesh {
         const c = isCut ? fresh : raw;
         // Torn metal looks streaky, polished metal even and bright
         const k = (s.dark || 1) * (isCut ? (s.n === 'edge' ? 1.25 : 1.0) - p.rough[i] * (0.08 + this.grain[i] * 0.5) : 1), sheen = isCut ? 0.5 + p.rough[i] * 0.5 : 0;
+        const hot = p.glow ? Math.max(0, p.glow[i] - 0.3) * 1.4 : 0; // warm from the polishing wheel
         for (let e = 0; e < 2; e++) {
           for (let side = 0; side < 2; side++) {
             const spec = side ? s.b : s.a;
             P[v] = p.xAt(i + e); P[v + 1] = yOf(spec[0], spec[1], i + e); P[v + 2] = spec[2];
             M[v] = nx; M[v + 1] = ny; M[v + 2] = nz;
             F[v / 3] = sheen;
-            C[v] = c.r * k; C[v + 1] = c.g * k; C[v + 2] = c.b * k;
+            C[v] = c.r * k + hot * 0.9; C[v + 1] = c.g * k * (1 - hot * 0.35) + hot * 0.18; C[v + 2] = c.b * k * Math.max(0, 1 - hot * 0.9);
             v += 3;
           }
         }

@@ -8,14 +8,50 @@ import { motor, grind, sfx } from './audio.js';
 const K = KEY / MM, V = (x, y, z) => new THREE.Vector3(x, y, z);
 const perPixel = (rig) => (2 * Math.tan((rig.camera.fov * Math.PI) / 360) * rig.now.dist) / innerHeight; // metres
 
+// The polishing itself, apart from the machine: how warm each bit of the blade is, and what the wheel does to it.
+// Cold metal hardly takes a shine, warm metal takes it fast, and metal that gets too hot goes rough again.
+// So: slow, even passes, and off the wheel before a spot scorches. A deburring wheel runs cool, and only gets so far.
+export const WARM = 0.35, HOT = 0.85, CELLS = 20;
+const REACH = 0.9, BRIGHT = 0.04;
+export class Buffing {
+  constructor(profile, soft = true) { Object.assign(this, { profile, soft }); this.heat = new Float32Array(CELLS); this.burns = 0; this.scorching = false; }
+  at(i) { return ((i + 0.5) / CELLS) * this.profile.x1; }
+  warmth(u) { return this.heat[Math.max(0, Math.min(CELLS - 1, Math.floor((u / this.profile.x1) * CELLS)))]; }
+  // u: where the wheel is, or null when the key is off it
+  step(dt, u = null) {
+    const p = this.profile;
+    for (let i = 0; i < CELLS; i++) {
+      const near = u === null || !this.soft ? 0 : Math.max(0, 1 - Math.abs(this.at(i) - u) / (REACH * 1.6));
+      this.heat[i] = Math.max(0, Math.min(1.15, this.heat[i] + dt * (near ? 1.05 * near : -0.3)));
+    }
+    if (u === null) { this.scorching = false; return; }
+    if (!this.soft) { p.smooth(u, REACH, 1 - Math.exp(-dt * 5), 0.2); return; }
+    const t = this.warmth(u), burn = t >= 1;
+    if (burn) { if (!this.scorching) this.burns++; p.scorch(u, 0.5, 1 - Math.exp(-dt * 2.2)); } else if (t < HOT) p.smooth(u, REACH, 1 - Math.exp(-dt * (t < WARM ? 0.7 : 4)));
+    this.scorching = burn;
+  }
+  // For each stretch of the blade: null where nothing was cut, else 0 (rough) to 1 (bright)
+  shine() {
+    const p = this.profile, best = this.soft ? BRIGHT : 0.24;
+    return Array.from(this.heat, (_, c) => {
+      let n = 0, sum = 0;
+      for (let i = p.index((c / CELLS) * p.x1); i < p.index(((c + 1) / CELLS) * p.x1); i++) if (p.base[i] - p.h[i] > 0.01) { n++; sum += p.rough[i]; }
+      return n ? Math.min(1, (1 - sum / n) / (1 - best)) : null;
+    });
+  }
+  get done() { return this.shine().every((v) => v === null || v >= 0.995); }
+}
+
 // Hold the key to a spinning wheel and slide it along. The machine is modelled in mm.
 export class WheelWork {
-  constructor({ rig }, machine, key, shavings, finish) {
-    Object.assign(this, { rig, machine, key, shavings, finish });
+  constructor({ rig }, machine, key, shavings, { show, finish, burnt } = {}) {
+    Object.assign(this, { rig, machine, key, shavings, show, finish, burnt });
     this.x1 = key.profile.x1;
     this.u = this.want = this.x1 / 2;
-    this.gap = 16; this.speed = 0; this.on = false; this.seen = new Uint8Array(20);
-    this.fresh = new THREE.Color(key.blade.fresh);
+    this.gap = 16; this.speed = 0; this.on = false; this.beat = 0;
+    this.buff = new Buffing(key.profile, machine.soft);
+    if (machine.soft) key.profile.glow = new Float32Array(key.profile.n);
+    this.fresh = new THREE.Color(key.blade.fresh); this.hot = new THREE.Color(0xff7a2a);
   }
   async start() {
     const c = this.machine.contact;
@@ -26,7 +62,6 @@ export class WheelWork {
   down() { this.held = true; }
   up() { this.held = false; }
   move(e) { if (this.held) this.want = Math.max(0.3, Math.min(this.x1 - 0.2, this.want - (e.dx * perPixel(this.rig)) / KEY)); }
-  get covered() { return this.seen.reduce((a, b) => a + b, 0) / this.seen.length; }
   update(dt) {
     this.speed = damp(this.speed, this.on ? 1 : 0, 3, dt);
     this.machine.wheel.rotation.x += this.speed * dt * 42;
@@ -36,16 +71,25 @@ export class WheelWork {
     this.u = damp(this.u, this.want, 16, dt);
     const c = this.machine.contact, p = this.key.profile, h = p.restY(this.u, { flat: 1.2, slope: 1, reach: 0.9 });
     this.key.position.set(c.x - this.u * K, c.y + (touching ? (Math.random() - 0.5) * 0.25 : 0), c.z + h * K + this.gap);
-    const work = touching && this.gap < 1;
-    grind(work ? 0.8 : 0, this.machine.soft ? 0.5 : 1);
-    if (!work) return;
-    this.seen[Math.min(19, Math.floor((this.u / this.x1) * 20))] = 1;
-    p.smooth(this.u, 1.1, 1 - Math.exp(-dt * (this.machine.soft ? 3.4 : 4.2)));
+    const work = touching && this.gap < 1, b = this.buff, burns = b.burns;
+    for (let t = dt; t > 0; t -= 0.05) b.step(Math.min(t, 0.05), work ? this.u : null); // the same at any frame rate
+    const warm = work ? b.warmth(this.u) : 0;
+    grind(work ? 0.55 + warm * 0.45 : 0, this.machine.soft ? 0.42 + warm * 0.55 : 1); // it sings higher as it warms
+    if (b.burns > burns) { sfx.scorch(); this.burnt?.(); }
+    if (b.scorching) this.rig.shake = Math.max(this.rig.shake, 0.002);
+    if (work && Math.random() < dt * (b.scorching ? 60 : 26)) this.shavings.spawn(c.x, c.y - 2, c.z, 1, warm > HOT ? this.hot : this.fresh, 0.8);
+    if ((this.beat -= dt) > 0) return;
+    this.beat = 0.06;
+    if (p.glow) for (let i = 0; i < p.n; i++) p.glow[i] = p.xAt(i) < 0 ? 0 : b.warmth(p.xAt(i));
     this.key.blade.refresh();
-    if (Math.random() < dt * 26) this.shavings.spawn(c.x, c.y - 2, c.z, 1, this.fresh, 0.8);
-    if (!this.told && this.covered > 0.85) { this.told = true; this.finish?.(); }
+    this.show?.({ heat: b.soft ? warm || b.warmth(this.u) : null, cells: b.shine(), at: this.u / this.x1, on: work });
+    if (!this.told && b.done) { this.told = true; sfx.ping(); this.finish?.(); }
   }
-  async dispose() { this.on = false; this.machine.switch.set(false); motor('wheel', false); grind(0); sfx.click(); const w = this.machine.wheel; tween(1.4, (k) => { w.rotation.x += 0.5 * (1 - k); }); }
+  async dispose() {
+    this.on = false; this.machine.switch.set(false); motor('wheel', false); grind(0); sfx.click(); this.show?.(null);
+    delete this.key.profile.glow; this.key.blade.refresh();
+    const w = this.machine.wheel; tween(1.4, (k) => { w.rotation.x += 0.5 * (1 - k); });
+  }
 }
 
 // The duplicator: the tracer follows the original while you slide the carriage past the wheel.

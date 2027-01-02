@@ -16,10 +16,10 @@ export const CATALOG = [
   { id: 'vise2', lvl: 3, tier: 2, price: 95, name: 'Precision vise', text: 'Fast screw, steady jaws. Half the turns, and the file wanders less.' },
   { id: 'cabinet', lvl: 4, tier: 2, price: 160, name: 'Inventory cabinet', text: 'Room for bulk boxes: 48 blanks for the price of 36.' },
   { id: 'organizer', lvl: 4, tier: 2, price: 190, name: 'Automatic organizer', text: 'Lamps under the rack point out the two likeliest families for the key in your hand.' },
-  { id: 'polisher', lvl: 3, tier: 3, price: 120, name: 'Polishing wheel', text: 'Buffs a finished key to a shine. Picky clients notice.' },
+  { id: 'polisher', lvl: 3, tier: 3, price: 120, name: 'Polishing wheel', text: 'Warm the metal, keep it moving, and it shines like a mirror. A mirror shine earns a tip.' },
   { id: 'rotary', lvl: 4, tier: 3, price: 290, name: 'Rotary tool', text: 'Hold it on the metal and it grinds by itself. You steer.' },
   { id: 'mpress', lvl: 5, tier: 3, price: 420, name: 'Marking press', text: 'Pull the lever once: every notch marked, with a line for its depth.' },
-  { id: 'deburr', lvl: 5, tier: 3, price: 480, name: 'Deburring wheel', text: 'Strips burrs and debris in seconds.' },
+  { id: 'deburr', lvl: 5, tier: 3, price: 480, name: 'Deburring wheel', text: 'Strips burrs and debris in seconds. It can’t scorch a key, or make it shine.' },
   { id: 'assist', lvl: 6, tier: 3, price: 520, name: 'Assisted filing head', text: 'A powered head that stops at the depth of the original.' },
   { id: 'duplicator', lvl: 6, tier: 3, price: 420, name: 'Key duplicator', text: 'Clamp both keys, switch on, guide the carriage. A copy in under a minute.' },
   { id: 'fitout', lvl: 3, tier: 2, price: 130, name: 'Lights and drawers', text: 'Strip light, tool drawers, a clean wall. Room for a third container by the door.' },
@@ -107,6 +107,8 @@ const GRADES = [
   { min: -1, id: 'fail', title: 'It doesn’t turn', share: 0, tip: 0, rep: -1 },
 ];
 
+const SHINE = 0.95; // as bright as only the polishing wheel gets it
+
 // copies: results of gradeCopy inputs. seconds: how long the whole order took.
 export function settle(order, copies, seconds) {
   const graded = copies.map(gradeCopy);
@@ -118,6 +120,7 @@ export function settle(order, copies, seconds) {
   if (order.needs?.finish && copies.some((c) => c.finish < order.needs.finish)) { met = false; notes.push('Needed a smoother finish'); }
   if (!met) price *= 0.6;
   let tip = met ? order.price * order.copies * grade.tip : 0;
+  if (met && grade.share === 1 && copies.every((c) => c.finish >= SHINE)) { tip += Math.max(2, order.price * order.copies * 0.1); notes.push('Mirror shine'); }
   let rush = 0;
   if (order.rush && grade.share === 1) {
     if (seconds <= order.rush) rush = order.price * 0.5; else notes.push('Too late for the rush bonus');
